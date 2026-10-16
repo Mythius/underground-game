@@ -1150,7 +1150,7 @@
             toast(msg.jail ? `🚔 Busted! No money for ${money(msg.bail)} bail — ${msg.jail}s in jail` : `🚔 Busted! Paid ${money(msg.bail)} bail${msg.seized ? ` · ${msg.seized} illegal items seized` : ''}`);
           }
           if (msg.kind === 'released') toast('🔓 Released — keep your nose clean');
-          if (msg.kind === 'sister_freed') { sfx('doorOpen'); toast('🔓 KATYA! She\'s alive — she\'s running to you!', 5000); }
+          if (msg.kind === 'sister_freed') { sfx('doorOpen'); music.rescue = true; toast('🔓 KATYA! She\'s alive — she\'s running to you!', 5000); }
           if (msg.kind === 'sister_home') toast('🪜 Katya climbs up the ladder ahead of you — she\'ll be waiting at your place.', 5000);
           if (msg.kind === 'sister_hug') { sfx('furnish'); toast('😭 Katya throws her arms round you, sobbing. Get her to a ladder and she\'ll head home to your place.', 6000); }
           if (msg.kind === 'prison_out' && msg.how === 'lyosha') { sfx('doorOpen'); lyoshaCard(); } // (the newcomer's way out)
@@ -1203,7 +1203,7 @@
           if (msg.kind === 'fish_escaped') toast({ slow: '🐟 Too slow — it got away. Click the instant it flashes at the surface', full: 'No room in your hotbar — it got away', moved: 'You moved — it got away', frozen: '🧊 The lake froze over — it got away', pulled_free: `🪝 ${msg.name ?? 'They'} pulled free`, empty: '🪝 Nothing worth taking on them', have_all: '🪝 Nothing on them you could take — you already have one of everything they carry' }[msg.why] ?? 'It got away');
           if (msg.kind === 'fish_hooked_player') { sfx('hooked'); toast(`🪝 You hooked ${msg.name}! Pull each time they tire (gold glow) — if they walk off, the line snaps`); }
           if (msg.kind === 'bear') { sfx('bearRoar'); addShake(4); toast('🐻 It heard you. It can\'t see — stand still, or run'); }
-          if (msg.kind === 'prisoners_freed') { sfx('coin'); toast(`🔓 They're out and running. One grabs your hand on the way past: ${msg.cash ? money(msg.cash) : `${msg.qty} × ${econ.goods[msg.good]?.name ?? msg.good}`}. "Spasibo, spasibo!"`, 5000); }
+          if (msg.kind === 'prisoners_freed') { sfx('coin'); music.rescue = true; toast(`🔓 They're out and running. One grabs your hand on the way past: ${msg.cash ? money(msg.cash) : `${msg.qty} × ${econ.goods[msg.good]?.name ?? msg.good}`}. "Spasibo, spasibo!"`, 5000); }
           if (msg.kind === 'cellkey_gone') toast("🗝 You left the oil hall — the overseer's key is no use out here, and somewhere along the way it's gone.");
           if (msg.kind === 'giant_rat') { sfx('giantRat', null); if (performance.now() > (ratToastAt ?? 0)) { ratToastAt = performance.now() + 15000; toast('🐀 A rat the size of a dog — red eyes, coming straight for you! Sprint, or fight it.'); } }
           if (msg.kind === 'homeless_attack') { addShake(2); toast(msg.behind ? '🔪 Someone\'s right behind you — a homeless man, knife out!' : '🔪 A homeless man comes at you with a knife!'); }
@@ -6669,10 +6669,10 @@
     const ACTION_FADE_IN = 2, SWITCH_FADE = 3; // fight/chase music comes in quicker; a song cut short fades over this
     const MUSIC_GAP = [60, 360]; // silence between background / prison songs, seconds (random in this range)
     const FIGHT_HOLD = 15, CHASE_HOLD = 8; // seconds the action music keeps going after the last shot / siren
-    const musicLists = { music: { songs: [] }, prison: { songs: [] }, fight: { songs: [] }, chase: { songs: [] }, none: { songs: [] }, tutorial: { songs: [] } }; // (none: underground, where it's quiet) // GET /music, /prison, /fight, /chase: [{ id, name, url, duration, volume }]
+    const musicLists = { music: { songs: [] }, prison: { songs: [] }, fight: { songs: [] }, chase: { songs: [] }, none: { songs: [] }, tutorial: { songs: [] }, rescue: { songs: [] } }; // (none: underground, where it's quiet) // GET /music, /prison, /fight, /chase: [{ id, name, url, duration, volume }]
     const ACTION_MUSIC = new Set(['fight', 'chase']);
     const REPEAT_MUSIC = new Set(['fight', 'chase', 'prison', 'tutorial']); // (the tutorial: "Beauty of Russia", over and over) // songs follow one another with no silence until the event is over
-    const music = { now: null, kind: 'music', queue: [], last: null, nextAt: null, fightUntil: 0, chaseUntil: 0 }; // now: { id, el, g }; times on the audio clock
+    const music = { now: null, kind: 'music', queue: [], last: null, nextAt: null, fightUntil: 0, chaseUntil: 0, rescue: false }; // rescue: Katya or the oil hall's prisoners just freed — "Beauty of Russia" once, even underground // now: { id, el, g }; times on the audio clock
     async function loadMusic(kind = 'music') {
       try {
         const data = await (await fetch(`/${kind}`)).json();
@@ -6728,7 +6728,10 @@
       // In the gulag (locked up, or anywhere inside its wire): the prison music, over everything else.
       const inGulag = Boolean(prisonState) || (me && playing && buildings.some((b) => b.type === 'prison' && me.x > b.x && me.x < b.x + b.w && me.y > b.y && me.y < b.y + b.h));
       musicLists.tutorial.songs = musicLists.music.songs.filter((x) => /beauty of russia/i.test(x.name)); // (one of the background songs)
-      const kind = under ? 'none' // (no music down in the underground)
+      musicLists.rescue.songs = musicLists.tutorial.songs;
+      if (music.rescue && !has('rescue')) music.rescue = false;
+      const kind = !tut && !inGulag && music.rescue ? 'rescue' // (just freed Katya or the prisoners: "Beauty of Russia", once, over everything)
+        : under ? 'none' // (no music down in the underground)
         : tut && ['blackcar', 'fire', 'chase', 'crash'].includes(storyStage()) ? (has('chase') ? 'chase' : has('fight') ? 'fight' : 'tutorial') // (the black car's come: action music)
         : tut ? 'tutorial' // (the tutorial: only "Beauty of Russia", on repeat)
         : inGulag && has('prison') ? 'prison'
@@ -6737,7 +6740,7 @@
       if (kind !== music.kind) {
         const was = music.kind;
         // Action and the gulag start at once; after action, the calm music comes back after the usual silence; out of the gulag, soon.
-        const gap = ACTION_MUSIC.has(kind) || kind === 'prison' || kind === 'tutorial' ? 0 : ACTION_MUSIC.has(was) && kind === 'music' ? musicGap() : 5;
+        const gap = ACTION_MUSIC.has(kind) || kind === 'prison' || kind === 'tutorial' || kind === 'rescue' ? 0 : ACTION_MUSIC.has(was) && kind === 'music' ? musicGap() : 5;
         if (music.now) stopMusic(gap, SWITCH_FADE);
         Object.assign(music, { kind, queue: [], nextAt: now + gap });
       }
@@ -6746,6 +6749,7 @@
       music.nextAt ??= now + 5; // the first song soon after the game starts
       const m = music.now;
       const song = m && list.songs.find((s) => s.id === m.id);
+      if (m && kind === 'rescue' && (m.el.ended || m.el.error)) music.rescue = false; // (played through once: back to the usual music)
       if (m && (!song || m.el.ended || m.el.error)) { stopMusic(m.el.error ? 10 : REPEAT_MUSIC.has(kind) ? 0 : musicGap(), song ? 0 : SWITCH_FADE); return; }
       if (!m) {
         if (now < music.nextAt) return;
@@ -6763,7 +6767,7 @@
       }
       // Fade in at the start and out towards the end.
       const t = m.el.currentTime, dur = Number.isFinite(m.el.duration) ? m.el.duration : song.duration;
-      const env = Math.max(0, Math.min(1, t / (ACTION_MUSIC.has(kind) || kind === 'prison' ? ACTION_FADE_IN : MUSIC_FADE_IN), (dur - t) / MUSIC_FADE_OUT));
+      const env = Math.max(0, Math.min(1, t / (ACTION_MUSIC.has(kind) || kind === 'prison' || kind === 'rescue' ? ACTION_FADE_IN : MUSIC_FADE_IN), (dur - t) / MUSIC_FADE_OUT));
       m.g.gain.setTargetAtTime((settings.music ?? 40) / 100 * 0.5 * song.volume * env, now, 0.1);
     }
 
