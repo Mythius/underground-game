@@ -787,6 +787,7 @@ export const config = Object.freeze({
     cellRefillSec: 480,
     refillClear: 900,
     reward: { cashChance: 0.5, cash: [60, 250], vodkaChance: 0.3, vodka: 3, bread: 3 },
+    chug: { bottles: 2, below: 0.3, back: 0.65, sec: 1.8, heal: 0.45, runSec: 5 }, // the overseer, under below × his max health: runs off (up to runSec), downs a bottle (sec) at a time, each heal × his max, and comes back at back × (one bottle a time, so twice a life)
   },
   // The crates of dynamite in the mine's dead ends: shoot one (or set it alight) and it goes off, hurting
   // everything within `radius` (damage at the middle, less further out, nothing through rock) and setting

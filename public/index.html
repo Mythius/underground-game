@@ -6672,7 +6672,7 @@
     const musicLists = { music: { songs: [] }, prison: { songs: [] }, fight: { songs: [] }, chase: { songs: [] }, none: { songs: [] }, tutorial: { songs: [] }, rescue: { songs: [] } }; // (none: underground, where it's quiet) // GET /music, /prison, /fight, /chase: [{ id, name, url, duration, volume }]
     const ACTION_MUSIC = new Set(['fight', 'chase']);
     const REPEAT_MUSIC = new Set(['fight', 'chase', 'prison', 'tutorial']); // (the tutorial: "Beauty of Russia", over and over) // songs follow one another with no silence until the event is over
-    const music = { now: null, kind: 'music', queue: [], last: null, nextAt: null, fightUntil: 0, chaseUntil: 0, rescue: false }; // rescue: Katya or the oil hall's prisoners just freed — "Beauty of Russia" once, even underground // now: { id, el, g }; times on the audio clock
+    const music = { now: null, kind: 'music', queue: [], last: null, nextAt: null, fightUntil: 0, chaseUntil: 0, bossUntil: 0, rescue: false }; // rescue: Katya or the oil hall's prisoners just freed — "Beauty of Russia" once, even underground // now: { id, el, g }; times on the audio clock
     async function loadMusic(kind = 'music') {
       try {
         const data = await (await fetch(`/${kind}`)).json();
@@ -6725,13 +6725,19 @@
         }
       }
       const has = (k) => musicLists[k].songs.length > 0;
+      // Fighting the oil hall's overseer (the boss): fight music, even down in the quiet underground.
+      if (under && me && playing) {
+        for (const h of snapshots.at(-1)?.crew?.values() ?? []) {
+          if (h.role === 6 && (h.aiming || h.drinking || h.hp < 100) && Math.hypot(h.x - me.x, h.y - me.y) < 1000) { music.bossUntil = now + FIGHT_HOLD; break; }
+        }
+      }
       // In the gulag (locked up, or anywhere inside its wire): the prison music, over everything else.
       const inGulag = Boolean(prisonState) || (me && playing && buildings.some((b) => b.type === 'prison' && me.x > b.x && me.x < b.x + b.w && me.y > b.y && me.y < b.y + b.h));
       musicLists.tutorial.songs = musicLists.music.songs.filter((x) => /beauty of russia/i.test(x.name)); // (one of the background songs)
       musicLists.rescue.songs = musicLists.tutorial.songs;
       if (music.rescue && !has('rescue')) music.rescue = false;
       const kind = !tut && !inGulag && music.rescue ? 'rescue' // (just freed Katya or the prisoners: "Beauty of Russia", once, over everything)
-        : under ? 'none' // (no music down in the underground)
+        : under ? (now < music.bossUntil && has('fight') ? 'fight' : 'none') // (no music down in the underground — but the overseer's fight)
         : tut && ['blackcar', 'fire', 'chase', 'crash'].includes(storyStage()) ? (has('chase') ? 'chase' : has('fight') ? 'fight' : 'tutorial') // (the black car's come: action music)
         : tut ? 'tutorial' // (the tutorial: only "Beauty of Russia", on repeat)
         : inGulag && has('prison') ? 'prison'
@@ -9191,7 +9197,7 @@
       for (const [id, x, y, angle, run, hp, bite] of msg.rats ?? []) rats.set(id, { x, y, angle, run: run === 1, hp, bite: bite === 1 });
       otherLines = msg.lines ?? [];
       const crew = new Map(); // hired muscle: goons, guards, hitmen
-      for (const [id, x, y, angle, role, mine, hp, aiming] of msg.crew ?? []) crew.set(id, { x, y, angle, role, mine: mine === 1, hp, aiming: aiming === 1 });
+      for (const [id, x, y, angle, role, mine, hp, aiming, drinking] of msg.crew ?? []) crew.set(id, { x, y, angle, role, mine: mine === 1, hp, aiming: aiming === 1, drinking: drinking === 1 });
       const shooters = [...[...players].map(([id, q]) => [`p${id}`, q]), ...[...cops].map(([id, q]) => [`c${id}`, { ...q, r: 20 }]), ...[...crew].map(([id, q]) => [`h${id}`, { ...q, r: 18 }])];
       if (me) shooters.push([`p${myId}`, { x: me.x, y: me.y, r: radiusOf(me.mass) }]); // (where I am now, not where the server last had me)
       muzzleFlashes(msg.bullets ?? [], shooters);
@@ -12569,6 +12575,8 @@
           if (h.role === 1) return approach(s, d, 150, 220) === 'in' && !h.mine ? { text: pick(SPEECH.guard), urgent: true } : null;
           if (h.role === 4 || h.role === 6) { // the governor or the tax inspector: lots to say, and more when someone's shooting
             const who = h.role === 4 ? 'governor' : under ? 'oilInspector' : 'inspector'; // (down in the oil hall: the overseer)
+            if (h.drinking) { if (!s.drank) { s.drank = true; sfx('drink', h); return { text: pick(SPEECH.oilInspectorChug ?? ['…']), urgent: true }; } return null; } // (low on health: chugging a bottle)
+            s.drank = false;
             if (h.aiming) { if (t > (s.shout ?? 0)) { s.shout = t + 3 + Math.random() * 2; return { text: pick(SPEECH[`${who}Fight`]), urgent: true }; } return null; }
             if (approach(s, d, 170, 240) === 'in') { s.next = t + 9 + Math.random() * 6; return { text: pick(SPEECH[who]), urgent: true }; }
             s.next ??= t + 6 + Math.random() * 15;
@@ -14814,6 +14822,15 @@
         }
         if (h.x < viewBox.l || h.x > viewBox.r || h.y < viewBox.t || h.y > viewBox.b) continue;
         drawPerson({ x: h.x, y: h.y, r: CREW_SIZE[h.role] ?? 18, aim: h.angle, weapon: CREW_WEAPON[h.role] ?? 'rifle' }, HIRE_LOOKS[h.role] ?? HIRE_LOOKS[0]);
+        if (h.drinking) { // the overseer chugging a vodka: the bottle up at his mouth, tipped right back
+          const r = CREW_SIZE[h.role] ?? 18, tip = 0.5 + 0.15 * Math.sin(frameTime / 120);
+          ctx.save();
+          ctx.translate(h.x + Math.cos(h.angle) * r * 0.7, h.y + Math.sin(h.angle) * r * 0.7);
+          ctx.rotate(h.angle + tip);
+          ctx.fillStyle = 'rgba(225, 238, 245, .92)'; ctx.fillRect(0, -4, 16, 8); ctx.fillRect(16, -2, 7, 4); // body and neck
+          ctx.fillStyle = '#c0392b'; ctx.fillRect(4, -4, 6, 8); // the label
+          ctx.restore();
+        }
         if (hiddenUnderRoof(h.x, h.y) && !h.mine) continue;
         if (h.hp < 100) {
           ctx.fillStyle = 'rgba(0, 0, 0, .6)'; ctx.fillRect(h.x - 18, h.y - 34, 36, 5);

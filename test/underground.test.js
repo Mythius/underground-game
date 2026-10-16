@@ -675,6 +675,34 @@ test("only the overseer's key opens a cell (no picking); the prisoners run, one 
   assert.ok(!p.inventory.some((s) => s?.type === 'cellkey'), 'the key went');
 });
 
+test('the overseer, low on health, runs off, chugs a vodka and comes back healed — twice a life', () => {
+  const town = { width: 27000, height: 27000, buildings: [], trapdoorOf: () => null };
+  const world = new World(config.world, config.player, config.weapons, undergroundMap(town));
+  const k = config.oilHall.chug, h = world.hires.list.find((x) => x.oil && x.role === 'inspector');
+  const p = world.spawnPlayer('p1', null, { id: 1, name: 'p1', bank: 0, guest: false });
+  Object.assign(p, { x: h.x + 150, y: h.y });
+  for (let round = 0; round < k.bottles; round++) {
+    h.health = h.maxHealth * (k.below - 0.05);
+    const start = Math.hypot(p.x - h.x, p.y - h.y);
+    let drank = false, far = start;
+    for (let t = 0; t < k.runSec + k.sec + 1 && h.retreat !== 0 || t === 0; t += 1 / 30) {
+      p.health = p.maxHealth;
+      world.step(1 / 30);
+      drank ||= h.drinking > 0;
+      far = Math.max(far, Math.hypot(p.x - h.x, p.y - h.y));
+      if (h.drinking > 0) assert.equal(h.aiming, false, 'no shooting with a bottle up');
+    }
+    assert.ok(drank, 'he drank');
+    if (!round) assert.ok(far > start + 40, 'he ran off first'); // (the second time he may already be at the far end)
+    assert.ok(h.health >= h.maxHealth * k.back - 1, 'healed up');
+    assert.equal(h.retreat, 0, 'back in the fight');
+  }
+  assert.equal(h.vodkas, 0);
+  h.health = h.maxHealth * 0.1;
+  world.step(1 / 30);
+  assert.equal(h.retreat, 0, 'out of vodka: he fights on');
+});
+
 test("the ladder in the oil hall's office comes out of a sewer vent in town", () => {
   const town = new World(config.world, config.player, config.weapons);
   assert.ok(town.vents.length > 0);

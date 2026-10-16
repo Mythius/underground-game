@@ -1058,6 +1058,7 @@ export class Hires {
       weapon: cfg.weapon, fireCooldown: 0, ammo: config.weapons[cfg.weapon].magazineSize, reload: 0,
       vehicle: null, alive: true, wanted: 0, lastSeen: 0, hidden: null, jailed: null, shotPolice: false,
       foes: new Map(), offline: 0, pick: null, route: [], post: { x: at.x, y: at.y, angle: at.a }, next: 0, task: null, cash: role === 'inspector' ? 300 : 0,
+      vodkas: role === 'inspector' ? config.oilHall.chug.bottles : 0, drinking: 0, retreat: 0, home: { x: at.x, y: at.y },
     };
     this.list.push(h);
     return h;
@@ -1067,6 +1068,8 @@ export class Hires {
   #oilWatch(h, dt) {
     const c = config.oilHall;
     const threat = this.#stateThreat(h, c.fightRange, h.hall);
+    // The overseer, getting low: he runs off to the far side of the hall, chugs vodka till he's well enough, and comes back.
+    if (h.role === 'inspector' && (h.retreat > 0 || (h.vodkas > 0 && h.health < h.maxHealth * c.chug.below))) return this.#oilRetreat(h, threat, dt);
     if (threat) return this.#fightThreat(h, threat, dt, h.role === 'inspector' ? 0 : 280, h.hall);
     if (h.beat?.length && (h.next -= dt) <= 0) {
       const b = h.beat[Math.floor(Math.random() * h.beat.length)];
@@ -1087,6 +1090,26 @@ export class Hires {
   }
 
   /** Someone who's hurt any of the household, near enough to deal with. */
+  /** The overseer's bottles: run from `threat` (runSec at most), then drink one bottle after another till he's back at chug.back or out of them. */
+  #oilRetreat(h, threat, dt) {
+    const k = config.oilHall.chug;
+    h.aiming = false;
+    if (!h.retreat) { h.retreat = 1; h.running = k.runSec; h.drinking = 0; }
+    if (h.drinking > 0) {
+      if ((h.drinking -= dt) > 0) return;
+      h.drinking = 0;
+      h.health = Math.min(h.maxHealth, h.health + h.maxHealth * k.heal);
+    }
+    if (h.health >= h.maxHealth * k.back || h.vodkas <= 0) { h.retreat = 0; return; } // (well enough, or out of vodka: back to the fight)
+    // Away from whoever's after him: the spot of his (the cells, his post) furthest from them.
+    const from = threat ? (threat.vehicle ?? threat) : h;
+    const spots = [h.home, ...(h.beat ?? [])];
+    const to = spots.reduce((a, b) => (Math.hypot(b.x - from.x, b.y - from.y) > Math.hypot(a.x - from.x, a.y - from.y) ? b : a));
+    if ((h.running -= dt) > 0 && Math.hypot(to.x - h.x, to.y - h.y) > 20) { this.#walk(h, to.x, to.y, config.oilHall.runSpeed * 1.2, dt, null, h.hall); return; }
+    h.vodkas--;
+    h.drinking = k.sec; // (standing still, bottle up)
+  }
+
   #stateThreat(h, range, post = null) {
     return this.#threat(h, null, range, post) ?? this.#hurtBy(h);
   }
@@ -1567,12 +1590,12 @@ export class Hires {
     return { sold, total };
   }
 
-  /** Snapshot rows for hires on foot near (x, y): [id, x, y, angle, role (0 goon, 1 guard, 2 hitman, 3 gangster), mine, health %, aiming]. */
+  /** Snapshot rows for hires on foot near (x, y): [id, x, y, angle, role (0 goon, 1 guard, 2 hitman, 3 gangster), mine, health %, aiming, drinking]. */
   visible(x, y, range, viewer) {
     const out = [];
     for (const h of this.list) {
       if (h.vehicle || Math.abs(h.x - x) > range || Math.abs(h.y - y) > range) continue;
-      out.push([h.id, Math.round(h.x), Math.round(h.y), Math.round(h.angle * 100) / 100, ALL_ROLES.indexOf(h.role), viewer && h.employer && h.employer === viewer ? 1 : 0, Math.round((h.health / h.maxHealth) * 100), h.aiming ? 1 : 0]);
+      out.push([h.id, Math.round(h.x), Math.round(h.y), Math.round(h.angle * 100) / 100, ALL_ROLES.indexOf(h.role), viewer && h.employer && h.employer === viewer ? 1 : 0, Math.round((h.health / h.maxHealth) * 100), h.aiming ? 1 : 0, h.drinking > 0 ? 1 : 0]);
     }
     return out;
   }
