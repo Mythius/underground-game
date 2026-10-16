@@ -10664,8 +10664,9 @@
     }
 
     function drawFloor(b) {
-      if (b.type === 'logging' || b.type === 'farm') { // lumberyard and farm: on the ordinary ground, just their own bits drawn
+      if (b.type === 'logging' || b.type === 'farm' || b.type === 'governor') { // lumberyard, farm and the governor's grounds: on the ordinary ground (with the seasons), just their own bits drawn
         for (const d of b.decor) drawDecor(d);
+        if (b.type === 'governor') { drawHearthGlow(b, performance.now()); drawFurnishings(b); }
         return;
       }
       ctx.fillStyle = b.floor;

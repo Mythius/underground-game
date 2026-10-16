@@ -458,7 +458,7 @@ export const BUILDING_TYPES = {
 
   // The governor's residence: a yellow-and-white classical manor (a dvoryanskaya usadba) behind iron
   // railings, a green roof with a little dome, a portico of columns, a fountain in the forecourt and a
-  // gravel drive out to the gate. Open grounds (pattern none); the house has a roof of its own.
+  // gravel drive out to the gate. Open grounds (pattern none) on the ordinary ground, so the grass follows the seasons; the house has a roof of its own.
   governor: () => {
     const W = 1100, H = 900;
     const hx = 230, hy = 90, hw = 640, hh = 360, t = 16; // the house
@@ -495,7 +495,6 @@ export const BUILDING_TYPES = {
         ...columns,
       ].map((wl) => (wl.c ? wl : { ...wl, c: '#e3bf5a' })), // ochre walls
       decor: [
-        { x: 0, y: 0, w: W, h: H, c: '#5c8a46' }, // lawn
         { x: gate - 60, y: 600, w: 120, h: H - 600, c: '#c9bc98' }, // the gravel drive
         { x: gate - 115, y: 488, w: 230, h: 230, c: '#c9bc98', round: true }, // the forecourt
         { x: gate - 46, y: 557, w: 92, h: 92, c: '#dcd6c6', round: true }, // the fountain's basin
