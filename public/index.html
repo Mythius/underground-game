@@ -1216,7 +1216,7 @@
           if (msg.kind === 'fish_reeled' && msg.why === 'frozen') toast('🧊 The lake froze over — the line came in');
           if (msg.kind === 'tool_returned' && msg.miner) toast('⛏ Too far from the old miner — he wants his pickaxe back. Somehow it\'s gone.');
           else if (msg.kind === 'tool_returned') toast(`${TOOL_ICONS[msg.tool] ?? ''} You left the site — the ${TOOL_NAMES[msg.tool]?.toLowerCase() ?? 'tool'} went back to the foreman`);
-          if (msg.kind === 'gathered') { sfx('pickup', null, 0.6); toast(`+ ${Object.entries(msg.items).map(([g, q]) => `${q} ${gi(g)}`).join(' ')}`); }
+          if (msg.kind === 'gathered') { sfx('pickup', null, 0.6); toast(`+ ${Object.entries(msg.items).map(([g, q]) => `${q} ${gi(g)}`).join(' ')}${msg.fee ? ` (−${msg.fee} ₽ to ${msg.owner})` : ''}`); }
           if (msg.kind === 'body_found') toast('⚠️ Someone found a body you left — keep away from it');
           if (msg.kind === 'roadblock_clean') toast('👮 Checkpoint: they searched you — clean. Move along.');
           if (msg.kind === 'roadblock_waved') toast('👮 Checkpoint: the officer remembers your "gift" and waves you through');
@@ -2202,6 +2202,7 @@
       bag_full: 'Your hands are full — sell your haul to the foreman (or drop something)',
       one_tool: 'You can only borrow one tool at a time',
       owner_broke: "The owner can't pay right now",
+      cant_pay_owner: "You can't pay the owner's 1 ₽ a load to gather here",
       nothing_to_sell: 'You have nothing he buys',
       cant_drop_tool: "It's the foreman's — give it back at his hut",
       cant_drop_rod: "That's your fishing rod — you keep it",
@@ -2439,7 +2440,7 @@
         own.textContent = `Owned by ${w.owner} (anyone can still work here).`;
         box.append(own);
       } else {
-        own.textContent = `The whole site is for sale: ${money(w.price)} from your bank. The owner pays the workers and keeps the takings.`;
+        own.textContent = `The whole site is for sale: ${money(w.price)} from your bank. The owner keeps the takings, and anyone else gathering here pays the owner 1 ₽ a load.`;
         box.append(own, button(`Buy it for ${money(w.price)}`, () => send({ t: 'work', id: d.id, action: 'buy' }), { disabled: bankBalance < w.price }));
       }
       return box;

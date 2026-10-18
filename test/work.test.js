@@ -70,21 +70,44 @@ test('trees at the lumberyard, wheat on the farm; the tool goes back if you walk
   }
 });
 
-test('buying a site: the owner pays the wages and takes the sales; anyone can still work it', () => {
+test('buying a site: hauls cost the owner nothing, others pay 1 ₽ a load to gather, and the owner takes the sales', () => {
   const { world, p, act } = site('farm');
   assert.deepEqual(act('buy'), { bought: 'farm' });
   assert.equal(p.account.bank, 100000 - config.work.prices.farm);
   const market = world.economy.markets.get(world.buildings[0].id);
   assert.equal(market.owner, p.account);
-  // Another worker sells wheat: paid by the owner.
+  // Another worker sells wheat: the town pays, not the owner.
   const other = world.spawnPlayer('hand');
+  other.account = { id: 2, name: 'hand', bank: 0, guest: false };
   Object.assign(other, { x: p.x, y: p.y, cash: 0 });
   hotbarOf(other).add('wheat', 10);
   const bank = p.account.bank;
   assert.deepEqual(world.economy.workAction(other, market.id, 'haul'), { qty: 10, paid: 10 * world.work.wage('wheat') });
-  assert.equal(p.account.bank, bank - 10 * world.work.wage('wheat'));
+  assert.equal(p.account.bank, bank);
+  assert.equal(other.cash, 10 * world.work.wage('wheat'));
+  // They gather wheat: 1 ₽ a unit to the owner, out of their cash.
+  assert.deepEqual(world.economy.workAction(other, market.id, 'tool'), { borrowed: 'scythe' });
+  const [a, b2] = [...world.work.nodes.values()].filter((n) => n.kind === 'wheat');
+  const units = Object.values(config.work.yield.wheat).reduce((x, q) => x + q, 0);
+  let cash = other.cash;
+  workOut(world, other, a);
+  assert.equal(hotbarOf(other).count('wheat'), config.work.yield.wheat.wheat);
+  assert.equal(other.cash, cash - units * config.work.ownerFee);
+  assert.equal(p.account.bank, bank + units * config.work.ownerFee);
+  // Broke (no cash, no bank): the last hit doesn't come off.
+  other.cash = 0;
+  hotbarOf(other).add('wheat', -hotbarOf(other).count('wheat'));
+  workOut(world, other, b2);
+  assert.equal(b2.hp, 1);
+  assert.equal(hotbarOf(other).count('wheat'), 0);
+  // The owner gathers at their own site for free.
+  assert.deepEqual(act('tool'), { borrowed: 'scythe' });
+  cash = p.cash;
+  workOut(world, p, b2);
+  assert.equal(hotbarOf(p).count('wheat'), config.work.yield.wheat.wheat);
+  assert.equal(p.cash, cash);
   // Someone buys wheat from the farm: the owner gets it.
-  other.cash = 10000;
+  Object.assign(other, { x: world.buildings[0].npc.x, y: world.buildings[0].npc.y - 50, cash: 10000 });
   const before = p.account.bank;
   assert.equal(world.economy.trade(other, market.id, 'wheat', 5, 'buy'), null);
   assert.ok(p.account.bank > before);

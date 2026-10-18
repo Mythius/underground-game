@@ -596,6 +596,7 @@ export const config = Object.freeze({
     prices: { mine: 40000, logging: 15000, farm: 12000 }, // to buy the whole site (bank)
     sellBack: 0.5,
     wageShare: 0.6, // the foreman pays this share of the base price per unit
+    ownerFee: 1, // ₽ per unit someone gathers at a site somebody else owns, to the owner
     npcProducePerSec: 0.1, // a work site's own output without players (raw sites otherwise make rawProducePerSec)
     reach: 55, // from your edge to a rock / tree / wheat patch
     swingSec: 0.5,

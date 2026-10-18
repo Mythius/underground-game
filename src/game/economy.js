@@ -323,7 +323,6 @@ export class Economy {
         pay += n * work.wage(good);
       }
       if (!qty) return 'nothing_to_sell';
-      if (market.owner && market.owner.bank < pay) return 'owner_broke';
       for (const good of work.takes(market.type)) {
         const n = holder.count(good);
         if (!n) continue;
@@ -331,11 +330,7 @@ export class Economy {
         market.goods[good] ??= { stock: 0, target: 60 };
         market.goods[good].stock += n;
       }
-      p.cash += pay;
-      if (market.owner) {
-        market.owner.bank -= pay;
-        this.world.onBankChange?.(market.owner);
-      }
+      p.cash += pay; // (the town pays, not the site's owner)
       return { qty, paid: pay };
     }
     const price = config.work.prices[market.type];

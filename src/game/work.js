@@ -8,8 +8,9 @@ import { hotbarOf } from './cargo.js';
 //
 //   node: { id, site, kind: 'rock' | 'vein' | 'tree' | 'wheat', x, y, r, hp, max, readyAt }
 //
-// Anyone can work any site. A player can buy a site: then the foreman's wages come out of their bank,
-// and whatever the site sells goes into it.
+// Anyone can work any site. A player can buy a site: the foreman still pays for hauls (the town covers
+// it), whatever the site sells goes into the owner's bank, and anyone else gathering there pays the
+// owner config.work.ownerFee per unit.
 
 const KIND_OF_TOOL = { pickaxe: ['rock', 'vein', 'coal', 'gold'], axe: ['tree'], scythe: ['wheat'] };
 
@@ -120,10 +121,28 @@ export class Work {
         }
         bag.add(g, q);
       }
+      // Someone else's site: the owner takes a cut of everything gathered there (cash first, then bank).
+      const owner = this.world.economy.markets.get(best.site)?.owner;
+      const fee = owner && owner !== p.account && owner.id !== p.account?.id ? config.work.ownerFee * Object.values(yieldOf).reduce((a, q) => a + q, 0) : 0;
+      if (fee) {
+        const bank = p.account && !p.account.guest ? p.account.bank : 0;
+        if (p.cash + bank < fee) {
+          this.events.push({ player: p, kind: 'error', code: 'cant_pay_owner' });
+          return;
+        }
+        const fromCash = Math.min(p.cash, fee);
+        p.cash -= fromCash;
+        if (fee > fromCash) {
+          p.account.bank -= fee - fromCash;
+          this.world.onBankChange?.(p.account);
+        }
+        owner.bank += fee;
+        this.world.onBankChange?.(owner);
+      }
       for (const [g, q] of Object.entries(yieldOf)) hotbarOf(p).add(g, q);
       best.hp = 0;
       best.readyAt = this.time + config.work.regrowSec[best.kind];
-      this.events.push({ player: p, kind: 'gathered', items: yieldOf });
+      this.events.push({ player: p, kind: 'gathered', items: yieldOf, ...(fee ? { fee, owner: owner.name } : {}) });
     } else best.hp -= 1;
     this.changed.push(best);
   }
