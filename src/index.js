@@ -374,7 +374,7 @@ wss.on('connection', (ws, req) => {
 
   ws.on('message', (data, isBinary) => {
     if (isBinary) return penalize(client, 'binary_not_supported');
-    if (!client.rateLimiter.tryConsume()) return penalize(client, 'rate_limited');
+    if (!client.rateLimiter.tryConsume()) return rateLimited(client);
 
     const result = decodeClientMessage(data.toString());
     if (!result.ok) return penalize(client, result.error);
@@ -642,12 +642,21 @@ function sendFeedback(client, msg) {
   reply(msg.kind === 'bug' ? 'Thanks — your bug report was sent to the admin' : 'Thanks — your update request was sent to the admin');
 }
 
+/** Over the message rate: the message is dropped; only a sustained flood gets the client cut off. */
+function rateLimited(client) {
+  const now = Date.now();
+  if (now - (client.floodStart ?? 0) > config.net.floodWindowMs) Object.assign(client, { floodStart: now, dropped: 0 });
+  client.dropped++;
+  if (client.dropped === 1 || client.dropped % 100 === 0) logger.warn('client rate limited', { client: client.id, dropped: client.dropped });
+  if (client.dropped >= config.net.floodDropped) client.close(1008, 'policy_violation');
+}
+
 function penalize(client, code) {
   client.violations++;
   if (client.violations === 1 || client.violations % 10 === 0) {
     logger.warn('client violation', { client: client.id, code, count: client.violations });
   }
-  if (code !== 'rate_limited') client.send({ t: ServerMsg.ERROR, code });
+  client.send({ t: ServerMsg.ERROR, code });
   if (client.violations >= MAX_VIOLATIONS) client.close(1008, 'policy_violation');
 }
 

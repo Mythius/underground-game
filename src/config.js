@@ -47,7 +47,9 @@ export const config = Object.freeze({
   net: {
     maxPayloadBytes: 1024,
     maxMessagesPerSecond: 60,
-    messageBurst: 120,
+    messageBurst: 900, // (a phone whose connection stalls sends everything it held at once: ~30 s of input fits)
+    floodDropped: 600, // messages over the limit within floodWindowMs that get a client cut off (a real flood, not a catch-up burst)
+    floodWindowMs: 10_000,
     heartbeatIntervalMs: 10_000,
     chatMaxLength: 120,
     chatPerSecond: 1, // sustained rate; chatBurst allows short flurries
