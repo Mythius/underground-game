@@ -46,6 +46,9 @@ export const config = Object.freeze({
   // The town only runs while someone's online in it (or underground, which keeps the town's clock): it
   // pauses idleSec after the last one goes (everything kept as it was) and carries on when someone comes.
   town: { idleSec: 60 },
+  // Started by systemd's socket (underground.socket), the whole server saves and quits this long after the
+  // last player goes, freeing its memory; the next one to connect starts it again (~1–2 s). 0: never.
+  idleShutdownSec: int('IDLE_SHUTDOWN_SEC', 120),
 
   net: {
     maxPayloadBytes: 1024,

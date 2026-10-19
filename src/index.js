@@ -365,6 +365,7 @@ wss.on('connection', (ws, req) => {
     return ws.close(4029, 'too many connections');
   }
   clients.add(client);
+  clearTimeout(idleTimer);
   rooms.join(client);
   logger.info('client connected', { client: client.id, ip: client.remoteAddress, room: client.room?.id });
 
@@ -386,6 +387,7 @@ wss.on('connection', (ws, req) => {
     rooms.leave(client);
     clients.delete(client);
     logger.info('client disconnected', { client: client.id, code });
+    idleSoon();
   });
 
   ws.on('error', (err) => logger.warn('socket error', { client: client.id, err: err.message }));
@@ -674,9 +676,24 @@ const heartbeat = setInterval(() => {
 
 // ---- startup / shutdown --------------------------------------------------
 
-server.listen(config.port, config.host, () => {
+// Started by systemd's underground.socket: it holds the port and hands it over (fd 3), and starts us again
+// when someone connects after we've gone. Only then do we quit when nobody's on (or no one would get back in).
+const socketActivated = Number(process.env.LISTEN_FDS) > 0 && Number(process.env.LISTEN_PID) === process.pid;
+if (socketActivated) server.listen({ fd: 3 }, () => logger.info('server listening', { fd: 3, tickRate: config.tickRate }));
+else server.listen(config.port, config.host, () => {
   logger.info('server listening', { host: config.host, port: config.port, tickRate: config.tickRate });
 });
+
+/** Nobody connected: save everything and quit a while later (the RAM's freed; the socket wakes us). */
+let idleTimer = null;
+function idleSoon() {
+  if (!socketActivated || !config.idleShutdownSec || clients.size) return;
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    if (!clients.size) shutdown('idle');
+  }, config.idleShutdownSec * 1000);
+}
+idleSoon(); // (woken by someone who never connected, a crawler say)
 
 let shuttingDown = false;
 function shutdown(signal) {

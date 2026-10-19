@@ -1,0 +1,10 @@
+# systemd holds the game's port while the server's off, and starts underground.service when someone connects.
+[Unit]
+Description=Socket for underground (starts the server on demand)
+
+[Socket]
+ListenStream=127.0.0.1:5000
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

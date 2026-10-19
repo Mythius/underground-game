@@ -1,0 +1,15 @@
+# Started by underground.socket on the first connection; quits by itself (exit 0) 2 min after the last
+# player leaves, so it isn't restarted until someone connects again.
+[Unit]
+Description=Server for underground
+Requires=underground.socket
+After=underground.socket
+
+[Service]
+User=root
+ExecStart=/bin/bash /home/matthias/Github/underground-game/server.sh
+Restart=on-failure
+RestartSec=1s
+
+[Install]
+WantedBy=multi-user.target
