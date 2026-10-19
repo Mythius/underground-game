@@ -343,6 +343,30 @@ test("the admin's switch: over to the underground from the menu, and everyone el
   }
 });
 
+test("the town pauses while nobody's in it or under it, and carries on when someone comes", (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const rooms = new RoomManager();
+  rooms.map = map;
+  rooms.warm();
+  try {
+    const town = rooms.town;
+    t.mock.timers.tick(config.town.idleSec * 1000);
+    assert.equal(town.timer, null, 'nobody on: paused');
+    const client = { id: 3, account: { id: null, name: 'b', bank: 0, guest: true }, send: () => {}, sendRaw: () => {}, chatLimiter: { tryConsume: () => true }, isOpen: true };
+    rooms.join(client);
+    assert.ok(town.timer, 'someone in the menu: running');
+    rooms.place(client, 'underground');
+    t.mock.timers.tick(config.town.idleSec * 1000);
+    assert.ok(town.timer, 'someone underground keeps the town (and its clock) going');
+    rooms.leave(client);
+    t.mock.timers.tick(config.town.idleSec * 1000);
+    assert.equal(town.timer, null, 'the last one logged off: paused');
+    assert.equal(rooms.town, town, 'the same town, kept as it was');
+  } finally {
+    rooms.stopAll();
+  }
+});
+
 test('gold sells at a town market (it starts with none, so it pays well)', () => {
   const world = new World();
   const depot = [...world.economy.markets.values()].find((m) => m.kind === 'depot');

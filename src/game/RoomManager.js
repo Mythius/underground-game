@@ -20,6 +20,7 @@ export class RoomManager {
     this.idleTimer = null; // (stops the underground a while after the last one leaves)
     this.tutorial = null; // the newcomers' world (the cabin in the woods), while any newcomer's in it
     this.tutorialTimer = null;
+    this.townTimer = null; // (pauses the town a while after the last one in it, or under it, goes)
   }
 
   /** The town room the underground lies under (the saved one). */
@@ -75,12 +76,37 @@ export class RoomManager {
   }
 
   #roomFor(to) {
+    if (to !== 'tutorial') this.#wakeTown(); // (the underground runs on the town's clock)
     return to === 'underground' ? this.#undergroundRoom() : to === 'tutorial' ? this.#tutorialRoom() : this.town;
   }
 
   #left(room) {
     if (room === this.underground) this.#idleUnderground();
     if (room === this.tutorial) this.#idleTutorial();
+    this.#idleTown();
+  }
+
+  /** Someone's coming to town (or under it): carry on where it paused. */
+  #wakeTown() {
+    clearTimeout(this.townTimer);
+    const town = this.town;
+    if (town && !town.timer) {
+      town.start();
+      logger.info('town resumed', { room: town.id });
+    }
+  }
+
+  /** Nobody in town or under it: pause it after a while (it all stays just as it was). */
+  #idleTown() {
+    const town = this.town;
+    if (!town?.timer || town.size || this.underground?.size) return;
+    clearTimeout(this.townTimer);
+    this.townTimer = setTimeout(() => {
+      if (this.town !== town || town.size || this.underground?.size || !town.timer) return;
+      town.stop();
+      logger.info('town paused', { room: town.id });
+    }, config.town.idleSec * 1000);
+    this.townTimer.unref?.();
   }
 
   /**
@@ -96,6 +122,7 @@ export class RoomManager {
       if (how === 'crash' && !account.prison) this.store.setPrison(account.id, { quota: config.tutorial.quota, coal: 0, bail: config.tutorial.bail, lyosha: true });
     } else if (account) account.tutorial = true;
     from.removeClient(client, { travel: true });
+    this.#wakeTown();
     this.town.addClient(client);
     if (client.name) this.town.spawn(client, client.name, client.look ?? null);
     this.#idleTutorial();
@@ -189,10 +216,12 @@ export class RoomManager {
   /** Keep one room running even with nobody in it, so the editor always has the live map to load. */
   warm() {
     if (this.rooms.size === 0) this.#openRoom();
+    this.#idleTown(); // (nobody's on yet)
   }
 
   join(client) {
     const room = [...this.rooms.values()].find((r) => r.kind === 'town' && !r.isFull) ?? this.#openRoom();
+    if (room === this.town) this.#wakeTown();
     room.addClient(client);
     return room;
   }
@@ -205,11 +234,12 @@ export class RoomManager {
       this.town?.release(client.account); // (logged off down there: their things up in town are put away)
       return this.#left(room);
     }
-    // Keep one room warm; tear down extra empty rooms.
+    // Keep one room warm (paused while nobody's about); tear down extra empty rooms.
     if (room.size === 0 && [...this.rooms.values()].filter((r) => r.kind === 'town').length > 1) {
       room.stop();
       this.rooms.delete(room.id);
     }
+    this.#idleTown();
   }
 
   /** A message to everyone in every room. */
@@ -232,6 +262,7 @@ export class RoomManager {
   stopAll() {
     clearTimeout(this.idleTimer);
     clearTimeout(this.tutorialTimer);
+    clearTimeout(this.townTimer);
     for (const room of this.rooms.values()) room.stop();
     this.rooms.clear();
   }

@@ -43,6 +43,9 @@ export const config = Object.freeze({
   snapshotRate: int('SNAPSHOT_RATE', 30),
   leaderboardIntervalMs: 1000,
   maxPlayersPerRoom: int('MAX_PLAYERS_PER_ROOM', 50),
+  // The town only runs while someone's online in it (or underground, which keeps the town's clock): it
+  // pauses idleSec after the last one goes (everything kept as it was) and carries on when someone comes.
+  town: { idleSec: 60 },
 
   net: {
     maxPayloadBytes: 1024,
