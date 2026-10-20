@@ -42,6 +42,7 @@ export const ClientMsg = Object.freeze({
   PRISON: 'prison', // { t, action: 'bail', id (prisoner: yourself or anyone inside) } at the prison warden
   COP: 'cop', // { t, action: 'apply', answers: [option index per question] } | { t, action: 'resign' } at a Militsiya front desk | { t, action: 'arrest' | 'fine', id (player) } as an officer
   CAT: 'cat', // { t, action: 'feed' (a fish) | 'pickup' | 'drop' | 'pet', id? } a stray cat
+  SPAWN_HOME: 'spawnhome', // { t, type: a type of home you own | 'starter' | null (your dearest) } which of your homes you spawn at
   CROWS: 'crows', // { t } wheat in hand: toss a handful to the crows (uses one)
   TRAPDOOR: 'trapdoor', // { t, id, action? } E on a bunker's trapdoor (id: the bunker): open it with a guard's key; action 'down': climb down it (once open); 'up': up the ladder you're at, underground
   MINER: 'miner', // { t } E on the old miner underground: borrow his pickaxe (or give it back)
@@ -265,6 +266,7 @@ const validators = {
   [ClientMsg.CAT]: (m) => (['feed', 'pickup', 'drop', 'pet'].includes(m.action) && (m.id === undefined || Number.isInteger(m.id)) ? { t: m.t, action: m.action, id: m.id ?? 0 } : null),
 
   [ClientMsg.CROWS]: (m) => ({ t: m.t }),
+  [ClientMsg.SPAWN_HOME]: (m) => (m.type === null || (typeof m.type === 'string' && m.type.length <= 20) ? { t: m.t, type: m.type } : null),
 
   [ClientMsg.RADIO]: (m) => (m.action === 'toggle' || m.action === 'next' ? { t: m.t, action: m.action } : null),
 

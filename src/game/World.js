@@ -903,7 +903,7 @@ export class World {
 
   /** A new player: at home if `account` has one (see Homes), in a bunker underground, otherwise somewhere open. */
   spawnPlayer(name, look = null, account = null) {
-    const home = this.homes.homeOf(account);
+    const home = this.homes.spawnHomeOf(account); // (the starter house, or the home they picked)
     const { x, y } = home ? this.homes.spawnPoint(home) : this.underground?.spawnPoint(this.playerOpts.startMass ** 0.5 * 4 + 10) ?? this.#findSpawnPoint(); // (underground: in a bunker)
     const p = new Player(this.nextEntityId++, name, x, y, look);
     this.players.set(p.id, p);

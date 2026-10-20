@@ -702,6 +702,7 @@ export class Room {
     }
     if (account?.id && !account.guest && this.kind === 'town') {
       this.world.homes.assign(account, this.store?.homeSlot(account.id) ?? null);
+      this.world.homes.bringOutSpawnHome(account); // (the home they picked to spawn at, out of storage)
       this.world.furnishings.restoreHome(account, account.homeItems); // (once a session)
     }
     const player = this.world.spawnPlayer(name, look, account);
@@ -869,6 +870,17 @@ export class Room {
     if (error) return client.send({ t: ServerMsg.ERROR, code: error });
     client.send({ t: ServerMsg.DONE, what: `home_${msg.action}`, id: msg.id, room: msg.room });
     this.#saveProperties();
+  }
+
+  /** Which of their homes they spawn at: a type of home they own, 'starter', or null (their dearest). */
+  spawnHome(client, type) {
+    const account = client.account;
+    if (!account?.id || account.guest) return client.send({ t: ServerMsg.ERROR, code: 'need_account' });
+    const homes = this.world.homes;
+    if (type !== null && type !== 'starter' && !(homes.livesIn(type) && [...homes.boughtBy(account).map((b) => b.type), ...homes.storedFor(account).own].includes(type))) return client.send({ t: ServerMsg.ERROR, code: 'not_owner' });
+    account.spawnHome = type;
+    this.#store('setSpawnHome', account.id, type);
+    client.send({ t: ServerMsg.DONE, what: 'spawn_home', type });
   }
 
   furnish(client, msg) {
@@ -1169,6 +1181,7 @@ export class Room {
         return roster.length ? [roster, this.world.hires.posts(me.account).map((x) => [x.id, x.label]), [perDay('goon'), perDay('guard'), config.hires.awayPerDay]] : 0;
       })(),
       storedHomes: this.world.homes.storedFor(me.account), // { own: [types], rent: [types] } my homes (and rented rooms' things) from before the restart
+      spawnAt: [me.account?.spawnHome ?? null, this.world.homes.spawnType(me.account) ?? 'starter'], // which home I spawn at: [what I picked (null: my dearest), where that is]
       home: (() => { // my home: [building id, garage spot x, y]
         const b = this.world.homes.homeOf(me.account);
         if (!b) return null;

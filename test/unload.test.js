@@ -79,14 +79,61 @@ test('closing the game puts away your homes, factories and cars (dying doesn\'t)
   assert.deepEqual(cab.slots[0], { good: 'steel', qty: 2 }, 'and what\'s in it');
   assert.ok(world().furnishings.items.has(cab.id));
 
-  // Back: the same starter house (still free), and the rest brought back by hand.
+  // Back: the same starter house (still free); the home they spawn at (their best: the panelka) comes
+  // back by itself, and the rest is brought back by hand.
   me = join(owner);
   assert.equal(world().homes.homeOf(me.account), home);
-  assert.equal(world().homes.action(near(me.player, block), { id: block.id, action: 'bring' }), null);
+  assert.deepEqual(world().homes.boughtBy(me.account), [block]);
+  assert.ok(me.player.x > block.x && me.player.x < block.x + block.w && me.player.y > block.y && me.player.y < block.y + block.h, 'spawned in it');
   assert.equal(world().warehouses.action(near(me.player, wh.building), { id: wh.id, action: 'bring' }), null);
   assert.equal(wh.owner, me.account);
   const cabs = [...world().furnishings.items.values()].filter((it) => it.building === block.id && it.slots && world().homes.roomAt(block, it.x + it.w / 2, it.y + it.h / 2) === 1);
   assert.equal(cabs.length, 1, 'the tenant\'s cabinet isn\'t doubled');
   assert.deepEqual(cabs[0].slots[0], { good: 'steel', qty: 2 });
   assert.equal(cabs[0].owner, me.account);
+});
+
+test('you pick which of your homes you spawn at: it comes out of storage when you log in', () => {
+  const store = new AccountStore(':memory:');
+  const room = new Room(map, store);
+  const homes = room.world.homes;
+  const acc = store.createDeviceAccount().account;
+  const join = () => {
+    const client = { id: 1, account: store.live(acc.id), send: () => {}, sendRaw: () => {}, chatLimiter: { tryConsume: () => true } };
+    client.account.bank = 1e6;
+    room.clients.add(client);
+    room.spawn(client, 'me', null);
+    return client;
+  };
+  const inside = (p, b) => p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h;
+  let me = join();
+  const starter = homes.homeOf(me.account);
+  const house = room.world.buildings.find((b) => b.type === 'house' && b !== starter);
+  Object.assign(me.player, { x: house.x + house.w / 2, y: house.y + house.h + 40 });
+  assert.equal(homes.action(me.player, { id: house.id, action: 'buy' }), null);
+  assert.equal(homes.spawnType(me.account), 'house', 'not having picked: your best home');
+
+  // Pick the starter home: you log back in there, and the house stays put away.
+  room.spawnHome(me, 'starter');
+  assert.equal(store.live(acc.id).spawnHome, 'starter');
+  room.removeClient(me);
+  me = join();
+  assert.ok(inside(me.player, homes.homeOf(me.account)));
+  assert.deepEqual(homes.storedFor(me.account).own, ['house']);
+
+  // Pick the house (put away, but yours): next time it's loaded in and you wake up in it.
+  room.spawnHome(me, 'mansion'); // (not one you own: ignored)
+  assert.equal(me.account.spawnHome, 'starter');
+  room.spawnHome(me, 'house');
+  room.removeClient(me);
+  me = join();
+  const [mine] = homes.boughtBy(me.account);
+  assert.equal(mine?.type, 'house');
+  assert.ok(inside(me.player, mine));
+  // Dying: back there too.
+  me.player.health = 0;
+  room.world.removePlayer(me.player.id);
+  me.player = null;
+  room.spawn(me, 'me', null);
+  assert.ok(inside(me.player, mine));
 });

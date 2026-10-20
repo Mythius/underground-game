@@ -1,7 +1,7 @@
 import { config } from '../config.js';
 
 // Homes: every account gets a small starter house (a house or cabin on the map). You spawn there and
-// respawn there after dying, and E on the car pad outside it opens your garage of bought cars.
+// respawn there after dying (or at a bought home you live in: see spawnHomeOf), and E on the car pad outside it opens your garage of bought cars.
 //
 // Homes (houses, cabins, mansions, apartment blocks) are private: their outside doors are locked to
 // everyone but the owner. Hold F at a door to pick the lock (a break-in), and it stays open a while.
@@ -15,6 +15,7 @@ import { config } from '../config.js';
 // locked storage (the cabinet in each): rent comes out of the tenant's bank every dawn and goes to the
 // building's owner, who also gets a little from NPC tenants for the rooms no player rents.
 
+const NOT_LIVED_IN = new Set(['garage', 'garages']); // (you can't spawn in a garage)
 const inside = (b, x, y) => x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h;
 const within = (r, x, y, m = 0) => x > r.x - m && x < r.x + r.w + m && y > r.y - m && y < r.y + r.h + m;
 
@@ -149,10 +150,7 @@ export class Homes {
           return null;
         }
         if (!saved) return 'nothing_stored';
-        this.stored.splice(this.stored.indexOf(saved), 1);
-        this.bought.set(b.id, { owner: account, ownerId: account.id, spent: saved.data.spent ?? c.prices[b.type] });
-        furn.clearUnowned(b, (it) => this.tenantOf(it)); // (a tenant's cabinet stays, with their things in it)
-        furn.loadIn(b, saved.data.furnishings, account); // your furniture, cabinets and all
+        this.#bring(account, b, saved);
         return null;
       }
       if (msg.action === 'sell') {
@@ -205,6 +203,51 @@ export class Homes {
     })();
     if (result === null) this.changed = true;
     return result;
+  }
+
+  /** Load `account`'s put-away home `saved` into the free building b (its furniture, cabinets and all). */
+  #bring(account, b, saved) {
+    const furn = this.world.furnishings;
+    this.stored.splice(this.stored.indexOf(saved), 1);
+    this.bought.set(b.id, { owner: account, ownerId: account.id, spent: saved.data.spent ?? config.homes.prices[b.type] });
+    furn.clearUnowned(b, (it) => this.tenantOf(it)); // (a tenant's cabinet stays, with their things in it)
+    furn.loadIn(b, saved.data.furnishings, account);
+    this.changed = true;
+  }
+
+  // ---- where you spawn ---------------------------------------------------------------------
+  // You spawn at the home you picked (account.spawnHome: a type of home you own, or 'starter'); not
+  // having picked, at your dearest home you can live in (not a garage). Logging in, that home comes out
+  // of storage by itself, into a free one of its type.
+
+  /** Can you live in (and so spawn at) this type of home? Not a garage. */
+  livesIn(type) {
+    return this.isHomeType(type) && !NOT_LIVED_IN.has(type);
+  }
+
+  /** The type of home `account` spawns at — out of the ones they own (loaded or put away) — or null: the starter house. */
+  spawnType(account) {
+    if (!account?.id || account.spawnHome === 'starter') return null;
+    const owned = [...this.boughtBy(account).map((b) => b.type), ...this.storedFor(account).own].filter((t) => this.livesIn(t));
+    if (account.spawnHome) return owned.includes(account.spawnHome) ? account.spawnHome : null;
+    return owned.reduce((best, t) => (!best || config.homes.prices[t] > config.homes.prices[best] ? t : best), null);
+  }
+
+  /** The building `account` spawns in: their pick (or dearest home) if it's out, else the starter house. */
+  spawnHomeOf(account) {
+    const type = this.spawnType(account);
+    return (type && this.boughtBy(account).find((b) => b.type === type)) || this.homeOf(account);
+  }
+
+  /** Logging in: the home they spawn at is loaded into a free one of its type, if it's put away. True if it was. */
+  bringOutSpawnHome(account) {
+    const type = this.spawnType(account);
+    if (!type || this.boughtBy(account).some((b) => b.type === type)) return false;
+    const saved = this.stored.find((r) => r.kind === 'own' && r.accountId === account.id && r.data.type === type);
+    const free = this.world.buildings.filter((b) => b.type === type && !this.owners.has(b.id) && !this.bought.has(b.id));
+    if (!saved || !free.length) return false;
+    this.#bring(account, free[Math.floor(Math.random() * free.length)], saved);
+    return true;
   }
 
   /** A tenant out of their room: what was in its cabinet is kept for their next room of this kind. */

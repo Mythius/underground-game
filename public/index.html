@@ -861,6 +861,7 @@
     let furnOpen = null; // the placed thing whose panel is open (a row of furn.list)
     let cabinetView = null; // [id, slots] of the cabinet I have open, from the server
     let myHome = null; // [building id, garage x, y]
+    let spawnAt = [null, 'starter']; // which home I spawn at: [what I picked ('starter', a type of home, or null: my dearest), where that is]
     let myGarages = []; // garages I've bought: [building id, spot x, y] (E there brings out my cars, as at home)
     /** Where I can bring my cars out: my home's pad and the spot inside each garage I own. */
     const garagePoints = () => [...(myHome ? [myHome] : []), ...myGarages];
@@ -1342,6 +1343,7 @@
             if (msg.what === 'home_leave') toast(`🔑 You gave up the ${room.toLowerCase()} — anything you left in its cabinet waits for your next one`);
             if (homeOpen) renderHome();
           }
+          if (msg.what === 'spawn_home') toast(msg.type === null ? '🛏️ You\'ll spawn at your best home' : `🛏️ You'll spawn at your ${msg.type === 'starter' ? 'starter home' : (HOME_NAMES[msg.type] ?? 'home').toLowerCase()} — it's waiting for you when you log in`);
           if (msg.what === 'drop_cash') toast(`💵 Dropped ${money(msg.amount)} on the ground`);
           if (msg.what === 'team_invite') toast('👥 Invite sent');
           if (msg.what === 'hire_goon') toast('🥊 A goon is with you now — he follows you and gets in your car');
@@ -3660,7 +3662,41 @@
       clearInterval(homeTimer);
     }
     function homeSend(action, extra = {}) { send({ t: 'home', id: homeOpen, action, ...extra }); }
+    // Where I spawn: my starter home, or one of the homes I've bought that I can live in (not a garage).
+    const livedIn = (type) => type in homeCfg.prices && type !== 'garage' && type !== 'garages';
+    function myLivedInTypes() {
+      const out = new Set(storedHomes.own.filter(livedIn));
+      for (const [id, o, st] of homeProps.values()) if (!st && o === wh.account && livedIn(buildings[id - 1]?.type)) out.add(buildings[id - 1].type);
+      return [...out].sort((a, b) => homeCfg.prices[b] - homeCfg.prices[a]);
+    }
+    /** The "spawn here" row for one of my homes (type, or 'starter'). */
+    function spawnRow(type) {
+      const here = spawnAt[1] === type;
+      return button(here ? '★ You spawn here' : '🛏️ Spawn here', () => send({ t: 'spawnhome', type }), { disabled: here, cls: here ? '' : 'go' });
+    }
+    function renderMyHomes() {
+      const types = myLivedInTypes();
+      const key = JSON.stringify(['mine', types, spawnAt]);
+      if (key === homeKey && !homeEl.hidden) return;
+      homeKey = key;
+      homeEl.hidden = false;
+      homeEl.replaceChildren();
+      const h = document.createElement('h2');
+      h.textContent = '🛏️ Where you spawn';
+      const sub = Object.assign(document.createElement('div'), { className: 'sub', textContent: 'Pick which of your homes you wake up in — when you log in (it\'s loaded in for you if it was put away) and after you die.' });
+      homeEl.append(h, sub);
+      for (const type of [...types, 'starter']) {
+        const row = Object.assign(document.createElement('div'), { className: 'room' });
+        const label = document.createElement('span');
+        label.textContent = type === 'starter' ? '🏠 Starter home' : `🏡 ${HOME_NAMES[type] ?? type}${storedHomes.own.includes(type) ? ' (put away)' : ''}`;
+        row.append(label, spawnRow(type));
+        homeEl.append(row);
+      }
+      if (spawnAt[0] !== null) homeEl.append(button('Always my best home', () => send({ t: 'spawnhome', type: null })));
+      homeEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'B or Esc to close.' }));
+    }
     function renderHome() {
+      if (homeOpen === 'mine') return playing ? renderMyHomes() : closeHome();
       const b = buildings[homeOpen - 1];
       if (!b || !me || !playing) return closeHome();
       const away = Math.hypot(Math.max(b.x - me.x, 0, me.x - (b.x + b.w)), Math.max(b.y - me.y, 0, me.y - (b.y + b.h)));
@@ -3671,7 +3707,7 @@
       const myStarter = myHome && myHome[0] === b.id;
       const haveType = [...homeProps.values()].some(([id, o, st]) => !st && o === wh.account && buildings[id - 1]?.type === b.type);
       const saved = storedHomes.own.includes(b.type);
-      const key = JSON.stringify([homeOpen, owner, starter, rooms, mine, haveType, saved, storedHomes.rent, bankBalance >= price]);
+      const key = JSON.stringify([homeOpen, owner, starter, rooms, mine, haveType, saved, storedHomes.rent, bankBalance >= price, spawnAt]);
       if (key === homeKey && !homeEl.hidden) return;
       homeKey = key;
       homeEl.hidden = false;
@@ -3691,7 +3727,8 @@
       const note = (parent, text) => parent.append(Object.assign(document.createElement('div'), { className: 'note', textContent: text }));
       const income = () => `💰 Earns ${money(homeCfg.npcRent[b.type] ?? 0)} a day, paid at dawn while you're online: player tenants pay ${money(homeCfg.rent[b.type])} each for their ${ROOM_NAMES[b.type]?.toLowerCase() ?? 'room'}, and NPC tenants pay the rest.`;
       if (myStarter) {
-        sub.textContent = '★ Your starter home — free. You come back here, and the car pad outside is your garage.';
+        sub.textContent = '★ Your starter home — free. The car pad outside is your garage.';
+        homeEl.append(spawnRow('starter'));
       } else if (starter) {
         sub.textContent = `🏠 ${owner}'s home`;
       } else if (mine) {
@@ -3702,6 +3739,7 @@
           : 'Furnish it how you like: select a cabinet, bed, sofa, table or chair in your hotbar inside and press E to set it down; E on one of yours picks it back up to move it.');
         if (b.carSpot) note(s, '🚗 E at the bay inside brings out any of your cars, parked there.');
         if (b.rooms) note(s, income());
+        if (livedIn(b.type)) homeEl.append(spawnRow(b.type));
         homeEl.append(button(`Sell for ${money(Math.floor(price * homeCfg.sellBack))}`, () => { if (confirm('Sell it? Furniture you leave in it stays with it, and any tenants have to move out.')) homeSend('sell'); }));
       } else if (owner) {
         sub.textContent = `🔒 Owned by ${owner}`;
@@ -8555,6 +8593,7 @@
         else if (homeOpen) closeHome();
         else if (nearWarehouse()) openWarehouse(nearWarehouse());
         else if (nearHome()) openHome(nearHome());
+        else if (myLivedInTypes().length) openHome({ id: 'mine' }); // away from any: which of my homes I spawn at
         else toast('Walk up to a warehouse or a home to buy, rent or manage it');
         return;
       }
@@ -9268,6 +9307,7 @@
       setInventory(you.inv, now);
       econ.trunk = you.trunk ?? null;
       myHome = you.home ?? null;
+      if (you.spawnAt && you.spawnAt.join() !== spawnAt.join()) { spawnAt = you.spawnAt; if (homeOpen) renderHome(); }
       myGarages = you.garages ?? [];
       storedFactories = you.stored ?? [];
       storedHomes = you.storedHomes ?? storedHomes;

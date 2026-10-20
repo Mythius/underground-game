@@ -504,6 +504,9 @@ function handleMessage(client, msg) {
     case ClientMsg.HOME:
       client.room?.homeAction(client, msg);
       break;
+    case ClientMsg.SPAWN_HOME:
+      client.room?.spawnHome(client, msg.type);
+      break;
     case ClientMsg.RADIO:
       client.room?.radio(client, msg);
       break;
