@@ -29,7 +29,7 @@ export const ClientMsg = Object.freeze({
   LIGHTS: 'lights', // { t } C: toggle your car's headlights
   SIREN: 'siren', // { t } H: toggle the siren of the Militsiya car you're driving (they then always know where you are)
   WORK: 'work', // { t, id, action: 'tool' | 'haul' | 'buy' | 'sell' } at a work site's foreman
-  GARAGE: 'garage', // { t, action: 'list' | 'take', id? } your saved cars, at the spot inside your home
+  GARAGE: 'garage', // { t, action: 'list' | 'take' | 'paint', id?, color? } your saved cars, at the spot inside your home ('paint': at a car dealer, from your bank)
   BODY: 'body', // { t, action: 'open' | 'loot' | 'carry' | 'drop', id?, slot? } (drop: the body you carry — into a dumpster, water, under a tree, or down)
   SWAP: 'swap', // { t, a, b } swap two hotbar slots (dragging one onto the other)
   TRUNK: 'trunk', // { t, id, action: 'open' | 'take' | 'put', slot } a vehicle's trunk
@@ -229,7 +229,11 @@ const validators = {
       ? { t: m.t, id: m.id, action: m.action, room: m.room ?? 0 }
       : null,
 
-  [ClientMsg.GARAGE]: (m) => (m.action === 'list' ? { t: m.t, action: 'list' } : m.action === 'take' && Number.isInteger(m.id) ? { t: m.t, action: 'take', id: m.id } : null),
+  [ClientMsg.GARAGE]: (m) =>
+    m.action === 'list' ? { t: m.t, action: 'list' }
+      : m.action === 'take' && Number.isInteger(m.id) ? { t: m.t, action: 'take', id: m.id }
+        : m.action === 'paint' && Number.isInteger(m.id) && config.dealership.paintColors.includes(m.color) ? { t: m.t, action: 'paint', id: m.id, color: m.color }
+          : null,
 
   [ClientMsg.BODY]: (m) =>
     ['open', 'loot', 'carry', 'drop'].includes(m.action) && (m.action === 'drop' || Number.isInteger(m.id)) && (m.action !== 'loot' || (Number.isInteger(m.slot) && m.slot >= -1 && m.slot < 64))

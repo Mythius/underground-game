@@ -450,6 +450,15 @@ export class Room {
       if (error) return client.send({ t: ServerMsg.ERROR, code: error });
       client.send({ t: ServerMsg.DONE, what: 'garage_take', type: fresh.type });
     }
+    if (msg.action === 'paint') {
+      const car = saved.find((c) => c.id === msg.id);
+      const error = car ? this.world.economy.paintCar(p, msg.color) : 'unknown';
+      if (error) return client.send({ t: ServerMsg.ERROR, code: error });
+      this.#store('paintCar', car.id, msg.color);
+      car.color = msg.color;
+      for (const v of this.world.vehicles.values()) if (v.carId === car.id) v.color = msg.color; // (out on the road: repainted there too)
+      client.send({ t: ServerMsg.DONE, what: 'car_painted', type: car.type });
+    }
     const out = new Map([...this.world.vehicles.values()].filter((v) => v.carId).map((v) => [v.carId, v]));
     client.send({
       t: ServerMsg.GARAGE,

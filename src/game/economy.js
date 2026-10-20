@@ -423,6 +423,18 @@ export class Economy {
     return null;
   }
 
+  /** A repaint at a car dealer: p has to be at one, and pays from the bank. (The room changes the car.) */
+  paintCar(p, color) {
+    if (!config.dealership.paintColors.includes(color)) return 'unknown';
+    const dealer = [...this.markets.values()].find((m) => m.kind === 'dealership' && this.#near(p, m, config.markets.reach));
+    if (!dealer) return 'too_far';
+    const price = config.dealership.paintPrice;
+    if (!p.account || p.account.bank < price) return 'not_enough_bank';
+    p.account.bank -= price;
+    this.world.onBankChange?.(p.account);
+    return null;
+  }
+
   // ---- delivery jobs --------------------------------------------------------------
 
   #jobsStep(dt) {

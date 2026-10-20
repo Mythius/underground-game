@@ -260,7 +260,7 @@ export const config = Object.freeze({
     fish: { name: 'Fish', icon: '🐟', base: 18, weight: 1, tier: 'raw' }, // caught with a rod (see config.fishing); it eats too
     gold: { name: 'Gold nugget', icon: '🪙', base: 220, weight: 1, tier: 'raw', unstocked: true, settleSec: 3 }, // mined in the old miner's cave underground (a market with none pays ~300 ₽; what you sell only lowers its price settleSec later, so selling a few at a time all go at the same price)
     planks: { name: 'Planks', icon: '🪚', base: 20, weight: 1, tier: 'processed' },
-    flour: { name: 'Flour', icon: '🥡', base: 15, weight: 1, tier: 'processed' },
+    flour: { name: 'Flour', icon: '🥡', base: 6, weight: 1, tier: 'processed' }, // (cheap: a bag bakes a 10 ₽ loaf in a home's oven)
     steel: { name: 'Steel', icon: '🔗', base: 40, weight: 1, tier: 'processed' },
     fuel: { name: 'Fuel', icon: '⛽', base: 25, weight: 1, tier: 'processed' },
     plastic: { name: 'Plastic', icon: '🧴', base: 22, weight: 1, tier: 'processed' },
@@ -302,7 +302,7 @@ export const config = Object.freeze({
   factories: {
     sawmill: { name: 'Sawmill', recipes: [{ in: { logs: 1 }, out: { planks: 1 } }], sec: 8 },
     furniture: { name: 'Furniture factory', recipes: [{ in: { planks: 4 }, out: { furniture: 1 } }, { in: { planks: 3, steel: 1 }, out: { cabinet: 1 } }, { in: { planks: 3, plastic: 2 }, out: { bed: 1 } }, { in: { planks: 2 }, out: { bat: 1 } }, { in: { planks: 3 }, out: { table: 1 } }, { in: { planks: 2 }, out: { chair: 2 } }], sec: 20 },
-    flourmill: { name: 'Flour mill', recipes: [{ in: { wheat: 2 }, out: { flour: 1 } }], sec: 8 },
+    flourmill: { name: 'Flour mill', recipes: [{ in: { wheat: 1 }, out: { flour: 2 } }], sec: 8 }, // (2 bags of cheap flour from a sheaf: milling still pays)
     bakery: { name: 'Bakery', recipes: [{ in: { flour: 1 }, out: { bread: 1 } }], sec: 6 },
     foundry: { name: 'Foundry', recipes: [{ in: { ore: 1 }, out: { steel: 1 } }, { in: { scrap: 2 }, out: { steel: 1 } }], sec: 12 },
     machineshop: { name: 'Machine shop', recipes: [{ in: { steel: 2 }, out: { parts: 1 } }], sec: 15 },
@@ -425,6 +425,9 @@ export const config = Object.freeze({
   // Car dealerships sell new vehicles (paid from the bank); each uses one 'car' from their stock.
   dealership: {
     vehicles: { sedan: 1800, sports: 4500, pickup: 2800, truck: 6500 },
+    // Repainting one of your saved cars (talk to the dealer): any of these colours, from your bank.
+    paintPrice: 100,
+    paintColors: ['#d8c8a0', '#ecebe4', '#7a1f2b', '#b3261e', '#e07a1f', '#c9a43a', '#6b7448', '#2e6b3a', '#7fa6c9', '#1f3f7a', '#4a2a44', '#5a6068', '#1d1d1f'],
   },
 
   // Delivery jobs: haul goods (provided free) from one market to another for pay into your bank.

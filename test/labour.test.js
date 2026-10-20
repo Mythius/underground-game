@@ -124,7 +124,7 @@ test('a city mill works its stock, several batches at a time, up to its target',
   const mill = eco.factories.get(byType('flourmill').id);
   mill.stock.wheat = 1000;
   run(world, config.factories.flourmill.sec + 1, 1);
-  assert.equal(mill.stock.flour, config.labour.factoryLines);
+  assert.equal(mill.stock.flour, config.labour.factoryLines * config.factories.flourmill.recipes[0].out.flour);
   run(world, 300, 1);
   assert.equal(mill.stock.flour, config.labour.factoryTarget, 'stops once it has its fill');
 });

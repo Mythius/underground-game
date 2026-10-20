@@ -137,3 +137,26 @@ test('you pick which of your homes you spawn at: it comes out of storage when yo
   room.spawn(me, 'me', null);
   assert.ok(inside(me.player, mine));
 });
+
+test('the car dealer repaints your saved car (from your bank), out on the road too', () => {
+  const { map: m } = validateMap({ width: 6000, height: 4000, roads: [{ x: 0, y: 1900, w: 6000, h: 200 }], buildings: [{ type: 'house', x: 600, y: 600, rot: 0 }, { type: 'dealership', x: 2000, y: 1500, rot: 0 }] });
+  const store = new AccountStore(':memory:');
+  const room = new Room(m, store);
+  const acc = store.createDeviceAccount().account;
+  const sent = [];
+  const client = { id: 1, account: store.live(acc.id), send: (msg) => sent.push(msg), sendRaw: () => {}, chatLimiter: { tryConsume: () => true } };
+  client.account.bank = 1000;
+  room.clients.add(client);
+  room.spawn(client, 'me', null);
+  const car = room.world.parkNewVehicle('sedan', room.world.homes.homeOf(client.account).id, client.account);
+  car.carId = store.addCar(acc.id, { type: 'sedan', color: '#ecebe4', fuel: 50, cargo: [] });
+  const red = config.dealership.paintColors.find((c) => c !== '#ecebe4');
+  room.garage(client, { action: 'paint', id: car.carId, color: red });
+  assert.equal(sent.at(-1).code, 'too_far', 'only at a dealer');
+  const dealer = [...room.world.economy.markets.values()].find((x) => x.kind === 'dealership');
+  Object.assign(client.player, { x: dealer.x, y: dealer.y });
+  room.garage(client, { action: 'paint', id: car.carId, color: red });
+  assert.equal(store.cars(acc.id)[0].color, red);
+  assert.equal(car.color, red, 'the one out on the road too');
+  assert.equal(client.account.bank, 1000 - config.dealership.paintPrice);
+});

@@ -1020,6 +1020,7 @@
       if (msg.player) playerParams = msg.player;
       if (msg.weapons) weapons = msg.weapons;
       if (msg.looks) looks = msg.looks;
+      if (msg.dealership) dealerCfg = msg.dealership;
       if (msg.wardrobe) WARDROBE = msg.wardrobe;
       renderCustomizer();
     }
@@ -1266,6 +1267,7 @@
           break;
         case 'garage':
           if (garageCars !== null) { garageCars = msg.cars; renderGarage(); }
+          if (dealerCars !== null) { dealerCars = msg.cars; renderPlace(); }
           break;
         case 'nodes':
           for (const [id, hp] of msg.list) {
@@ -1335,6 +1337,7 @@
           if (msg.what === 'trapdoor_open') { sfx('furnish'); toast('🗝️ The key turns. The padlock drops away and the hatch swings up — an iron ladder goes down into the dark. (The key stays in the lock.)', 4500); }
           if (msg.what === 'vodka_sold') { sfx('coin'); toast(`🍾 The gangster takes ${Object.entries(msg.sold).map(([g, q]) => `${q} ${econ.goods[g]?.name ?? g}`).join(', ')} — +${money(msg.total)}`); }
           if (msg.what === 'pour') toast(msg.good === 'vodka' ? '🍾 Vodka poured into the boost tank — Space to burn it' : '⛽ Fuel poured into the tank');
+          if (msg.what === 'car_painted') { sfx('coin'); toast(`🎨 Your ${vehicleTypes[msg.type]?.name ?? 'car'} has a fresh coat of paint`); }
           if (msg.what === 'garage_take') toast(`🚗 Your ${vehicleTypes[msg.type]?.name ?? 'car'} is parked and ready`);
           if (msg.what?.startsWith('home_')) {
             const b = buildings[msg.id - 1], name = HOME_NAMES[b?.type] ?? 'home', room = ROOM_NAMES[b?.type] ?? 'room';
@@ -2284,6 +2287,7 @@
     }
     function closePlace() {
       econ.open = null;
+      dealerCars = null;
       placeEl.hidden = true;
       clearInterval(placeTimer);
     }
@@ -2390,7 +2394,7 @@
           const sell = tr.insertCell(); sell.className = 'num';
           if (row.sell !== null) sell.append(`Sell ${money(row.sell)}${trendMark(row.trend)} `, button(have ? `All (${have}) for ${money(row.sell * have)}` : 'All (0)', () => trade(row.good, have, 'sell'), { disabled: !have }));
         }
-        placeEl.append(h, sub, workSection(d) ?? '', jobSection(d.id) ?? '', cargo, catalogSection(d) ?? '', table);
+        placeEl.append(h, sub, workSection(d) ?? '', jobSection(d.id) ?? '', cargo, catalogSection(d) ?? '', paintSection(d) ?? '', table);
       } else {
         const def = econ.factories[d.type];
         h.textContent = `🏭 ${d.name}`;
@@ -2663,6 +2667,37 @@
         }
       }
       return table;
+    }
+
+    // ---- the dealer repaints your saved cars ----
+
+    let dealerCfg = { paintPrice: 100, paintColors: [] };
+    let dealerCars = null; // null: not at a dealer; otherwise my saved cars [[id, type, color, fuel, out]] (as the garage lists them)
+    function paintSection(d) {
+      if (d.market !== 'dealership') return null;
+      if (dealerCars === null) { dealerCars = []; send({ t: 'garage', action: 'list' }); }
+      const div = document.createElement('div');
+      div.style.marginBottom = '.6rem';
+      const t = document.createElement('b');
+      t.textContent = `🎨 Repaint one of your cars · ${money(dealerCfg.paintPrice)} bank`;
+      div.append(t);
+      if (!dealerCars.length) div.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Cars you buy are kept in your garage — the dealer can repaint any of them, even one out on the road.' }));
+      for (const [id, type, color, , out] of dealerCars) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex; align-items:center; gap:.5rem; margin-top:.35rem; flex-wrap:wrap';
+        row.append(Object.assign(document.createElement('span'), { textContent: `🚗 ${vehicleTypes[type]?.name ?? type}${out ? ' (out)' : ''}` }));
+        const swatches = Object.assign(document.createElement('div'), { className: 'swatches' });
+        for (const c of dealerCfg.paintColors) {
+          const s = Object.assign(document.createElement('button'), { type: 'button', className: `swatch${c === color ? ' on' : ''}`, title: c === color ? 'Its colour now' : `Repaint — ${money(dealerCfg.paintPrice)}` });
+          s.style.background = c;
+          s.disabled = c === color || bankBalance < dealerCfg.paintPrice;
+          s.onclick = () => send({ t: 'garage', action: 'paint', id, color: c });
+          swatches.append(s);
+        }
+        row.append(swatches);
+        div.append(row);
+      }
+      return div;
     }
 
     // ---- delivery jobs ----

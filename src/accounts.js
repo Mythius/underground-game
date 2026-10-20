@@ -373,6 +373,11 @@ export class AccountStore {
     return Number(lastInsertRowid);
   }
 
+  /** A new coat of paint for a saved car. */
+  paintCar(id, color) {
+    this.db.prepare('UPDATE cars SET color = ? WHERE id = ?').run(color, id);
+  }
+
   /** A car's fuel and trunk, as they are now. */
   saveCar(id, { fuel, cargo }) {
     this.db.prepare('UPDATE cars SET fuel = ?, cargo = ? WHERE id = ?').run(fuel, JSON.stringify(cargo), id);
