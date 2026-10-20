@@ -11,6 +11,11 @@ import { makeWeapon } from './entities.js';
 // fishing rod. It opens for its owner and teammates — and for anyone else only after a break-in (the
 // home's lock or the warehouse's picked within the last little while).
 //
+// Every home also has a fridge and an oven, fixed where the home was built (they can't be picked up,
+// bought or placed): the fridge stores `fridgeSlots` of anything, like a small cabinet, and the oven
+// bakes flour into bread like a factory furnace (config.furnishing.oven). Both open for whoever may open
+// the home's cabinets.
+//
 // Positions are kept in the building's own unrotated layout coordinates when saved, so a home or a
 // factory moved into another building of the same kind (facing any way) gets its furniture back where
 // it was. Homes are saved per account; warehouse furniture goes with the factory's saved layout.
@@ -22,7 +27,12 @@ export const PLACEABLE = {
   furniture: { w: 76, h: 34, max: 3 },
   table: { w: 64, h: 40, max: 3 },
   chair: { w: 24, h: 24, max: 8 },
+  fridge: { w: 30, h: 26, max: 1, fixed: true },
+  oven: { w: 34, h: 28, max: 1, fixed: true },
 };
+
+/** How many slots each kind of storage has (the oven's: flour in, bread out). */
+const slotsOf = (kind) => ({ cabinet: config.furnishing.cabinetSlots, fridge: config.furnishing.fridgeSlots, oven: 2 })[kind] ?? 0;
 
 /** Its footprint turned `rot` (0, 2: front to back runs along x; 1, 3: along y). */
 const dims = (kind, rot) => (rot % 2 ? [PLACEABLE[kind].w, PLACEABLE[kind].h] : [PLACEABLE[kind].h, PLACEABLE[kind].w]);
@@ -128,7 +138,7 @@ export class Furnishings {
   place(p, angle, at = null) {
     const slot = p.inventory[p.selected];
     const kind = slot?.good;
-    if (!PLACEABLE[kind]) return 'nothing_to_place';
+    if (!PLACEABLE[kind] || PLACEABLE[kind].fixed) return 'nothing_to_place';
     if (p.vehicle || p.hidden || p.jailed) return 'busy';
     const space = this.#ownSpace(p);
     if (space === 'tenants') return 'tenants_furnish';
@@ -167,7 +177,8 @@ export class Furnishings {
 
   #add(b, kind, r, owner, slots = null) {
     const it = { id: this.nextId++, kind, building: b.id, x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot ?? 0, owner, ownerId: owner?.id ?? null };
-    if (kind === 'cabinet') it.slots = slots ?? Array.from({ length: config.furnishing.cabinetSlots }, () => null);
+    if (slotsOf(kind)) it.slots = slots ?? Array.from({ length: slotsOf(kind) }, () => null);
+    if (kind === 'oven') it.bake = 0; // seconds into the loaf in the oven
     this.items.set(it.id, it);
     this.#touched(it);
     return it;
@@ -232,6 +243,7 @@ export class Furnishings {
     const it = this.items.get(id);
     if (!it || !this.near(p, it)) return 'too_far';
     if (it.owner !== p.account) return 'not_yours';
+    if (PLACEABLE[it.kind]?.fixed) return 'fixed'; // (it goes with the home)
     if ([...this.world.players.values()].some((o) => o.sleeping?.bed === it.id)) return 'someone_asleep';
     const tenant = this.world.homes.tenantOf(it);
     if (tenant && tenant !== p.account) return 'rented_out'; // (the tenant's storage)
@@ -251,6 +263,7 @@ export class Furnishings {
     if (!this.mayOpen(p, it)) return 'locked';
     const s = p.inventory[index];
     if (!s) return 'nothing_there';
+    if (it.kind === 'oven') return this.#putInOven(p, it, index);
     if (s.tool && s.type !== 'rod') return 'cant_store_tool'; // the foreman's
     if (s.good) {
       const left = new Slots(it.slots, config.cargo.slotWeight).add(s.good, s.qty);
@@ -276,6 +289,36 @@ export class Furnishings {
     }
     this.#touched(it);
     return null;
+  }
+
+  /** Flour from hotbar slot `index` into the oven (up to what it holds). */
+  #putInOven(p, it, index) {
+    const s = p.inventory[index];
+    if (s.good !== 'flour') return 'oven_flour';
+    const have = it.slots[0]?.qty ?? 0;
+    const qty = Math.min(s.qty, config.furnishing.oven.holds - have);
+    if (qty <= 0) return 'oven_full';
+    hotbarOf(p).add('flour', -qty);
+    it.slots[0] = { good: 'flour', qty: have + qty };
+    this.#touched(it);
+    return null;
+  }
+
+  /** The ovens bake: a loaf every bakeSec while there's flour in and room for the bread. */
+  step(dt) {
+    const { holds, bakeSec } = config.furnishing.oven;
+    for (const it of this.items.values()) {
+      if (it.kind !== 'oven') continue;
+      if (!it.slots[0]?.qty || (it.slots[1]?.qty ?? 0) >= holds) {
+        it.bake = 0;
+        continue;
+      }
+      if ((it.bake += dt) < bakeSec) continue;
+      it.bake = 0;
+      if (--it.slots[0].qty <= 0) it.slots[0] = null;
+      it.slots[1] = { food: 'bread', qty: (it.slots[1]?.qty ?? 0) + 1 };
+      this.#touched(it);
+    }
   }
 
   /** Cabinet slot `slot` into your hotbar (as much as fits). */
@@ -310,11 +353,11 @@ export class Furnishings {
     return [...this.items.values()].map((it) => [it.id, it.kind, it.x, it.y, it.w, it.h, it.rot, it.building, it.owner?.name ?? null]);
   }
 
-  /** A cabinet's contents for the person who has it open: [good, qty] | [type, ammo, 'gun'] | [item, qty, 'food'] | ['rod', 1, 'rod'] | null. */
+  /** A cabinet's (fridge's, oven's) contents for the person who has it open: [id, slots, oven's progress 0–1]; a slot is [good, qty] | [type, ammo, 'gun'] | [item, qty, 'food'] | ['rod', 1, 'rod'] | null. */
   contents(p, id) {
     const it = this.items.get(id);
     if (!it?.slots || !this.near(p, it) || !this.mayOpen(p, it)) return null;
-    return [it.id, it.slots.map(slotView)];
+    return [it.id, it.slots.map(slotView), ...(it.kind === 'oven' ? [Math.round((it.bake / config.furnishing.oven.bakeSec) * 100) / 100] : [])];
   }
 
   // ---- saving: positions in the building's own layout coordinates ----------------------------
@@ -361,7 +404,7 @@ export class Furnishings {
       const [w, h] = dims(s.kind, rot);
       let r = { ...toWorld(b, { x: s.x + local.x, y: s.y + local.y, w, h }), rot: (rot + (b.rot ?? 0)) % 4 };
       if (!this.fits(b, r, null, area)) r = this.#nearestFit(b, s.kind, r, true, area) ?? this.#freeSpot(b, r, area);
-      if (r) this.#add(b, s.kind, r, account, s.kind === 'cabinet' ? cleanSlots(s.slots) : null);
+      if (r) this.#add(b, s.kind, r, account, slotsOf(s.kind) ? cleanSlots(s.slots, s.kind) : null);
       else left.push(s);
     }
     return left;
@@ -372,7 +415,7 @@ export class Furnishings {
     const left = [];
     for (const s of Array.isArray(saved) ? saved : []) {
       if (!PLACEABLE[s?.kind]) continue;
-      const slots = s.kind === 'cabinet' ? cleanSlots(s.slots) : null;
+      const slots = slotsOf(s.kind) ? cleanSlots(s.slots, s.kind) : null;
       const rot = (((s.rot ?? 0) % 4) + 4) % 4;
       const [w, h] = dims(s.kind, rot); // (its size as it is now, however it was saved)
       let r = { ...toWorld(b, { x: s.x, y: s.y, w, h }), rot: (rot + (b.rot ?? 0)) % 4 };
@@ -426,6 +469,21 @@ export class Furnishings {
     const left = this.loadIn(home, saved, account);
     (this.leftOver ??= new Map()).set(account.id, left);
     this.homesChanged.delete(account.id); // (just as saved)
+    if (this.fixtures(home, account)) this.homesChanged.add(account.id);
+  }
+
+  /** The fridge and oven building b was built with, back in it if they're missing (saved before there were any). True if any were. */
+  fixtures(b, owner) {
+    const missing = (b.furnish ?? []).filter((f) => PLACEABLE[f.kind]?.fixed && ![...this.items.values()].some((it) => it.building === b.id && it.kind === f.kind && (!b.rooms || this.world.homes.roomAt(b, it.x + it.w / 2, it.y + it.h / 2) === this.world.homes.roomAt(b, ...this.#localCentre(b, f)))));
+    if (missing.length) this.loadIn(b, missing, owner);
+    return missing.length > 0;
+  }
+
+  /** The world centre of a layout entry ({ kind, x, y, rot }) of building b. */
+  #localCentre(b, f) {
+    const [w, h] = dims(f.kind, f.rot ?? 0);
+    const r = toWorld(b, { x: f.x, y: f.y, w, h });
+    return [r.x + r.w / 2, r.y + r.h / 2];
   }
 
   /** The furniture a home comes with, set out owned by nobody (homes nobody lives in), or by `owner`. */
@@ -442,12 +500,13 @@ export class Furnishings {
   /** Maybe a few things in a cabinet nobody owns: food, a fishing rod, a bat, an old pistol (config.furnishing.loot). */
   #stock(it) {
     const rule = config.furnishing.loot;
-    if (Math.random() >= rule.chance) return;
+    if (it.kind === 'oven' || Math.random() >= rule.chance) return;
+    const odds = it.kind === 'fridge' ? Object.fromEntries(Object.entries(rule.odds).filter(([k]) => config.economy.menu[k])) : rule.odds; // (a fridge: just food)
     const n = 1 + Math.floor(Math.random() * rule.most);
     for (let k = 0; k < n; k++) {
       const free = it.slots.indexOf(null);
       if (free < 0) break;
-      const what = pick(rule.odds);
+      const what = pick(odds);
       if (config.economy.menu[what]) {
         const stack = it.slots.find((s) => s?.food === what && s.qty < config.economy.foodStack);
         if (stack) stack.qty++;
@@ -524,7 +583,7 @@ export function pick(odds) {
 }
 
 /** What a starter home comes with (no table or chairs: there's no room). */
-const STARTER_KINDS = ['bed', 'cabinet'];
+const STARTER_KINDS = ['bed', 'cabinet', 'fridge', 'oven'];
 
 /** A cabinet slot for the client. */
 function slotView(s) {
@@ -535,9 +594,14 @@ function slotView(s) {
   return [s.type, s.ammo, 'gun', s.illegal ? 1 : 0];
 }
 
-/** Saved cabinet slots back (anything no longer in the game is dropped). */
-function cleanSlots(slots) {
-  const n = config.furnishing.cabinetSlots;
+/** Saved cabinet (fridge, oven) slots back (anything no longer in the game is dropped; an oven keeps just its flour and bread). */
+function cleanSlots(slots, kind = 'cabinet') {
+  const n = slotsOf(kind);
+  if (kind === 'oven') {
+    const q = (s, key, v) => (s?.[key] === v && Number.isInteger(s.qty) && s.qty > 0 ? Math.min(s.qty, config.furnishing.oven.holds) : 0);
+    const flour = q(slots?.[0], 'good', 'flour'), bread = q(slots?.[1], 'food', 'bread');
+    return [flour ? { good: 'flour', qty: flour } : null, bread ? { food: 'bread', qty: bread } : null];
+  }
   const qty = (q) => (Number.isInteger(q) && q > 0 ? q : 0);
   return Array.from({ length: n }, (_, i) => {
     const s = Array.isArray(slots) ? slots[i] : null;

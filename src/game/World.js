@@ -1076,6 +1076,7 @@ export class World {
     this.prison.step(dt);
     for (const { victim, killer } of deaths) this.bodies.setKiller(victim.id, killer);
     this.bodies.step(dt);
+    this.furnishings.step(dt); // (the ovens bake)
     if ((this.restockIn = (this.restockIn ?? config.furnishing.loot.restockSec) - dt) <= 0) { // empty cabinets nobody owns: something in them again, maybe
       this.restockIn = config.furnishing.loot.restockSec;
       this.furnishings.restock();

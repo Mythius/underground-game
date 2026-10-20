@@ -529,7 +529,7 @@ export class Room {
       },
       brokenAtms: this.world.brokenAtmList(),
       visionSec: config.economy.visionSec,
-      furnish: { list: this.world.furnishings.list(), kinds: PLACEABLE, cabinetSlots: config.furnishing.cabinetSlots, reach: config.furnishing.reach, placeReach: config.furnishing.placeReach, nudge: config.furnishing.nudge },
+      furnish: { list: this.world.furnishings.list(), kinds: PLACEABLE, cabinetSlots: config.furnishing.cabinetSlots, reach: config.furnishing.reach, placeReach: config.furnishing.placeReach, nudge: config.furnishing.nudge, oven: config.furnishing.oven },
       cats: { reach: config.cats.reach },
       crows: { reach: config.crows.reach },
       fishing: { rodPrice: config.fishing.rodPrice, showSec: config.fishing.showSec, lineReach: config.fishing.lineReach, cast: config.fishing.cast },

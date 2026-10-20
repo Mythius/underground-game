@@ -212,6 +212,7 @@ export class Homes {
     this.bought.set(b.id, { owner: account, ownerId: account.id, spent: saved.data.spent ?? config.homes.prices[b.type] });
     furn.clearUnowned(b, (it) => this.tenantOf(it)); // (a tenant's cabinet stays, with their things in it)
     furn.loadIn(b, saved.data.furnishings, account);
+    furn.fixtures(b, account); // (put away before homes had a fridge and an oven)
     this.changed = true;
   }
 

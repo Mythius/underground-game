@@ -208,3 +208,50 @@ test('in a starter cabin, a bed picked up goes back down from where you stand (s
   }
   assert.fail('the bed fits nowhere near');
 });
+
+test('every home has a fridge (4 slots of anything) and an oven that bakes flour into bread; both stay put', () => {
+  const world = town();
+  const f = world.furnishings;
+  const acc = account(1);
+  const { p, home } = atHome(world, acc);
+  f.restoreHome(acc, [{ kind: 'bed', x: 20, y: 20, w: 52, h: 88, rot: 3 }]); // (saved before homes had a kitchen: it's put in)
+  const fridge = [...f.items.values()].find((it) => it.building === home.id && it.kind === 'fridge');
+  const oven = [...f.items.values()].find((it) => it.building === home.id && it.kind === 'oven');
+  assert.ok(fridge && oven, 'a fridge and an oven');
+  assert.equal(fridge.slots.length, 4);
+  assert.equal(fridge.owner, acc);
+
+  // The fridge: like a cabinet, just 4 slots.
+  Object.assign(p, { x: fridge.x + fridge.w / 2, y: fridge.y + fridge.h + p.radius + 4 });
+  for (let i = 0; i < 5; i++) {
+    p.inventory[0] = { food: 'burger', qty: 5 };
+    assert.equal(f.put(p, fridge.id, 0), i < 4 ? null : 'no_room');
+  }
+  assert.equal(f.pickUp(p, fridge.id), 'fixed');
+
+  // The oven: flour only, a loaf every bakeSec.
+  Object.assign(p, { x: oven.x + oven.w / 2, y: oven.y + oven.h + p.radius + 4 });
+  p.inventory[0] = null;
+  hotbarOf(p).add('planks', 2);
+  assert.equal(f.put(p, oven.id, p.inventory.findIndex((s) => s?.good === 'planks')), 'oven_flour');
+  hotbarOf(p).add('flour', 3);
+  assert.equal(f.put(p, oven.id, p.inventory.findIndex((s) => s?.good === 'flour')), null);
+  assert.deepEqual(oven.slots[0], { good: 'flour', qty: 3 });
+  const { bakeSec } = config.furnishing.oven;
+  for (let t = 0; t < bakeSec * 2 + 0.5; t += 0.1) f.step(0.1);
+  assert.deepEqual(oven.slots, [{ good: 'flour', qty: 1 }, { food: 'bread', qty: 2 }]);
+  assert.equal(f.contents(p, oven.id)[1][1][0], 'bread');
+  p.inventory = p.inventory.map(() => null);
+  assert.equal(f.take(p, oven.id, 1), null);
+  assert.deepEqual(p.inventory.find(Boolean), { food: 'bread', qty: 2 });
+  assert.equal(oven.slots[1], null);
+
+  // Saved and back: the fridge's things and the oven's flour with it, nothing doubled.
+  const saved = f.unloadHome(acc);
+  f.restoreHome(acc, saved);
+  const mine = [...f.items.values()].filter((it) => it.building === home.id);
+  assert.equal(mine.filter((it) => it.kind === 'fridge').length, 1);
+  assert.equal(mine.filter((it) => it.kind === 'oven').length, 1);
+  assert.equal(mine.find((it) => it.kind === 'fridge').slots.filter(Boolean).length, 4);
+  assert.deepEqual(mine.find((it) => it.kind === 'oven').slots[0], { good: 'flour', qty: 1 });
+});

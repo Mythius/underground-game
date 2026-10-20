@@ -282,6 +282,8 @@
     #bodypanel .grid, #furnishpanel .grid { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .45rem; }
     #bodypanel .cell, #furnishpanel .cell { position: relative; width: 2.9rem; height: 2.9rem; border-radius: .4rem; border: 2px solid #3a3a3a; background: rgba(30, 30, 30, .9);
       color: #eee; font: inherit; cursor: pointer; display: grid; place-items: center; padding: 0; }
+    #furnishpanel .ovenrow { display: flex; align-items: center; gap: .5rem; margin-bottom: .45rem; }
+    #furnishpanel .ovenprog { font-size: .8rem; color: #f0a050; white-space: nowrap; min-width: 3.5rem; text-align: center; }
     #bodypanel .cell:disabled, #furnishpanel .cell:disabled { opacity: .45; cursor: default; }
     #bodypanel .cell .icon, #furnishpanel .cell .icon { font-size: 1.3rem; }
     #bodypanel .cell img, #furnishpanel .cell img { width: 2.2rem; }
@@ -3781,8 +3783,9 @@
     // ---- furniture: cabinets, beds and sofas placed in your home or warehouse ----------------------
 
     const furnEl = document.getElementById('furnishpanel');
-    const FURN_NAMES = { cabinet: '🗄️ Cabinet', bed: '🛏️ Bed', furniture: '🛋️ Sofa', table: '🍽️ Table', chair: '🪑 Chair' };
-    const FURN_WORDS = { cabinet: 'cabinet', bed: 'bed', furniture: 'sofa', table: 'table', chair: 'chair' };
+    const FURN_NAMES = { cabinet: '🗄️ Cabinet', bed: '🛏️ Bed', furniture: '🛋️ Sofa', table: '🍽️ Table', chair: '🪑 Chair', fridge: '🧊 Fridge', oven: '🔥 Oven' };
+    const FURN_WORDS = { cabinet: 'cabinet', bed: 'bed', furniture: 'sofa', table: 'table', chair: 'chair', fridge: 'fridge', oven: 'oven' };
+    const STORAGE = new Set(['cabinet', 'fridge', 'oven']); // (opened, with slots: the server sends what's in them)
     const FURN_ERRORS = {
       not_your_place: 'Furniture goes in your own home or warehouse',
       tenants_furnish: '🏢 The tenants decide the furniture here — rent a room and you can furnish it',
@@ -3794,6 +3797,9 @@
       not_your_bed: "💤 That's not your bed",
       bed_taken: '💤 Someone is already asleep in it',
       someone_asleep: "Someone's asleep in it",
+      fixed: 'It belongs to the home — it stays where it is',
+      oven_flour: '🔥 Only flour goes in the oven — it bakes it into bread',
+      oven_full: '🔥 The oven is full of flour',
     };
     const furnRect = (f) => ({ x: f[2], y: f[3], w: f[4], h: f[5] });
     const mineFurn = (f) => Boolean(f[8]) && f[8] === wh.account;
@@ -3804,7 +3810,7 @@
       if (!me) return null;
       let best = null;
       for (const f of furn.list) {
-        if (f[1] !== 'cabinet' && !mineFurn(f)) continue;
+        if (!STORAGE.has(f[1]) && !mineFurn(f)) continue;
         const d = furnGap(f);
         if (d < furn.reach && (!best || d < best.d)) best = { f, d };
       }
@@ -3813,11 +3819,11 @@
     function openFurnish(f) {
       furnOpen = f;
       cabinetView = null;
-      if (f[1] === 'cabinet') { send({ t: 'furnish', action: 'open', id: f[0] }); sfx('cabinet'); }
+      if (STORAGE.has(f[1])) { send({ t: 'furnish', action: 'open', id: f[0] }); sfx('cabinet'); }
       renderFurnish();
     }
     function closeFurnish() {
-      if (furnOpen?.[1] === 'cabinet') send({ t: 'furnish', action: 'close' });
+      if (STORAGE.has(furnOpen?.[1])) send({ t: 'furnish', action: 'close' });
       furnOpen = null;
       furnEl.hidden = true;
     }
@@ -3830,16 +3836,25 @@
       h.textContent = `${FURN_NAMES[f[1]] ?? f[1]}${f[8] && !mineFurn(f) ? ` — ${f[8]}'s` : ''}`;
       furnEl.append(h);
       const act = (label, fn) => Object.assign(document.createElement('button'), { className: 'act', textContent: label, onclick: fn });
-      if (f[1] === 'cabinet') {
+      if (STORAGE.has(f[1])) {
         const slots = cabinetView?.[0] === f[0] ? cabinetView[1] : null;
         if (!slots) furnEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: mineFurn(f) ? 'Opening…' : '🔒 Locked — it only opens after a break-in (pick the door lock, hold F)' }));
-        else {
+        else if (f[1] === 'oven') { // like a factory furnace: flour in, a loaf out every few seconds
+          const row = document.createElement('div');
+          row.className = 'ovenrow';
+          const baking = slots[0] && (slots[1]?.[1] ?? 0) < (furn.oven?.holds ?? 10);
+          const progress = Object.assign(document.createElement('div'), { className: 'ovenprog', textContent: baking ? `🔥 ${Math.round((cabinetView[2] ?? 0) * 100)}%` : slots[0] ? '🔥 full' : '🔥 cold' });
+          row.append(cell(slots[0], () => send({ t: 'furnish', action: 'take', id: f[0], slot: 0 }), slots[0] ? 'Take the flour back' : 'Drag flour here'), progress, cell(slots[1], () => send({ t: 'furnish', action: 'take', id: f[0], slot: 1 }), 'Take the bread'));
+          furnEl.append(row);
+          furnEl.append(act('⬇ Put in the flour I’m holding', () => send({ t: 'furnish', action: 'put', id: f[0], slot: selectedSlot })));
+          furnEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: `📥 Flour in (left) · 📤 bread out (right): a loaf every ${furn.oven?.bakeSec ?? 8} s while there's flour, up to ${furn.oven?.holds ?? 10}. Flour comes from a flour mill or a market. Drag it from your hotbar, or select it and press the button. E or Esc to close.` }));
+        } else {
           const grid = document.createElement('div');
           grid.className = 'grid';
           slots.forEach((st, i) => grid.append(cell(st, () => send({ t: 'furnish', action: 'take', id: f[0], slot: i }), `Take ${slotName(st)}`)));
           furnEl.append(grid);
           furnEl.append(act('⬇ Put in what I’m holding', () => send({ t: 'furnish', action: 'put', id: f[0], slot: selectedSlot })));
-          if (mayMoveFurn(f) && !slots.some(Boolean)) furnEl.append(act('🫳 Pick up the cabinet', () => { send({ t: 'furnish', action: 'pickup', id: f[0] }); closeFurnish(); }));
+          if (f[1] === 'cabinet' && mayMoveFurn(f) && !slots.some(Boolean)) furnEl.append(act('🫳 Pick up the cabinet', () => { send({ t: 'furnish', action: 'pickup', id: f[0] }); closeFurnish(); }));
           furnEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Click a slot to take it; drag from your hotbar (or select it and press the button) to put it in. Anything goes: goods, food, guns, your rod. E or Esc to close.' }));
         }
       } else {
@@ -3854,7 +3869,7 @@
         }
       }
     }
-    dropTarget(furnEl, (from, i) => { if (from === 'hot' && furnOpen?.[1] === 'cabinet') send({ t: 'furnish', action: 'put', id: furnOpen[0], slot: i }); });
+    dropTarget(furnEl, (from, i) => { if (from === 'hot' && STORAGE.has(furnOpen?.[1])) send({ t: 'furnish', action: 'put', id: furnOpen[0], slot: i }); });
 
     /**
      * Is a home's outside door locked to me (as the server decides, but for picked locks)? A rented
@@ -3974,6 +3989,24 @@
           rr(fx + 0.5, y0 + 0.6, 3.5, dh - 1.2, 0.8, lin(fx, 0, fx + 4, 0, [[0, '#8a5a32'], [1, '#5e3b1f']]));
           rr(fx + 2.6, y0 + dh / 2 - 2.4, 2.6, 4.8, 1.2, '#e2bd6a', '#8a6a2a', 0.6);
         }
+      } else if (kind === 'fridge') { // a ЗИЛ fridge: rounded white enamel, a chrome handle down the door at the front, the red badge
+        rr(L, T, w, h, 5, '#b9b6ad');
+        rr(L + 1.5, T + 1.5, w - 3, h - 3, 4, lin(L, 0, w / 2, 0, [[0, '#d6d3ca'], [0.7, '#f1efe8'], [1, '#e2dfd6']]));
+        ctx.fillStyle = 'rgba(255, 255, 255, .5)'; ctx.fillRect(L + 4, T + 3, w - 12, 2); // the light on its rounded top
+        ctx.fillStyle = 'rgba(0, 0, 0, .12)'; ctx.fillRect(w / 2 - 4, T + 2, 1.2, h - 4); // the door's edge
+        rr(w / 2 - 3, T + h * 0.22, 2.6, h * 0.56, 1.2, lin(0, T, 0, -T, [[0, '#8a8f96'], [0.5, '#eef1f4'], [1, '#8a8f96']])); // the handle
+        rr(-3, -2.5, 7, 5, 1, '#a52a2a'); // the badge
+      } else if (kind === 'oven') { // an enamelled kitchen stove: four iron plates on top, the oven door and its knobs at the front
+        rr(L, T, w, h, 3, '#2c2c2c');
+        rr(L + 1.5, T + 1.5, w - 3, h - 3, 2, lin(L, 0, w / 2, 0, [[0, '#d9d4c4'], [1, '#ece8dc']]));
+        const pr = Math.min(w, h) * 0.17;
+        for (const [px, py] of [[-0.22, -0.24], [-0.22, 0.24], [0.14, -0.24], [0.14, 0.24]]) {
+          ctx.beginPath(); ctx.arc(px * w, py * h, pr, 0, Math.PI * 2); ctx.fillStyle = '#262626'; ctx.fill();
+          ctx.strokeStyle = '#555'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(px * w, py * h, pr * 0.55, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.fillStyle = '#3a3a3a'; ctx.fillRect(w / 2 - 5, T + 2, 3.5, h - 4); // the oven door's top edge
+        ctx.fillStyle = '#b8bcc2'; ctx.fillRect(w / 2 - 1.8, T + h * 0.2, 1.6, h * 0.6); // its handle
+        for (const ky of [-0.3, -0.1, 0.1, 0.3]) { ctx.beginPath(); ctx.arc(w / 2 - 7.5, ky * h, 1.3, 0, Math.PI * 2); ctx.fillStyle = '#1e1e1e'; ctx.fill(); } // the knobs
       } else if (kind === 'bed') { // headboard at the back, two pillows, a sheet turned down over a quilted blanket
         const head = Math.max(6, w * 0.08);
         rr(L, T, w, h, 4, '#4f321a'); // the frame

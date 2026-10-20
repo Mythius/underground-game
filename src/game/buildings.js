@@ -194,7 +194,7 @@ export const BUILDING_TYPES = {
     ],
     decor: [{ x: 32, y: 132, w: 34, h: 24, c: '#6b3a2a' }], // a rag rug before the fire
     roofDecor: [chimney(10, 133)],
-    furnish: furnish([['bed', 20, 20, 3], ['cabinet', 78, 20, 3], ['table', 205, 140, 0], ['chair', 213, 112, 3]]),
+    furnish: furnish([['bed', 20, 20, 3], ['cabinet', 78, 20, 3], ['table', 205, 140, 0], ['chair', 213, 112, 3], ['oven', 212, 14, 3], ['fridge', 220, 44, 0]]), // (the oven and fridge: the kitchen corner)
     floor: '#8a6a4a', wall: '#d8cbb0', roof: '#4f6b4a', pattern: 'metal', // green-painted tin roof
   }),
 
@@ -221,7 +221,10 @@ export const BUILDING_TYPES = {
       { x: 430, y: 40, w: 6, h: 50, c: '#3a3a3a' },
     ],
     rooms: [0, 1, 2].map((i) => ({ x: i * 200 + (i ? 10 : 14), y: 14, w: 200 - (i ? 10 : 14) - (i < 2 ? 0 : 14), h: 192 })), // the flats, for renting
-    furnish: furnish([0, 1, 2].flatMap((i) => [['bed', i * 200 + 24, 22, 3], ['cabinet', i * 200 + 82, 22, 3], ['table', i * 200 + 140, 72, 0], ['chair', i * 200 + 112, 90, 2]])),
+    furnish: furnish([
+      ...[0, 1, 2].flatMap((i) => [['bed', i * 200 + 24, 22, 3], ['cabinet', i * 200 + 82, 22, 3], ['table', i * 200 + 140, 72, 0], ['chair', i * 200 + 112, 90, 2]]),
+      ['oven', 16, 112, 2], ['fridge', 172, 138, 0], ['oven', 212, 112, 2], ['fridge', 372, 138, 0], ['oven', 412, 112, 2], ['fridge', 558, 138, 0], // each flat's kitchen
+    ]),
     floor: '#9a8a74', wall: '#c9c6bd', roof: '#8c8f93', pattern: 'flat',
   }),
 
@@ -282,7 +285,7 @@ export const BUILDING_TYPES = {
     walls: [...perimeter(180, 160, 14, { e: door(0.5, 56) }), fireplace(84, 126, 44, 20, 0, -1)], // the fire on the south wall
     decor: [{ x: 90, y: 100, w: 32, h: 22, c: '#5e3a2a' }], // a rug before it
     roofDecor: [chimney(95, 136)],
-    furnish: furnish([['bed', 22, 22, 3], ['cabinet', 82, 22, 3], ['chair', 24, 118, 2]]),
+    furnish: furnish([['bed', 22, 22, 3], ['cabinet', 82, 22, 3], ['oven', 16, 116, 1], ['fridge', 52, 118, 1]]),
     floor: '#7a5434', wall: '#5b3a1e', roof: '#4a3020', pattern: 'planks',
   }),
 
@@ -452,6 +455,7 @@ export const BUILDING_TYPES = {
       ['furniture', 120, 172, 0], ['furniture', 40, 290, 1], ['chair', 60, 150, 3], // round the fire
       ['furniture', 342, 236, 3], // by the pool table
       ['cabinet', 440, 370, 1],
+      ['oven', 16, 370, 2], ['fridge', 16, 338, 2], // the kitchen
     ]),
     floor: '#7d5a3c', wall: '#efe6d2', roof: '#3b3b46', pattern: 'shingle',
   }),

@@ -43,18 +43,18 @@ function dawn(world) {
   world.homes.step(0);
 }
 
-test('homes nobody owns come furnished, with a fireplace; a starter home gets just a bed and a cabinet', () => {
+test('homes nobody owns come furnished, with a fireplace; a starter home gets just a bed, a cabinet and the kitchen', () => {
   const world = town();
   const house = of(world, 'house');
   assert.ok(house.walls.some((w) => w.fireplace), 'a fireplace');
-  assert.deepEqual(itemsIn(world, house).map((it) => it.kind).sort(), ['bed', 'cabinet', 'chair', 'table']);
+  assert.deepEqual(itemsIn(world, house).map((it) => it.kind).sort(), ['bed', 'cabinet', 'chair', 'fridge', 'oven', 'table']);
   assert.ok(itemsIn(world, house).every((it) => it.owner === null));
   assert.equal(itemsIn(world, of(world, 'panelka')).filter((it) => it.kind === 'cabinet').length, 3, 'a cabinet in each flat');
   assert.equal(itemsIn(world, of(world, 'garages')).filter((it) => it.kind === 'cabinet').length, 5, 'one in each box');
   const acc = account(1);
   const home = world.homes.assign(acc);
   world.furnishings.restoreHome(acc, null); // (never furnished)
-  assert.deepEqual(itemsIn(world, home).map((it) => it.kind).sort(), ['bed', 'cabinet']);
+  assert.deepEqual(itemsIn(world, home).map((it) => it.kind).sort(), ['bed', 'cabinet', 'fridge', 'oven']);
   assert.ok(itemsIn(world, home).every((it) => it.owner === acc));
 });
 

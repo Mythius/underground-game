@@ -558,6 +558,10 @@ export const config = Object.freeze({
   // Placing furniture (cabinets, beds, sofas) in your home or warehouse; see src/game/furnishing.js.
   furnishing: {
     cabinetSlots: 10,
+    fridgeSlots: 4, // every home's fridge: storage like a cabinet, just smaller
+    // Every home's oven bakes like a factory furnace: flour in (up to `holds`), a loaf of bread out every
+    // bakeSec while there's flour and room for the bread.
+    oven: { holds: 10, bakeSec: 8 },
     reach: 50, // from the thing's edge to yours
     nudge: 80, // a spot that isn't quite clear: furniture slides up to this far to the nearest one that is
     placeReach: 450, // how far from you (centre to centre) you can set one down with the mouse

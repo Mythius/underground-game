@@ -51,7 +51,7 @@ test('closing the game puts away your homes, factories and cars (dying doesn\'t)
   them.player.vehicle = car;
   // The tenant keeps something in their flat's cabinet.
   assert.equal(world().homes.action(near(them.player, block), { id: block.id, action: 'rent', room: 1 }), null);
-  const cab = [...world().furnishings.items.values()].find((it) => it.building === block.id && it.slots && world().homes.roomAt(block, it.x + it.w / 2, it.y + it.h / 2) === 1);
+  const cab = [...world().furnishings.items.values()].find((it) => it.building === block.id && it.kind === 'cabinet' && world().homes.roomAt(block, it.x + it.w / 2, it.y + it.h / 2) === 1);
   cab.slots[0] = { good: 'steel', qty: 2 };
 
   // Dying keeps everything where it is.
@@ -87,7 +87,7 @@ test('closing the game puts away your homes, factories and cars (dying doesn\'t)
   assert.ok(me.player.x > block.x && me.player.x < block.x + block.w && me.player.y > block.y && me.player.y < block.y + block.h, 'spawned in it');
   assert.equal(world().warehouses.action(near(me.player, wh.building), { id: wh.id, action: 'bring' }), null);
   assert.equal(wh.owner, me.account);
-  const cabs = [...world().furnishings.items.values()].filter((it) => it.building === block.id && it.slots && world().homes.roomAt(block, it.x + it.w / 2, it.y + it.h / 2) === 1);
+  const cabs = [...world().furnishings.items.values()].filter((it) => it.building === block.id && it.kind === 'cabinet' && world().homes.roomAt(block, it.x + it.w / 2, it.y + it.h / 2) === 1);
   assert.equal(cabs.length, 1, 'the tenant\'s cabinet isn\'t doubled');
   assert.deepEqual(cabs[0].slots[0], { good: 'steel', qty: 2 });
   assert.equal(cabs[0].owner, me.account);
