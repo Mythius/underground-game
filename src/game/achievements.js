@@ -25,10 +25,14 @@ export const ACHIEVEMENTS = [
   { id: 'hire', icon: '🕴️', name: 'Hired help', how: 'Go to the БАР and hire a goon to follow you, a guard for your property, or a hitman.' },
   { id: 'team', icon: '👥', name: 'Strength in numbers', how: 'Press T (or the 👥 Team button) and invite another player to your team, or accept their invite.' },
   { id: 'rich', icon: '💎', name: 'Tycoon', how: 'Get 10,000 ₽ in the bank. Factories, work sites and trade make the real money.' },
+  { id: 'rich100k', icon: '💰', name: 'Novy Russky', how: 'Get 100,000 ₽ in the bank. Own the land, run factories, ship contraband — or take the governor\'s chair and his taxes.' },
+  { id: 'rich500k', icon: '🏦', name: 'Oligarch', how: 'Get 500,000 ₽ in the bank.' },
+  { id: 'rich1m', icon: '👑', name: 'Millionaire', how: 'Get 1,000,000 ₽ in the bank. The whole oblast works for you now.' },
 ];
 
 const IDS = new Set(ACHIEVEMENTS.map((a) => a.id));
 export const RICH = 10000; // bank balance for 'rich'
+export const RICHER = { rich: RICH, rich100k: 100000, rich500k: 500000, rich1m: 1000000 }; // the money achievements: bank balance for each
 const WALK = 500; // how far from where you appeared counts as finding your feet
 
 const DONE_WHAT = {
@@ -56,7 +60,7 @@ export function fromState(p) {
   p.achStart ??= { x: p.x, y: p.y };
   if (Math.hypot(p.x - p.achStart.x, p.y - p.achStart.y) > WALK) got.push('walk');
   if (p.vehicle?.driver === p && Math.abs(p.vehicle.speed ?? 0) > 150) got.push('drive');
-  if ((p.account?.bank ?? 0) >= RICH) got.push('rich');
+  for (const [id, amount] of Object.entries(RICHER)) if ((p.account?.bank ?? 0) >= amount) got.push(id);
   for (const good of p.account?.madeIllegal ?? []) got.push(good); // (marked by the warehouse that made it)
   return got;
 }

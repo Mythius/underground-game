@@ -69,3 +69,12 @@ test('which messages count', () => {
   assert.equal(fromMessage({ t: 'team', members: [{}] }), null, 'a team of one');
   assert.equal(fromMessage({ t: 'team', members: [{}, {}] }), 'team');
 });
+
+test('money achievements: 10k, 100k, 500k and 1M in the bank', async () => {
+  const { fromState } = await import('../src/game/achievements.js');
+  const at = (bank) => fromState({ alive: true, x: 0, y: 0, account: { bank } }).filter((id) => id.startsWith('rich'));
+  assert.deepEqual(at(9999), []);
+  assert.deepEqual(at(100000), ['rich', 'rich100k']);
+  assert.deepEqual(at(499999), ['rich', 'rich100k']);
+  assert.deepEqual(at(1000000), ['rich', 'rich100k', 'rich500k', 'rich1m']);
+});
