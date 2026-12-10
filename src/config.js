@@ -612,6 +612,9 @@ export const config = Object.freeze({
     sellBack: 0.5,
     wageShare: 0.6, // the foreman pays this share of the base price per unit
     ownerFee: 1, // ₽ per unit someone gathers at a site somebody else owns, to the owner
+    income: { mine: 1950, logging: 750, farm: 600 }, // ₽ an hour an owned site pays its owner (the town's lease), whether they're about or not
+    saleBonus: 0.5, // someone buys from an owned site: the owner gets the takings and this share again on top (from the town)
+    truckShare: 1, // the town's cargo trucks fetching from an owned site pay the owner base price × this per unit
     npcProducePerSec: 0.1, // a work site's own output without players (raw sites otherwise make rawProducePerSec)
     reach: 55, // from your edge to a rock / tree / wheat patch
     swingSec: 0.5,

@@ -210,8 +210,12 @@ export class Room {
       this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
     }
     for (const e of this.world.hires.events.splice(0)) {
-      const { player, ...rest } = e;
-      this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
+      const { player, account, all, ...rest } = e;
+      if (all) { (this.everyone ?? ((m) => this.broadcast(m)))({ t: ServerMsg.POLICE, ...rest }); continue; } // (a new governor: everyone hears, up here and below)
+      const client = (player && this.#clientForPlayer(player)) || (account && ([...this.clients].find((c) => this.#accountOf(c) === account) ?? this.clientOf?.(account))) || null; // (by account: they may have died since, or gone below)
+      if (!client) continue;
+      client.send({ t: ServerMsg.POLICE, ...rest }); // (the governor himself: the crown's won as it's sent)
+      if (rest.kind === 'governor_killed' || rest.kind === 'ruler_killed') client.room?.wearHat(client, 'crown'); // (on at once, if they have it)
     }
     for (const e of this.world.cats.events.splice(0)) {
       const { player, ...rest } = e;
@@ -291,7 +295,18 @@ export class Room {
       for (const c of this.clients) if (c.account && c.account === account) c.send({ t: ServerMsg.POLICE, ...rest });
     }
     this.propSaveTimer = (this.propSaveTimer ?? 0) + dt;
-    if (this.propSaveTimer >= config.warehouses.saveEverySec || (homes.changed && this.propSaveTimer >= 2)) this.#saveProperties();
+    if (this.propSaveTimer >= config.warehouses.saveEverySec || ((homes.changed || this.world.economy.sitesChanged) && this.propSaveTimer >= 2)) this.#saveProperties();
+    // What their land made: told now and then (it's in the bank already).
+    this.siteToldTimer = (this.siteToldTimer ?? 0) + dt;
+    if (this.siteToldTimer >= 300) {
+      this.siteToldTimer = 0;
+      const earned = this.world.economy.siteEarned;
+      for (const c of this.clients) {
+        const a = this.#accountOf(c), amount = a ? earned.get(a) : 0;
+        if (amount >= 1) c.send({ t: ServerMsg.POLICE, kind: 'site_income', amount: Math.round(amount) });
+      }
+      earned.clear();
+    }
     // ATMs smashed with a bat: everyone sees which (and they mend themselves; clients count down).
     if (this.world.atmsChanged) {
       this.world.atmsChanged = false;
@@ -307,6 +322,7 @@ export class Room {
     for (const d of doorChanges) this.broadcast({ t: ServerMsg.DOOR, id: d.id, open: d.open });
     for (const e of explosions) this.broadcast({ t: ServerMsg.BOOM, x: e.x, y: e.y });
     for (const { victim, killer } of deaths) {
+      (this.townHires?.() ?? this.world.hires)?.playerDied(victim, killer); // (whoever ruled in the governor's place: it may be over)
       // What they carried is on their body now: nothing to come back with.
       // (Died inside the wire: the warden still has your things, and you'll be back in the camp.)
       // (In the tutorial you've nothing of your own on you: what you had saved from before stays saved.)
@@ -469,16 +485,19 @@ export class Room {
   /** Bought homes and rented rooms back from the database: each waits for its owner (or tenant) to load it in. */
   #restoreProperties() {
     if (!this.#persists) return;
-    this.world.homes.stored = this.store.loadProperties();
+    const rows = this.store.loadProperties();
+    this.world.economy.restoreSites(rows.filter((r) => r.kind === 'site'), (id) => this.store.live(id)); // (owned mines, logging camps and farms)
+    this.world.homes.stored = rows.filter((r) => r.kind !== 'site');
     if (this.world.homes.stored.length) logger.info('saved homes waiting to be loaded', { room: this.id, count: this.world.homes.stored.length });
   }
 
   #saveProperties() {
     this.propSaveTimer = 0;
     this.world.homes.changed = false;
+    this.world.economy.sitesChanged = false;
     if (!this.#persists) return;
     try {
-      this.store.saveProperties(this.world.homes.toSave());
+      this.store.saveProperties([...this.world.homes.toSave(), ...this.world.economy.sitesToSave()]);
     } catch (err) {
       logger.error('saving homes failed', { err: err.message });
     }
@@ -661,6 +680,7 @@ export class Room {
   /** Their account's gone from the game (closed it, here or in the other world): put their things away. */
   release(account) {
     if (!account || [...this.clients].some((c) => c.account === account)) return;
+    if (this.kind === 'town') this.world.hires.release(account); // (if they ruled: a new governor's sent)
     this.#unload(account);
     const crew = this.kind === 'town' ? this.world.hires.unload(account) : null; // (a guest's crew isn't kept; goons only work in town, so only the town saves them)
     if (crew && account.id && !account.guest) this.#store('setCrew', account.id, crew);
@@ -788,6 +808,20 @@ export class Room {
 
   #accountOf(client) {
     return client.player?.account ?? client.account ?? null;
+  }
+
+  /** Put on hat `id` (if they've won it): everyone sees it at once, and their game keeps it on. */
+  wearHat(client, id) {
+    const account = this.#accountOf(client);
+    const hat = config.looks.hats.indexOf(id);
+    if (!account || hat < 0 || !wardrobeOf(account).have.includes(id)) return;
+    client.look = { ...(client.look ?? {}), hat };
+    const p = client.player;
+    if (p) {
+      p.look = { ...p.look, hat };
+      this.broadcast({ t: ServerMsg.PLAYER_JOINED, ...p.publicInfo });
+    }
+    client.send({ t: ServerMsg.POLICE, kind: 'wear', hat: id });
   }
 
   /** A hat, coat or shades `id` won (if it's new: saved, and they're told). save: progress changed either way. */

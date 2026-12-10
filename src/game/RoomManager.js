@@ -36,6 +36,7 @@ export class RoomManager {
     const t = performance.now();
     const room = new Room(undergroundMap(town.world), this.store, { kind: 'underground', env: town.env });
     room.onBankChange = this.onBankChange;
+    room.townHires = () => this.town?.world.hires ?? null; // (whoever rules up in town can be killed down here too)
     room.onTravel = (client, to, at) => this.travel(client, to, at);
     this.rooms.set(room.id, room);
     room.start();
@@ -207,6 +208,8 @@ export class RoomManager {
     const persistent = this.store && ![...this.rooms.values()].some((r) => r.store);
     const room = new Room(this.map, persistent ? this.store : null);
     room.onBankChange = this.onBankChange;
+    room.everyone = (msg) => this.broadcastAll(msg);
+    room.clientOf = (account) => { for (const r of this.rooms.values()) for (const c of r.clients) if (c.account === account) return c; return null; };
     room.onTravel = (client, to, at) => this.travel(client, to, at);
     this.rooms.set(room.id, room);
     room.start();

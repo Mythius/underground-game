@@ -1235,6 +1235,13 @@
             sfx('alarm');
             toast(`🚨 The Militsiya raided your ${wh.cfg.sizes[wh.layouts.get(msg.building)?.size]?.name ?? 'warehouse'}${what ? ` and seized ${what}` : ''}`);
           }
+          if (msg.kind === 'wear' && looks?.hats && myLook) { const i = looks.hats.indexOf(msg.hat); if (i >= 0) { myLook.hat = i; lookChanged(); } } // (the crown, put on for you)
+          if (msg.kind === 'governor_killed') { sfx('coin'); toast('👑 The governor is dead — you rule the oblast now! Every tax comes to your bank, and his household serves you, until the Militsiya or another player kill you (or you leave the game).', 8000); }
+          if (msg.kind === 'ruler_killed') { sfx('coin'); toast(`👑 You killed ${msg.name}, who ruled as governor — the chair is yours now, and the taxes with it.`, 7000); }
+          if (msg.kind === 'ruler_lost') toast(`💀 ${msg.by} killed you — you're not the governor any more.`, 6000);
+          if (msg.kind === 'new_governor' && msg.name !== info.get(myId)?.name) toast(msg.was ? `👑 ${msg.name} killed ${msg.was} and rules as governor now` : `👑 ${msg.name} killed the governor and rules in his place`, 6000);
+          if (msg.kind === 'governor_back') toast(msg.why === 'militia' ? `🚔 The Militsiya killed ${msg.name} — a new governor's been sent to the residence` : `🏛️ ${msg.name} left — a new governor's been sent to the residence`, 6000);
+          if (msg.kind === 'site_income') { sfx('coin'); toast(`🏞 Your land made ${money(msg.amount)} (into your bank)`); }
           if (msg.kind === 'picked') toast('🔓 Lock picked — the doors stay unlocked for a minute and a half');
           if (msg.kind === 'picked_car') toast('🔓 Car unlocked — E to get in');
           if (msg.kind === 'rob_stopped') toast('Robbery abandoned — you have to keep holding F');
@@ -1376,6 +1383,7 @@
           if (msg.what === 'work_haul') { sfx('coin'); toast(`💰 The foreman paid ${money(msg.paid)} for ${msg.qty}`); }
           if (msg.what === 'work_buy') toast('🏞 The site is yours');
           if (msg.what === 'work_sell') toast('Site sold');
+          if (msg.what === 'work_take') { sfx('pickup'); toast(`📦 Took ${Object.entries(msg.took ?? {}).map(([g, q]) => `${q} ${econ.goods[g]?.name ?? g}`).join(', ')} — free, it's yours`); }
           if (msg.what === 'body_carry') toast('🫳 Carrying a body — F to put it down. A dumpster, water or a tree hides it.');
           if (msg.what === 'body_drop') { sfx('drop'); toast({ dumpster: '🗑 Into the dumpster. Nobody will find it.', water: '🌊 It sinks out of sight.', tree: '🌲 Hidden under the tree.', ground: 'You put the body down.' }[msg.how]); }
           if (msg.what === 'wh_chop') toast('🔧 Car stripped — the parts are on your IN pallet');
@@ -2442,13 +2450,15 @@
       const own = document.createElement('div');
       own.style.cssText = 'color:#aaa;font-size:.8rem;margin-top:.5rem';
       if (w.mine) {
-        own.textContent = '★ You own this site: the foreman pays workers from your bank, and its sales go into it.';
-        box.append(own, button(`Sell the site (${money(w.price * 0.5)})`, () => confirm('Sell this site back for half what you paid?') && send({ t: 'work', id: d.id, action: 'sell' })));
+        own.textContent = `★ You own this site. It pays you ${money(w.income)} an hour into your bank; whatever anyone buys here goes to you, plus ${Math.round(w.bonus * 100)}% on top from the town; the town's trucks pay you for what they fetch. Its stock is yours, free.`;
+        const stocked = (d.goods ?? []).some((g) => g.stock > 0);
+        box.append(own, button(stocked ? '📦 Take all the stock (free)' : 'No stock to take', () => send({ t: 'work', id: d.id, action: 'take' }), { disabled: !stocked, cls: 'big go' }), ' ',
+          button(`Sell the site (${money(w.price * 0.5)})`, () => confirm('Sell this site back for half what you paid?') && send({ t: 'work', id: d.id, action: 'sell' })));
       } else if (w.owner) {
         own.textContent = `Owned by ${w.owner} (anyone can still work here).`;
         box.append(own);
       } else {
-        own.textContent = `The whole site is for sale: ${money(w.price)} from your bank. The owner keeps the takings, and anyone else gathering here pays the owner 1 ₽ a load.`;
+        own.textContent = `The whole site is for sale: ${money(w.price)} from your bank. It pays its owner ${money(w.income)} an hour, the takings (plus ${Math.round(w.bonus * 100)}% from the town) and 1 ₽ a load from anyone else gathering here; the owner takes its stock free.`;
         box.append(own, button(`Buy it for ${money(w.price)}`, () => send({ t: 'work', id: d.id, action: 'buy' }), { disabled: bankBalance < w.price }));
       }
       return box;

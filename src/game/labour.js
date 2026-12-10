@@ -195,7 +195,10 @@ export class Labour {
 
   #take(stop, good, qty) {
     if (stop.factory) stop.factory.stock[good] -= qty;
-    else stop.market.goods[good].stock -= qty;
+    else {
+      stop.market.goods[good].stock -= qty;
+      if (stop.market.kind === 'raw') this.world.economy.truckTook(stop.market, good, qty); // (an owned site is paid for it)
+    }
   }
 
   #give(stop, good, qty) {

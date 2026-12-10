@@ -112,3 +112,38 @@ test('buying a site: hauls cost the owner nothing, others pay 1 ₽ a load to ga
   assert.equal(world.economy.trade(other, market.id, 'wheat', 5, 'buy'), null);
   assert.ok(p.account.bank > before);
 });
+
+test('an owned site pays its owner: an hourly lease, the takings plus a bonus, the trucks; its stock is the owner\'s, free; it\'s saved', () => {
+  const { world, b, p, act } = site('farm');
+  const market = world.economy.markets.get(b.id);
+  assert.deepEqual(act('buy'), { bought: 'farm' });
+  const bank0 = p.account.bank;
+  for (let t = 0; t < 600; t++) world.economy.step(1); // ten minutes
+  assert.ok(Math.abs(p.account.bank - bank0 - config.work.income.farm / 6) <= 2, 'a sixth of an hour\'s lease');
+  // Someone else buys: the owner gets the takings and the bonus.
+  const other = world.spawnPlayer('buyer');
+  Object.assign(other, { x: p.x, y: p.y, cash: 10000, account: { id: 2, name: 'buyer', bank: 0 } });
+  const price = world.economy.buyPrice(market, 'wheat');
+  const before = p.account.bank;
+  assert.equal(world.economy.trade(other, b.id, 'wheat', 2, 'buy'), null);
+  assert.equal(p.account.bank - before, 2 * price + Math.round(2 * price * config.work.saleBonus));
+  // The town's truck fetching from it pays too.
+  const b2 = p.account.bank;
+  world.economy.truckTook(market, 'wheat', 10);
+  assert.equal(p.account.bank - b2, 10 * config.goods.wheat.base);
+  // The owner buys for nothing, and takes the lot.
+  const cash = p.cash = 5;
+  assert.equal(world.economy.trade(p, b.id, 'wheat', 1, 'buy'), null);
+  assert.equal(p.cash, cash);
+  assert.equal(world.economy.describe(b.id, p.account, p).goods.find((g) => g.good === 'wheat').buy, 0);
+  const left = Math.floor(market.goods.wheat.stock);
+  const took = act('take');
+  assert.ok(took.took.wheat > 0 && took.took.wheat <= left);
+  assert.equal(other.account && world.economy.workAction(other, b.id, 'take'), 'not_owner');
+  // Saved and back after a restart.
+  const rows = world.economy.sitesToSave();
+  assert.deepEqual(rows, [{ accountId: 1, kind: 'site', slot: null, data: { type: 'farm', n: 0 } }]);
+  market.owner = null;
+  world.economy.restoreSites(rows, (id) => (id === 1 ? p.account : null));
+  assert.equal(market.owner, p.account);
+});

@@ -35,6 +35,8 @@ export class Economy {
     this.events = []; // raids etc., for the room to announce
     this.nextJobId = 1;
     this.jobTimer = 0;
+    this.siteEarned = new Map(); // account -> ₽ their sites made since they were last told
+    this.sitesChanged = false; // a site bought or sold: save soon
     this.time = 0; // seconds since the world began
     this.trendTimer = 0;
     const m = config.markets;
@@ -137,6 +139,7 @@ export class Economy {
   step(dt) {
     this.time += dt;
     this.#jobsStep(dt);
+    this.#siteIncome(dt);
     // Remember prices now and then, so panels can show which way they're heading.
     this.trendTimer += dt;
     if (this.trendTimer >= config.markets.trendEverySec || !this.trendTimer) {
@@ -195,15 +198,13 @@ export class Economy {
       qty = Math.min(qty, Math.floor(market.goods[good].stock));
       if (qty <= 0) return 'sold_out';
       if (holder.room(good) < qty) return 'no_room';
-      const cost = this.buyPrice(market, good) * qty;
+      const ownSite = this.ownsSite(p, market); // (the owner helps himself, free)
+      const cost = ownSite ? 0 : this.buyPrice(market, good) * qty;
       if (p.cash < cost) return 'not_enough_cash';
       p.cash -= cost;
       market.goods[good].stock -= qty;
       holder.add(good, qty);
-      if (market.owner) { // an owned site: the takings go to the owner
-        market.owner.bank += cost;
-        this.world.onBankChange?.(market.owner);
-      }
+      if (market.owner && !ownSite) this.paySiteOwner(market, cost + Math.round(cost * config.work.saleBonus)); // an owned site: the takings go to the owner, and a bonus on top
     } else {
       if (!this.buys(market, good)) return 'not_bought_here';
       if (holder.count(good) < qty) return 'not_carrying';
@@ -340,17 +341,93 @@ export class Economy {
       if (p.account.bank < price) return 'not_enough_bank';
       p.account.bank -= price;
       market.owner = p.account;
+      this.sitesChanged = true;
       this.world.onBankChange?.(p.account);
       return { bought: market.type };
     }
+    if (action === 'take') return this.#takeStock(p, market);
     if (action === 'sell') {
-      if (market.owner !== p.account) return 'not_owner';
+      if (!this.ownsSite(p, market)) return 'not_owner';
       p.account.bank += Math.floor(price * config.work.sellBack);
       market.owner = null;
+      this.sitesChanged = true;
       this.world.onBankChange?.(p.account);
       return { sold: market.type };
     }
     return 'unknown';
+  }
+
+  /** True if `p` owns the work site `market`. */
+  ownsSite(p, market) {
+    return Boolean(market?.work && market.owner && p?.account && (market.owner === p.account || (market.owner.id && market.owner.id === p.account.id)));
+  }
+
+  /** ₽ into an owned site's owner's bank. */
+  paySiteOwner(market, amount) {
+    if (!market.owner || amount <= 0) return;
+    market.owner.bank += amount;
+    this.siteEarned.set(market.owner, (this.siteEarned.get(market.owner) ?? 0) + amount);
+    this.world.onBankChange?.(market.owner);
+  }
+
+  /** The town's cargo truck fetched `qty` of `good` from raw site `market`: an owned site is paid for it. */
+  truckTook(market, good, qty) {
+    if (market?.owner && qty > 0) this.paySiteOwner(market, Math.round((config.goods[good]?.base ?? 0) * qty * config.work.truckShare));
+  }
+
+  /** Each owned site's lease: config.work.income ₽ an hour to its owner, paid by the minute. */
+  #siteIncome(dt) {
+    this.siteTimer = (this.siteTimer ?? 0) + dt;
+    if (this.siteTimer < 60) return;
+    for (const m of this.markets.values()) {
+      if (!m.work || !m.owner) continue;
+      m.incomeOwed = (m.incomeOwed ?? 0) + ((config.work.income[m.type] ?? 0) * this.siteTimer) / 3600;
+      const due = Math.floor(m.incomeOwed);
+      if (due < 1) continue;
+      m.incomeOwed -= due;
+      this.paySiteOwner(m, due);
+    }
+    this.siteTimer = 0;
+  }
+
+  /** The owner takes everything the site has in stock (as much as their hands and car hold), free. Returns { took: { good: qty } }. */
+  #takeStock(p, market) {
+    if (!this.ownsSite(p, market)) return 'not_owner';
+    const holder = this.cargoOf(p);
+    const took = {};
+    for (const [good, entry] of Object.entries(market.goods)) {
+      const qty = Math.min(Math.floor(entry.stock), holder.room(good));
+      if (qty <= 0) continue;
+      entry.stock -= qty;
+      holder.add(good, qty);
+      took[good] = qty;
+    }
+    if (!Object.keys(took).length) return Object.values(market.goods).some((e) => e.stock >= 1) ? 'no_room' : 'sold_out';
+    return { took };
+  }
+
+  /** Owned work sites, to save: [{ accountId, kind: 'site', data: { type, n (which of that type) } }]. */
+  sitesToSave() {
+    const rows = [], count = {};
+    for (const m of this.markets.values()) {
+      if (!m.work) continue;
+      const n = (count[m.type] = (count[m.type] ?? -1) + 1);
+      if (m.owner?.id && !m.owner.guest) rows.push({ accountId: m.owner.id, kind: 'site', slot: null, data: { type: m.type, n } });
+    }
+    return rows;
+  }
+
+  /** Owned work sites back after a restart (`live(id)`: the account). One that can't be placed is refunded. */
+  restoreSites(rows, live) {
+    const sites = [...this.markets.values()].filter((m) => m.work);
+    for (const r of rows) {
+      const account = live(r.accountId);
+      if (!account) continue;
+      const same = sites.filter((m) => m.type === r.data.type);
+      const m = (same[r.data.n] && !same[r.data.n].owner ? same[r.data.n] : null) ?? same.find((x) => !x.owner);
+      if (m) m.owner = account;
+      else account.bank += config.work.prices[r.data.type] ?? 0; // (the map changed: their money back)
+    }
   }
 
   /** Who owns each work site. */
@@ -400,6 +477,7 @@ export class Economy {
     const price = this.gunPrice(store, type) + this.gunTax(store, type);
     if (p.cash < price) return 'not_enough_cash';
     p.cash -= price;
+    this.world.hires?.collectTax(this.gunTax(store, type)); // (the licence tax: to whoever rules in the governor's place)
     store.goods.guns.stock -= item.uses;
     p.addWeapon(this.world.makeWeapon(type));
     return null;
@@ -574,8 +652,10 @@ export class Economy {
               holding: Boolean(player?.inventory.some((x) => x?.tool && x.site === id)),
               haul: this.world.work.takes(market.type).map((good) => ({ good, price: this.world.work.wage(good), have: player ? hotbarOf(player).count(good) : 0 })),
               owner: market.owner?.name ?? null,
-              mine: Boolean(market.owner && market.owner === viewer),
+              mine: Boolean(market.owner && viewer && (market.owner === viewer || market.owner.id === viewer.id)),
               price: config.work.prices[market.type],
+              income: config.work.income[market.type] ?? 0,
+              bonus: config.work.saleBonus,
             }
           : null,
         closed: this.isClosed(market) ? Math.round(market.closedUntil - this.time) : 0,
@@ -595,7 +675,7 @@ export class Economy {
         goods: Object.entries(market.goods).map(([g, e]) => ({
           good: g,
           stock: Math.floor(e.stock),
-          buy: this.sells(market, g) ? this.buyPrice(market, g) : null,
+          buy: this.sells(market, g) ? (market.work && market.owner && viewer && (market.owner === viewer || market.owner.id === viewer.id) ? 0 : this.buyPrice(market, g)) : null, // (the owner takes his own stock free)
           sell: this.buys(market, g) ? this.sellPrice(market, g) : null,
           trend: (() => {
             const before = market.lastPrices?.[g];

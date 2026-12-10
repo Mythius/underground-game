@@ -416,7 +416,7 @@ export class Warehouse {
     return seized;
   }
 
-  /** Property tax, by the minute, from the owner's bank. Returns true if the bank changed. */
+  /** Property tax, by the minute, from the owner's bank. Returns what was paid (0: the bank didn't change). */
   chargeTax(dt) {
     if (!this.owner) return false;
     this.taxOwed += (config.warehouses.sizes[this.size].taxPerHour * dt) / 3600;
@@ -430,7 +430,7 @@ export class Warehouse {
     this.owner.bank -= due;
     this.taxOwed -= due;
     this.unpaid = false;
-    return true;
+    return due;
   }
 
   // ---- what clients see, and saving ----------------------------------------------------
@@ -555,7 +555,12 @@ export class Warehouses {
     }
     this.taxTimer += dt;
     if (this.taxTimer < 1) return;
-    for (const w of this.all.values()) if (w.chargeTax(this.taxTimer)) this.world.onBankChange?.(w.owner);
+    for (const w of this.all.values()) {
+      const paid = w.chargeTax(this.taxTimer);
+      if (!paid) continue;
+      this.world.onBankChange?.(w.owner);
+      this.world.hires?.collectTax(paid); // (to whoever rules in the governor's place)
+    }
     this.taxTimer = 0;
   }
 

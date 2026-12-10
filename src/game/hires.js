@@ -46,6 +46,10 @@ export class Hires {
     // The governor's household, at his residence (if the map has one).
     this.residence = world.buildings.find((b) => b.type === 'governor' && b.spots) ?? null;
     this.stateTimers = []; // [role, index, seconds] until a killed member of the household is replaced
+    // A player who killed the governor rules in his place: { account, name }. The taxes are theirs and the
+    // household serves them, until the Militsiya or another player kill them (another player: they rule
+    // then) or they leave the game (then a new governor's sent).
+    this.ruler = null;
     this.inspections = []; // visits the inspector has still to make: { account, reason }
     this.watch = new Map(); // account -> { day, abandoned, flagged: Set } (what the inspector keeps an eye on)
     if (this.residence) {
@@ -60,6 +64,7 @@ export class Hires {
 
   /** The employer's player, if they're in the game and alive. */
   bossOf(h) {
+    if (!h.employer) return null; // (the governor's people, gangsters: nobody's)
     for (const p of this.world.players.values()) if (p.account === h.employer && p.alive) return p;
     return null;
   }
@@ -75,6 +80,8 @@ export class Hires {
     const [aa, ab] = [acc(a), acc(b)];
     if (aa && aa === ab) return true;
     if (a.side === 'state' && b.side === 'state') return true;
+    const ruler = this.ruler?.account; // (the household serves whoever rules)
+    if (ruler && ((a.side === 'state' && !a.oil && ab === ruler) || (b.side === 'state' && !b.oil && aa === ruler))) return true;
     if (a.role === 'hitman' || b.role === 'hitman') return false; // a hitman spares only whoever hired him
     const pa = a.kind === 'hire' ? this.bossOf(a) : a;
     const pb = b.kind === 'hire' ? this.bossOf(b) : b;
@@ -84,6 +91,7 @@ export class Hires {
   /** `attacker` hurt `victim`: each is fair game for the other's side for a while. */
   noteAttack(attacker, victim) {
     if (!attacker || !victim || attacker === victim) return;
+    if (this.#rules(victim) && !this.#rules(attacker)) for (const h of this.list) if (h.side === 'state' && !h.oil) this.#foe(h, attacker); // (the household guards whoever rules)
     if (victim.side === 'state' && attacker.side !== 'state') { // hurt one of the governor's people: all of them come for you
       for (const h of this.list) if (h.side === 'state' && h !== victim) this.#foe(h, attacker);
     }
@@ -102,6 +110,7 @@ export class Hires {
   }
 
   #isFoe(of, x) {
+    if (of?.side === 'state' && !of.oil && this.#rules(x)) return false;
     return (of?.foes?.get(x) ?? -Infinity) >= this.time;
   }
 
@@ -384,6 +393,8 @@ export class Hires {
     if (!this.list.includes(h)) return false;
     h.health -= amount * (1 - (h.role === 'gangster' ? config.gangsters.armor : h.side === 'state' ? config.governor[h.role].armor : config.hires.armor));
     if (attacker) this.noteAttack(attacker, h);
+    const by = this.#playerBehind(attacker);
+    if (by) h.lastHitBy = { player: by, account: by.account, at: this.time }; // (whoever brings him down gets the credit, by fire or by their goons too)
     if ((attacker?.kind === 'player' || attacker?.kind === 'hire') && attacker.side !== 'state') this.world.police.crime(attacker, h.health <= 0 ? 'murder' : 'assault');
     if (h.health > 0) return false;
     const items = [{ type: h.weapon, ammo: h.ammo, reloadTimer: 0 }];
@@ -391,8 +402,15 @@ export class Hires {
     if (h.oil && h.role === 'inspector') items.push({ type: 'cellkey', tool: true }); // the overseer: the key to the oil hall's cells
     this.world.bodies?.add({ x: h.x, y: h.y, angle: h.angle, kind: 'npc', look: LOOKS[h.role], items, cash: h.cash ?? 0, killer: attacker?.kind === 'player' ? attacker : null });
     this.#tell(h, 'hire_died');
-    if (attacker?.kind === 'player' && !h.oil && (h.role === 'governor' || h.role === 'govguard')) this.events.push({ player: attacker, kind: `${h.role}_killed` }); // (the crown, the shades)
+    const credit = by ?? (h.lastHitBy && this.time - h.lastHitBy.at < 30 ? h.lastHitBy : null);
+    const killer = credit?.kind === 'player' ? credit : credit?.player; // (the player, or who it was that last hurt him)
+    const account = killer?.account ?? credit?.account ?? null;
+    if ((account || killer) && !h.oil && h.role === 'govguard') this.events.push({ player: killer, account, kind: 'govguard_killed' }); // (the shades)
     this.#remove(h, true);
+    if ((account || killer) && !h.oil && h.role === 'governor') { // (the crown, and his chair)
+      this.events.push({ player: killer, account, kind: 'governor_killed' });
+      if (account) this.#crown(account, killer?.name ?? account.name);
+    }
     return true;
   }
 
@@ -423,7 +441,7 @@ export class Hires {
     h.alive = false;
     if (CREW.includes(h.role) && h.employer) this.onCrewChange?.(h.employer); // (their clipboard is saved)
     if (h.side === 'state' && !h.oil) { // (the oil hall's: see OilHall)
-      this.stateTimers.push([h.role, h.slot ?? 0, config.governor.respawnSec]); // someone new, in a while
+      if (h.role !== 'governor' || !killed) this.stateTimers.push([h.role, h.slot ?? 0, config.governor.respawnSec]); // someone new, in a while (a governor killed: his killer rules now)
       if (h.role === 'inspector' && h.task && !h.task.fined) this.inspections.unshift({ account: h.task.account, reason: h.task.reason, warehouse: h.task.spot?.warehouse }); // (his successor makes the visit)
       if (h.vehicle) { h.vehicle.ai = null; }
     }
@@ -456,7 +474,9 @@ export class Hires {
       this.lastDay = day;
     }
     for (let i = this.gangsterTimers.length - 1; i >= 0; i--) if ((this.gangsterTimers[i] -= dt) <= 0 && this.#spawnGangster()) this.gangsterTimers.splice(i, 1);
-    for (let i = this.stateTimers.length - 1; i >= 0; i--) if ((this.stateTimers[i][2] -= dt) <= 0) { this.#spawnState(this.stateTimers[i][0], this.stateTimers[i][1]); this.stateTimers.splice(i, 1); }
+    for (let i = this.stateTimers.length - 1; i >= 0; i--) if ((this.stateTimers[i][2] -= dt) <= 0) {
+      if (this.stateTimers[i][0] === 'governor' && (this.ruler || this.list.some((x) => x.role === 'governor' && !x.oil))) { this.stateTimers.splice(i, 1); continue; } // (someone rules already)
+      this.#spawnState(this.stateTimers[i][0], this.stateTimers[i][1]); this.stateTimers.splice(i, 1); }
     for (const h of [...this.list]) {
       if (!this.list.includes(h)) continue;
       if (h.jailed) continue;
@@ -1027,6 +1047,74 @@ export class Hires {
 
   // ---- the governor's household ---------------------------------------------------------------
 
+  /** The player behind an attack: a player, or whoever hired the goon. */
+  #playerBehind(x) {
+    if (x?.kind === 'player') return x;
+    if (x?.kind === 'hire' && x.employer) return this.bossOf(x);
+    return null;
+  }
+
+  /** True if `x` is (the player of) whoever rules in the governor's place. */
+  #rules(x) {
+    return Boolean(this.ruler && x?.kind === 'player' && x.account && x.account === this.ruler.account);
+  }
+
+  /** The player who rules now, if they're about (alive in this world). */
+  rulerPlayer() {
+    if (!this.ruler) return null;
+    for (const p of this.world.players.values()) if (p.alive && p.account === this.ruler.account) return p;
+    return null;
+  }
+
+  /** `account` rules in the governor's place: the household serves them, the taxes are theirs. */
+  #crown(account, name) {
+    const was = this.ruler;
+    this.ruler = { account, name, since: this.time };
+    this.stateTimers = this.stateTimers.filter((t) => t[0] !== 'governor');
+    for (const h of this.list) if (h.side === 'state' && h.foes) for (const k of [...h.foes.keys()]) if (k?.account === account) h.foes.delete(k); // (no hard feelings)
+    this.events.push({ all: true, kind: 'new_governor', name, was: was?.name ?? null });
+  }
+
+  /** Taxes (property tax, gun licence tax, the inspector's fines): a player ruling gets them, into their bank. */
+  collectTax(amount) {
+    const a = this.ruler?.account;
+    if (!a || !(amount > 0)) return;
+    a.bank += amount;
+    this.world.onBankChange?.(a);
+  }
+
+  /**
+   * A player died: if they ruled, it's over when it was the Militsiya (a new governor is sent) or another
+   * player (who rules now — no crown for it). Any other death (wolves, a fall, the train): they still rule.
+   */
+  playerDied(victim, killer) {
+    if (!this.#rules(victim)) return;
+    const by = this.#playerBehind(killer);
+    if (by && by.account && by.account !== victim.account) {
+      this.events.push({ player: by, account: by.account, kind: 'ruler_killed', name: victim.name });
+      this.events.push({ player: victim, account: victim.account, kind: 'ruler_lost', by: by.name });
+      this.#crown(by.account, by.name);
+    } else if (killer?.kind === 'officer') {
+      this.events.push({ player: victim, account: victim.account, kind: 'ruler_lost', by: 'the Militsiya' });
+      this.rulerGone('militia');
+    }
+  }
+
+  /** Nobody rules any more (they left the game, or the Militsiya got them): a new governor, at once. */
+  rulerGone(why) {
+    if (!this.ruler) return;
+    const name = this.ruler.name;
+    this.ruler = null;
+    this.events.push({ all: true, kind: 'governor_back', name, why });
+    if (this.residence && !this.list.some((h) => h.role === 'governor' && !h.oil)) this.#spawnState('governor', 0);
+  }
+
+  /** Logged off (the room says so): whoever ruled hands it back. */
+  release(account) {
+    if (this.ruler && this.ruler.account === account) this.rulerGone('left');
+  }
+
+
   /** The governor, one of his guards (slot: which post) or the inspector, at the residence. */
   #spawnState(role, slot) {
     const b = this.residence, cfg = config.governor[role];
@@ -1238,6 +1326,7 @@ export class Hires {
       fromCash = Math.min(amount - fromBank, p.cash);
       p.cash -= fromCash;
     }
+    this.collectTax(fromBank + fromCash); // (the fine: to whoever rules in the governor's place)
     this.world.warehouses.changed = true;
     if (p) this.events.push({ player: p, kind: 'inspector_fined', amount: fromBank + fromCash, reason: task.reason, post: task.post ?? false, seized });
   }
