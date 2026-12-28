@@ -32,9 +32,13 @@ import { OilHall } from './oilhall.js';
 import { radioAt } from '../radio.js';
 import { Furnishings, pick } from './furnishing.js';
 import { Prison } from './prison.js';
+import { Beasts } from './beasts.js';
+import { Depths } from './depths.js';
 import { Underground, rockRects } from './underground.js';
 import { Story } from './tutorial.js';
 import { Sisters } from './sister.js';
+import { Ordnance } from './ordnance.js';
+import { StreetArt } from './streetart.js';
 
 /**
  * Pure simulation state. Knows nothing about sockets.
@@ -87,6 +91,8 @@ export function trunkSlot(s) {
 export class World {
   /** Every radio song's length in playlist order (the server sets this from the radio playlist). */
   static radioDurations = () => [];
+  /** The songs an account has uploaded for its own cars' radios: [{ id, sec }] in order (the server sets this: see playersongs.js). */
+  static playerSongs = () => [];
 
   #near = new Set(); // (scratch set for car-grid lookups; never used by two loops at once)
   constructor(opts = config.world, playerOpts = config.player, weapons = config.weapons, map = null) {
@@ -232,13 +238,18 @@ export class World {
     this.atmsChanged = false; // (the room tells everyone which ATMs are broken)
     this.meleeDeaths = []; // knife kills this step (handed to step()'s deaths)
     this.pendingDoors = []; // doors opened outside #handleUse (picked locks), to announce
+    this.depths = map?.underground?.theme ? new Depths(this, map.underground) : null; // (the worlds beneath the underground: air, lava, ice)
     this.underground = map?.underground ? new Underground(this, map.underground) : null; // (the underground world: its layout and loot)
-    this.homeless = map?.underground ? new Homeless(this, map.underground) : null; // (the knife-carrying homeless down there)
-    this.giantRats = map?.underground ? new GiantRats(this, map.underground) : null; // (and rats the size of dogs)
+    const upper = map?.underground && !map.underground.theme; // (the underground itself, not the worlds below it)
+    this.homeless = upper ? new Homeless(this, map.underground) : null; // (the knife-carrying homeless down there)
+    this.giantRats = upper ? new GiantRats(this, map.underground) : null; // (and rats the size of dogs)
     this.oilHall = map?.underground?.oil ? new OilHall(this, map.underground) : null; // (the oil hall: its watchers, workers and prisoners)
-    this.flood = map?.underground ? new Flood(this, map.underground) : null; // (flash floods down there while it rains in town)
+    this.flood = upper ? new Flood(this, map.underground) : null; // (flash floods down there while it rains in town)
     this.tutorial = map?.tutorial ? new Story(this, map.tutorial) : null; // (the tutorial world: each newcomer's story)
     this.sisters = new Sisters(this); // Katya: in her cell underground, then at home in town
+    this.beasts = this.depths ? new Beasts(this, map.underground) : null; // (sea monsters, dinosaurs and the rest)
+    this.streetArt = new StreetArt(this); // spray paint
+    this.ordnance = new Ordnance(this); // grenades, mines, tripwires and flamethrowers
     this.rebuildGrid();
   }
 
@@ -713,6 +724,7 @@ export class World {
       return 'no_parking';
     }
     Object.assign(v, { carId: saved.id, color: saved.color, fuel: saved.fuel });
+    this.streetArt.carBack(v);
     saved.cargo.forEach((s, i) => { if (i < v.cargo.length) v.cargo[i] = trunkSlot(s); });
     p.lastVehicle = v;
     return null;
@@ -741,7 +753,8 @@ export class World {
   }
 
   /**
-   * The car radio (driver or passenger): V switches it on or off, N skips to the next song. Everyone
+   * The car radio (driver or passenger): V switches it on, over to your own songs (in a car of yours, if you've
+   * uploaded any) and off, N skips to the next song. Everyone
    * near the car hears it (see the client), from the same point in the song.
    */
   radio(p, action) {
@@ -749,6 +762,19 @@ export class World {
     if (!v) return 'not_in_car';
     const now = this.economy.time;
     const durations = World.radioDurations();
+    const mine = v.owner && v.owner === p.account ? World.playerSongs(p.account.id) : [];
+    if (v.radio?.mine) { // playing someone's own songs
+      const songs = World.playerSongs(v.radio.by), i = songs.findIndex((s) => s.id === v.radio.mine);
+      if (action === 'toggle' || !songs.length) v.radio = null;
+      else if (action === 'next') v.radio = { ...v.radio, mine: songs[(i + 1) % songs.length].id, since: now };
+      else return 'unknown';
+      return null;
+    }
+    if (action === 'toggle' && v.radio && mine.length) { // from the town's songs over to your own
+      v.lastSong = radioAt(v.radio.song, now - v.radio.since, durations).index;
+      v.radio = { song: 0, mine: mine[0].id, by: p.account.id, since: now };
+      return null;
+    }
     if (action === 'toggle') {
       if (v.radio) v.lastSong = radioAt(v.radio.song, now - v.radio.since, durations).index; // (back on, it picks up from that song)
       v.radio = v.radio ? null : { song: v.lastSong ?? 0, since: now };
@@ -859,6 +885,7 @@ export class World {
   }
 
   isOnIce(x, y) {
+    if (this.depths) return this.depths.onIce(x, y);
     return onIce(this.water, x, y, this.frozen);
   }
 
@@ -1010,11 +1037,12 @@ export class World {
     this.#bumpNpcs();
     this.work.step(dt);
     this.#moveVehicles(dt);
-    this.#fireGuns(dt);
-    this.rebuildGrid();
     const explosions = [];
-    const deaths = this.#resolveCollisions(dt);
-    deaths.push(...this.#moveBullets(dt, explosions), ...this.meleeDeaths.splice(0), ...this.#burn(dt, explosions));
+    const deaths = [];
+    this.#fireGuns(dt, deaths, explosions);
+    this.rebuildGrid();
+    deaths.push(...this.#resolveCollisions(dt), ...this.#moveBullets(dt, explosions), ...this.meleeDeaths.splice(0), ...this.#burn(dt, explosions));
+    this.ordnance.step(dt, deaths, explosions);
 
     this.economy.step(dt);
     this.warehouses.step(dt);
@@ -1063,6 +1091,13 @@ export class World {
       if (!this.players.has(p.id)) continue;
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name: 'a giant rat' } });
+    }
+    this.depths?.step(dt);
+    this.beasts?.step(dt);
+    for (const [p, name] of [...(this.depths?.kills.splice(0) ?? []), ...(this.beasts?.kills.splice(0) ?? [])]) {
+      if (!this.players.has(p.id)) continue;
+      this.removePlayer(p.id);
+      deaths.push({ victim: p, killer: { name } });
     }
     this.wolves.step(dt);
     for (const p of this.wolves.kills.splice(0)) {
@@ -1349,6 +1384,11 @@ export class World {
           if (dist < reach - p.radius && dist < bestDist) [best, bestDist] = [{ dumpster: d }, dist];
         }
       }
+      const trap = p.carrying ? null : this.ordnance.near(p); // a mine or a tripwire: up it comes
+      if (trap && trap.dist < bestDist) {
+        this.ordnance.take(p, trap.trap);
+        continue;
+      }
       if (!best) continue;
       if (best.dumpster) {
         this.hideIn(p, best.dumpster);
@@ -1407,7 +1447,7 @@ export class World {
       const { angle, boost } = p.input;
       const throttle = p.vehicle || (p.jailed && !p.jailed.prison) || p.hidden ? 0 : p.input.throttle; // drivers use gas/steer instead; prisoners and the hidden stay put
       const swimming = !p.vehicle && (this.isSwimming(p.x, p.y) || this.flood?.deepAt(p.x, p.y)); // (a flood down there, deep: everyone swims)
-      let speed = p.speed * throttle * (swimming ? o.swimSpeed : 1) * (p.carrying ? config.bodies.carrySpeed : 1); // keep in sync with the client
+      let speed = p.speed * throttle * (swimming ? o.swimSpeed : 1) * (p.carrying ? config.bodies.carrySpeed : 1) * (this.depths?.pace(p.x, p.y) ?? 1); // keep in sync with the client
 
       // Keep in sync with stepMove() in public/index.html, which predicts this on the client.
       if (boost && !swimming && throttle > 0 && !p.exhausted && p.stamina > 0) {
@@ -1609,7 +1649,15 @@ export class World {
     }
   }
 
-  #fireGuns(dt) {
+  /** At most once a second or so for each player (what they're told over and over while the button's down). */
+  time0(p) {
+    if ((p.toldTick ?? -99) + 40 > this.tick) return false;
+    p.toldTick = this.tick;
+    return true;
+  }
+
+  #fireGuns(dt, deaths, explosions) {
+    this.ordnance.flames.clear();
     for (const p of this.players.values()) {
       p.shotCooldown = Math.max(0, p.shotCooldown - dt);
       const gun = p.vehicle || p.jailed || p.carrying || p.holdingCat || p.hidden ? null : p.weapon; // no shooting while driving, in a cell or with your hands full (a body, a cat)
@@ -1618,11 +1666,22 @@ export class World {
       if (!gun) continue; // empty hand
 
       const stats = this.weapons[gun.type];
+      if (this.depths?.wet && !stats.wet && !stats.melee) { // under water: only what's made for it
+        if (p.input.fire && this.time0(p)) this.ordnance.events.push({ player: p, kind: 'error', code: 'too_wet' });
+        continue;
+      }
+      if (stats.use === 'flame') {
+        if (reloadRequested) this.ordnance.refill(p, gun, stats);
+        if (p.input.fire && p.shotCooldown <= 0) this.ordnance.spray(p, gun, stats, dt, deaths, explosions);
+        continue;
+      }
+      if (stats.use === 'tripwire' && reloadRequested) this.ordnance.swapRig(p);
       if (stats.thrown) { // a Molotov: thrown, one at a time; the slot's empty once the last one's gone
         if (!p.input.fire || p.shotCooldown > 0 || gun.ammo <= 0) continue;
         p.shotCooldown = stats.cooldownSec;
-        this.#throwMolotov(p, stats);
-        if (--gun.ammo <= 0) p.inventory[p.selected] = null;
+        if (!stats.use) this.#throwMolotov(p, stats);
+        else if (!this.ordnance.use(p, stats)) continue; // (nowhere to put it, say)
+        if (--gun.ammo <= 0) p.inventory[p.inventory.indexOf(gun)] = null;
         continue;
       }
       if (stats.melee) {
@@ -1722,6 +1781,35 @@ export class World {
     for (const o of this.tnt) if (!o.blown && Math.hypot(o.x + o.w / 2 - x, o.y + o.h / 2 - y) < t.radius * 0.8 && this.lineOfSight(x, y, o.x + o.w / 2, o.y + o.h / 2)) this.#blowTnt(o, by, deaths, explosions);
   }
 
+  /** An explosion at (x, y), set off by `by`: { radius, damage, least }. Sets off dynamite, mines and rigged grenades near it. */
+  blast(x, y, { radius, damage, least }, by, deaths, explosions, selfName) {
+    explosions.push({ x: Math.round(x), y: Math.round(y) });
+    this.#harmArea(x, y, radius, (d) => damage * Math.max(least, 1 - d / radius), by, deaths, explosions, true, selfName);
+    for (const c of this.tnt) if (!c.blown && Math.hypot(c.x + c.w / 2 - x, c.y + c.h / 2 - y) < radius * 0.8 && this.lineOfSight(x, y, c.x + (x < c.x ? -1 : x > c.x + c.w ? c.w + 1 : c.w / 2), c.y + (y < c.y ? -1 : y > c.y + c.h ? c.h + 1 : c.h / 2))) this.#blowTnt(c, by, deaths, explosions);
+    this.ordnance.chain(x, y, radius * 0.7, deaths, explosions);
+  }
+
+  /** A pool of fire on the ground: { radius, sec, dps }. */
+  addFire(x, y, fire, owner) {
+    this.fires.push({ id: this.nextEntityId++, x, y, r: fire.radius, left: fire.sec, sec: fire.sec, dps: fire.dps, owner, pulse: 0 });
+  }
+
+  /** A flamethrower's jet from p: `dmg` to everyone and everything (but p) within `range` and `half` radians of `aim`, not through walls. */
+  burnCone(p, aim, range, half, dmg, deaths, explosions) {
+    const inJet = (x, y, rad = 0) => {
+      const d = Math.hypot(x - p.x, y - p.y);
+      if (d < 1 || d > range + rad * 0.5) return false;
+      const off = Math.atan2(y - p.y, x - p.x) - aim;
+      return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < half + Math.atan2(rad * 0.7, d) && this.lineOfSight(p.x, p.y, x, y);
+    };
+    this.#harmArea(p.x, p.y, range, () => dmg, p, deaths, explosions, true, 'the fire', inJet);
+    for (const c of this.tnt) {
+      if (c.blown) continue;
+      const x = clamp(p.x, c.x - 1, c.x + c.w + 1), y = clamp(p.y, c.y - 1, c.y + c.h + 1);
+      if (inJet(x, y, 10)) this.#blowTnt(c, p, deaths, explosions);
+    }
+  }
+
   /** One burst of a fire's heat: `dmg` to everyone and everything in it (its thrower too, if he stands in it). */
   #scorch(f, dmg, deaths, explosions) {
     this.#harmArea(f.x, f.y, f.r, () => dmg, f.owner, deaths, explosions, false, 'the fire');
@@ -1731,9 +1819,9 @@ export class World {
    * Hurts everyone and everything within r of (x, y) — players, hires, the homeless, rats, wolves, bears,
    * townsfolk, officers, cars — by dmgAt(distance), on behalf of `o`. walled: not through rock or walls.
    */
-  #harmArea(cx, cy, r, dmgAt, o, deaths, explosions, walled, selfName = 'the blast') {
+  #harmArea(cx, cy, r, dmgAt, o, deaths, explosions, walled, selfName = 'the blast', within = null) {
     const f = { x: cx, y: cy, r };
-    const inFire = (x, y, rad = 0) => Math.hypot(x - f.x, y - f.y) < f.r + rad * 0.5 && (!walled || this.lineOfSight(f.x, f.y, x, y));
+    const inFire = within ?? ((x, y, rad = 0) => Math.hypot(x - f.x, y - f.y) < f.r + rad * 0.5 && (!walled || this.lineOfSight(f.x, f.y, x, y)));
     const at = (x, y) => dmgAt(Math.hypot(x - f.x, y - f.y));
     const blame = o?.kind === 'player' || o?.kind === 'hire' ? o : null; // (who answers for it: not an officer's stray bullet)
     for (const p of [...this.players.values()]) {
@@ -1755,6 +1843,7 @@ export class World {
     for (const f of [...(this.oilHall?.folk ?? [])]) if (inFire(f.x, f.y, config.oilHall.radius)) this.oilHall.damage(f, at(f.x, f.y), o);
     for (const w of [...this.wolves.list]) if (inFire(w.x, w.y, config.wolves.radius)) this.wolves.damage(w, at(w.x, w.y), o);
     for (const b of [...this.bears.list]) if (inFire(b.x, b.y, config.bear.radius)) this.bears.damage(b, at(b.x, b.y), o);
+    for (const b of [...(this.beasts?.list ?? [])]) if (inFire(b.x, b.y, b.c.radius)) this.beasts.damage(b, at(b.x, b.y), o, selfName === 'the fire');
     for (const t of [...this.townsfolk.people]) if (t.inside <= 0 && inFire(t.x, t.y, 17)) { if (blame) this.#hurtTownsperson(t, at(t.x, t.y), o); else this.townsfolk.damage(t, at(t.x, t.y)); }
     for (const u of [...this.police.units]) if (u.officer.onFoot && u.officer.health > 0 && inFire(u.officer.x, u.officer.y, 20)) this.police.damageOfficer(u.officer, at(u.officer.x, u.officer.y), o);
     for (const v of [...this.vehicles.values()]) {
@@ -1803,6 +1892,7 @@ export class World {
     for (const h of this.hires.list) if (!h.vehicle && h.employer !== p.account) consider('hire', h, h.radius);
     for (const w of this.wolves.list) consider('wolf', w, config.wolves.radius);
     for (const b of this.bears.list) consider('bear', b, config.bear.radius);
+    for (const b of this.beasts?.list ?? []) consider('beast', b, b.c.radius);
     for (const h of this.homeless?.list ?? []) consider('homeless', h, config.homeless.radius);
     for (const r of this.giantRats?.list ?? []) consider('rat', r, config.giantRats.radius);
     for (const f of this.oilHall?.folk ?? []) consider('oilfolk', f, config.oilHall.radius);
@@ -1819,6 +1909,7 @@ export class World {
     if (best.kind === 'homeless') return void this.homeless.damage(t, config.homeless.health * stats.share + 0.01, p);
     if (best.kind === 'oilfolk') return void this.oilHall.damage(t, config.oilHall.health * stats.share + 0.01, p);
     if (best.kind === 'rat') return void this.giantRats.damage(t, (config.giantRats.health / 3) * stats.share + 0.01, p); // (tough: a knife takes nine stabs)
+    if (best.kind === 'beast') return void this.beasts.damage(t, 90 * stats.share, p); // (a knife: 30 a stab)
     if (best.kind === 'bear') return this.bears.damage(t, 60 * stats.share, p); // (a knife: 20 a stab. It hardly notices.)
     this.hires.noteAttack(p, t);
     if (best.kind === 'npc') return this.#hurtTownsperson(t, config.townsfolk.health * stats.share + 0.01, p);
@@ -1854,6 +1945,13 @@ export class World {
         continue;
       }
 
+      const mine = this.ordnance.hitBy(px, py, b.x, b.y, b.radius);
+      if (mine) {
+        this.bullets.delete(b.id);
+        this.ordnance.setOff(mine, deaths, explosions, { who: b.owner, what: b.owner?.name ?? 'someone', how: 'shot' });
+        continue;
+      }
+
       // Stop the path at the first wall it touches.
       let wallHit = false;
       const len = Math.hypot(b.x - px, b.y - py);
@@ -1877,6 +1975,12 @@ export class World {
       if (bear) {
         this.bullets.delete(b.id);
         this.bears.damage(bear, b.damage, shooter);
+        continue;
+      }
+      const beast = this.beasts?.hitBy(px, py, b.x, b.y, b.radius, segmentDistSq);
+      if (beast) {
+        this.bullets.delete(b.id);
+        this.beasts.damage(beast, b.damage, shooter);
         continue;
       }
       const worker = this.oilHall?.hitBy(px, py, b.x, b.y, b.radius, segmentDistSq, shooter);
@@ -1924,7 +2028,7 @@ export class World {
       this.grid.query((px + b.x) / 2, (py + b.y) / 2, Math.hypot(b.x - px, b.y - py) / 2 + b.radius, nearby);
       for (const p of nearby) {
         if (p.kind === 'vehicle') {
-          if (!this.vehicles.has(p.id) || p === b.owner.vehicle) continue;
+          if (!this.vehicles.has(p.id) || (p === b.owner.vehicle && !b.fromTrap)) continue; // (your own shots miss your car; your own tripwire's don't)
           if (shooter.kind === 'hire' && p.driver?.account === shooter.employer) continue; // not the boss's car
           const hit = vehicleCircles(p, p.stats).some((c) => segmentDistSq(px, py, b.x, b.y, c.x, c.y) < (c.r + b.radius) ** 2);
           if (!hit) continue;

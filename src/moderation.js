@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 // Keeping a public game civil: a basic swear filter for chat and names, and the admin's bans
 // (by IP and by account, saved in data/bans.json so they outlast a restart).
@@ -94,7 +95,7 @@ export class ReportLog {
   }
 
   #save() {
-    const tmp = `${this.file.pathname ?? this.file}.tmp`;
+    const tmp = `${this.file instanceof URL ? fileURLToPath(this.file) : this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.reports, null, 1));
     renameSync(tmp, this.file);
   }
@@ -114,7 +115,7 @@ export class BanList {
   }
 
   #save() {
-    const tmp = `${this.file.pathname ?? this.file}.tmp`;
+    const tmp = `${this.file instanceof URL ? fileURLToPath(this.file) : this.file}.tmp`;
     writeFileSync(tmp, JSON.stringify(this.bans, null, 1));
     renameSync(tmp, this.file);
   }

@@ -1,4 +1,7 @@
 import { config } from '../config.js';
+
+// Everything any trader has, underground or in the worlds below it.
+const TRADES = new Set([config.underground.trades, ...config.depths.order.map((w) => config.depths[w].trades)].flatMap(Object.keys));
 import { censor, rudeName } from '../moderation.js';
 
 // Every message is a JSON object with a `t` (type) field.
@@ -38,13 +41,14 @@ export const ClientMsg = Object.freeze({
   LAUNDER: 'launder', // { t, amount } put cash through the laundry machine (into the bank; panelka owner only)
   FURNISH: 'furnish', // { t, action: 'place', angle } | 'pickup' | 'open' | 'close' | 'put' / 'take' (id = placed thing, slot) | 'sleep' (in your bed, at night)
   HOME: 'home', // { t, id, action: 'buy' | 'bring' (load your saved one of this type in) | 'sell' | 'rent' | 'leave', room? } homes for sale, rooms to rent
+  PAINT: 'paint', // { t, c (colour), w (width: 0–2), pts: [x, y, x, y, …] } a bit of a line sprayed, with a can of paint in hand
   FISH: 'fish', // { t, action: 'cast', angle } | { t, action: 'pull', seen (seconds into the fight, as you saw it) } with a rod in hand
   PRISON: 'prison', // { t, action: 'bail', id (prisoner: yourself or anyone inside) } at the prison warden
   COP: 'cop', // { t, action: 'apply', answers: [option index per question] } | { t, action: 'resign' } at a Militsiya front desk | { t, action: 'arrest' | 'fine', id (player) } as an officer
   CAT: 'cat', // { t, action: 'feed' (a fish) | 'pickup' | 'drop' | 'pet', id? } a stray cat
   SPAWN_HOME: 'spawnhome', // { t, type: a type of home you own | 'starter' | null (your dearest) } which of your homes you spawn at
   CROWS: 'crows', // { t } wheat in hand: toss a handful to the crows (uses one)
-  TRAPDOOR: 'trapdoor', // { t, id, action? } E on a bunker's trapdoor (id: the bunker): open it with a guard's key; action 'down': climb down it (once open); 'up': up the ladder you're at, underground
+  TRAPDOOR: 'trapdoor', // { t, id, action? } E on a bunker's trapdoor (id: the bunker): open it with a guard's key; action 'down': climb down it (once open); 'up': up the ladder you're at, underground; 'pass': by the passage you're at, to the world above or below
   MINER: 'miner', // { t } E on the old miner underground: borrow his pickaxe (or give it back)
   TRADER: 'trader', // { t, item: 'bread' | 'bat' | 'knife' | 'molotov' } the trader in a bunker underground: one bottle of vodka for it
   WORLD: 'world', // { t, to: 'town' | 'underground' | 'tutorial', token } admin: which world to play in (now, if playing, and on every spawn)
@@ -65,6 +69,7 @@ export const ServerMsg = Object.freeze({
   CHAT: 'chat', // { t, id, name, color, text }
   DOOR: 'door', // { t, id, open }
   FURNISH: 'furnish', // { t, list: [[id, kind, x, y, w, h, rot, building, ownerName]] } placed cabinets, beds, sofas, tables and chairs (on any change)
+  PAINT: 'paint', // { t, cells?: { 'cx,cy': [[id, colour, width, points], …] } (all of a square's), add?: { likewise, new }, gone?: [ids], drop?: [squares left behind] }
   PROPS: 'props', // { t, list: [[buildingId, ownerName | null, starter (1/0), [tenantName | null per room] | null]] } homes that are someone's (on any change)
   BOOM: 'boom', // { t, x, y } a vehicle exploded
   BOUGHT: 'bought', // { t, item, cash }
@@ -143,8 +148,17 @@ const validators = {
     return text ? { t: m.t, text: text.startsWith('/') ? text : censor(text) } : null;
   },
 
+  [ClientMsg.PAINT]: (m) => {
+    const cfg = config.streetArt;
+    if (!Number.isInteger(m.c) || m.c < 0 || m.c >= cfg.colors || !Number.isInteger(m.w) || m.w < 0 || m.w >= cfg.widths) return null;
+    if (!Array.isArray(m.pts) || m.pts.length < 2 || m.pts.length > 48 || m.pts.length % 2 || !m.pts.every(isFiniteNumber)) return null;
+    if (m.car !== undefined && !Number.isInteger(m.car)) return null; // (on a car's roof)
+    return { t: m.t, c: m.c, w: m.w, pts: m.pts, ...(m.car !== undefined && { car: m.car }) };
+  },
+
   [ClientMsg.REPORT]: (m) => {
-    if (!Number.isInteger(m.id) || !['cheating', 'abuse', 'name', 'griefing', 'other'].includes(m.reason)) return null;
+    if (m.id === 'paint' || m.id === 'song') m = { ...m, reason: m.id }; // (whoever sprayed the paint, or put on the song, nearest them)
+    else if (!Number.isInteger(m.id) || !['cheating', 'abuse', 'name', 'griefing', 'voice', 'other'].includes(m.reason)) return null;
     const text = typeof m.text === 'string' ? m.text.replace(/[\p{C}]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     return { t: m.t, id: m.id, reason: m.reason, text };
   },
@@ -243,11 +257,11 @@ const validators = {
   [ClientMsg.HIRE]: (m) =>
     ['goon', 'guard', 'hitman', 'dismiss', 'vodka'].includes(m.action) && (m.action === 'goon' || m.action === 'vodka' || Number.isInteger(m.id)) ? { t: m.t, action: m.action, id: m.id ?? 0 } : null,
 
-  [ClientMsg.TRAPDOOR]: (m) => (Number.isInteger(m.id) && [undefined, 'down', 'up'].includes(m.action) ? { t: m.t, id: m.id, action: m.action ?? null } : null),
+  [ClientMsg.TRAPDOOR]: (m) => (Number.isInteger(m.id) && [undefined, 'down', 'up', 'pass'].includes(m.action) ? { t: m.t, id: m.id, action: m.action ?? null } : null),
   [ClientMsg.MINER]: (m) => ({ t: m.t }),
   [ClientMsg.STORY]: (m) => (m.action === 'skip' ? { t: m.t, action: m.action } : null),
-  [ClientMsg.TRADER]: (m) => (config.underground.trades.includes(m.item) ? { t: m.t, item: m.item } : null),
-  [ClientMsg.WORLD]: (m) => (['town', 'underground', 'tutorial'].includes(m.to) && typeof m.token === 'string' && m.token.length <= 100 ? { t: m.t, to: m.to, token: m.token } : null),
+  [ClientMsg.TRADER]: (m) => (TRADES.has(m.item) ? { t: m.t, item: m.item } : null),
+  [ClientMsg.WORLD]: (m) => (['town', 'underground', 'tutorial', ...config.depths.order].includes(m.to) && typeof m.token === 'string' && m.token.length <= 100 ? { t: m.t, to: m.to, token: m.token } : null),
 
   [ClientMsg.CREW]: (m) =>
     ['away', 'out', 'fire', 'mode', 'post'].includes(m.action) && Number.isInteger(m.id) && (m.action !== 'mode' || m.mode === 'follow' || m.mode === 'wait') && (m.action !== 'post' || Number.isInteger(m.post))
@@ -278,7 +292,7 @@ const validators = {
     if (m.action === 'place') {
       if (!isFiniteNumber(m.angle)) return null;
       const at = m.at && isFiniteNumber(m.at.x) && isFiniteNumber(m.at.y) && [0, 1, 2, 3].includes(m.at.rot) ? { x: m.at.x, y: m.at.y, rot: m.at.rot } : null;
-      return { t: m.t, action: 'place', angle: m.angle, ...(at && { at }) };
+      return { t: m.t, action: 'place', angle: m.angle, ...(at && { at }), art: Number.isInteger(m.art) && m.art >= 0 && m.art < config.streetArt.designs ? m.art : 0 };
     }
     if (m.action === 'close') return { t: m.t, action: 'close' };
     if (!['pickup', 'open', 'put', 'take', 'sleep'].includes(m.action) || !Number.isInteger(m.id)) return null;

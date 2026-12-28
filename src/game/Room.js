@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { PLACEABLE } from './furnishing.js';
+import { VoiceRelay } from '../net/voice.js';
 import { ServerMsg, encode } from '../net/protocol.js';
 import { logger } from '../utils/logger.js';
 import { round1 } from '../utils/math.js';
@@ -51,6 +52,8 @@ export class Room {
     this.id = `room-${nextRoomId++}`;
     this.kind = kind;
     this.store = store;
+    this.paintSeen = new WeakMap(); // client -> the squares whose paint they've been sent
+    this.paintTick = 0;
     this.world = kind === 'town' ? createWorld(config.world, config.player, config.weapons, map) : new World(config.world, config.player, config.weapons, map);
     this.#restoreWarehouses();
     this.#restoreProperties();
@@ -134,7 +137,7 @@ export class Room {
 
   #step(dt) {
     if (this.ownEnv) this.env.step(dt);
-    const town = this.kind !== 'underground'; // (no rain underground, and its lake never freezes; the tutorial's always winter)
+    const town = this.kind !== 'underground' && !this.world.depths; // (no rain underground, and its lake never freezes; the tutorial's always winter)
     this.world.gripScale = town ? 1 - (1 - config.environment.rainGrip) * this.env.intensity('rain') : 1;
     this.world.frozen = town && this.env.season.name === 'winter';
     this.world.night = this.env.isNight;
@@ -192,6 +195,14 @@ export class Room {
       const { player, ...rest } = e;
       if (player) this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
       else this.broadcast({ t: ServerMsg.POLICE, ...rest });
+    }
+    for (const e of [...(this.world.depths?.events.splice(0) ?? []), ...(this.world.beasts?.events.splice(0) ?? [])]) { // air, cold, lava; what's after you
+      const { player, ...rest } = e;
+      this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
+    }
+    for (const e of this.world.ordnance.events.splice(0)) {
+      const { player, ...rest } = e;
+      this.#clientForPlayer(player)?.send(rest.kind === 'error' ? { t: ServerMsg.ERROR, code: rest.code } : { t: ServerMsg.POLICE, ...rest });
     }
     for (const e of this.world.giantRats?.events.splice(0) ?? []) {
       const { player, ...rest } = e;
@@ -376,6 +387,7 @@ export class Room {
       const team = ca && this.teams.teamOf(ca);
       return Boolean(team && [...team].some((c) => c.player === b));
     };
+    w.ordnance.online = (account) => Boolean(account) && ([...this.clients].some((c) => c.account === account) || Boolean(this.clientOf?.(account))); // (in any of the worlds)
     w.homes.onAssign = (account, slot) => this.store?.setHomeSlot(account.id, slot);
     w.onCarBought = (v) => {
       if (!this.store || !v.owner?.id || v.owner.guest) return;
@@ -385,6 +397,7 @@ export class Room {
     w.onCopChange = (account) => !account.guest && this.#store('setCop', account.id, account.cop);
     w.hires.online = (account) => [...this.clients].some((c) => c.account === account);
     w.hires.onCrewChange = (account) => account.id && !account.guest && this.#store('setCrew', account.id, w.hires.crewSave(account));
+    w.onGearChange = (account) => account.id && !account.guest && this.#store('setGear', account.id, account.gear);
     w.onFinesChange = (account) => account.id && !account.guest && this.#store('setFines', account.id, account.fines);
     w.sisters.onFree = (account) => account.id && !account.guest && this.#store('setSister', account.id, true);
     w.prison.onChange = (account) => account.id && !account.guest && this.#store('setPrison', account.id, account.prison ?? null);
@@ -473,6 +486,7 @@ export class Room {
       this.#store('paintCar', car.id, msg.color);
       car.color = msg.color;
       for (const v of this.world.vehicles.values()) if (v.carId === car.id) v.color = msg.color; // (out on the road: repainted there too)
+      this.world.streetArt.cleanCar(car.id);
       client.send({ t: ServerMsg.DONE, what: 'car_painted', type: car.type });
     }
     const out = new Map([...this.world.vehicles.values()].filter((v) => v.carId).map((v) => [v.carId, v]));
@@ -543,8 +557,12 @@ export class Room {
       roomId: this.id,
       world: { width: this.world.width, height: this.world.height, kind: this.kind },
       underground: this.world.underground?.layout ?? null, // the maze down there: its grid of cells and what's in it
+      beasts: this.world.beasts?.kinds.map((k) => [k, config.depths.beasts[k].radius, config.depths.beasts[k].name]) ?? null, // [kind, size, name], by the index snapshots use
+      depths: { passReach: config.depths.passReach, surge: config.depths.lava.surge, gearNames: config.depths.gear },
+      trades: this.world.underground?.trades() ?? null, // what the traders on this level have: [[item, bottles of vodka], …]
       tutorial: this.world.tutorial ? (({ cabin, spots, lake, iceHoles, woodlot, park, route, crash }) => ({ cabin, spots, lake, iceHoles, woodlot, park, route, crash }))(this.world.tutorial.layout) : null, // the newcomer's cabin, and where their story happens
       flood: this.world.flood ? config.flood : null, // (how fast a flash flood's wave goes)
+      voice: VoiceRelay.keyFor(client), // opens the voice connection (net/voice.js)
       tickRate: config.tickRate,
       snapshotRate: this.snapshotRate,
       buildings: this.world.buildings,
@@ -626,7 +644,7 @@ export class Room {
         carrySpeed: config.bodies.carrySpeed, // walking with a body over your shoulder
       },
       weapons: Object.fromEntries(
-        Object.entries(config.weapons).map(([type, w]) => [type, { name: w.name, magazineSize: w.magazineSize, reloadSec: w.reloadSec, barrel: w.barrel, melee: w.melee ?? false, thrown: w.thrown ?? false, cooldownSec: w.cooldownSec }]),
+        Object.entries(config.weapons).map(([type, w]) => [type, { name: w.name, magazineSize: w.magazineSize, reloadSec: w.reloadSec, barrel: w.barrel, melee: w.melee ?? false, thrown: w.thrown ?? false, cooldownSec: w.cooldownSec, use: w.use ?? null }]),
       ),
     });
   }
@@ -638,6 +656,7 @@ export class Room {
     this.#saveWarehouses();
     this.#saveProperties();
     this.#saveCars();
+    this.paintSeen = new WeakMap();
     this.world = createWorld(config.world, config.player, config.weapons, map);
     this.#restoreWarehouses();
     this.#restoreProperties();
@@ -926,12 +945,46 @@ export class Room {
     client.send({ t: ServerMsg.DONE, what: 'spawn_home', type });
   }
 
+  /** A bit of spraying (streetart.js). */
+  paint(client, msg) {
+    const p = client.player;
+    if (!p?.alive) return;
+    const error = this.world.streetArt.spray(p, msg);
+    if (error && error !== 'too_fast' && error !== 'too_far') client.send({ t: ServerMsg.ERROR, code: error });
+    if (error) client.send({ t: ServerMsg.PAINT, redo: 1 }); // (it didn't take: drop what you drew ahead of us)
+  }
+
+  /** To each client, the paint in the squares around them: all of a square's as they come near it, then what changes. */
+  #sendPaint() {
+    const art = this.world.streetArt;
+    art.sweep();
+    const added = art.added.splice(0), removed = art.removed.splice(0);
+    for (const client of this.clients) {
+      const me = client.player;
+      if (!me) continue;
+      let seen = this.paintSeen.get(client);
+      if (!seen) this.paintSeen.set(client, (seen = new Set()));
+      const near = art.cellsRound(me.x, me.y), cells = {}, add = [];
+      const drop = [...seen].filter((k) => !near.includes(k));
+      for (const k of drop) seen.delete(k);
+      const gone = removed.filter(([, k]) => seen.has(k)).map(([id]) => id);
+      for (const s of added) if (seen.has(s.cell) && art.strokes.has(s.id)) add.push([s.cell, ...art.view(s)]);
+      for (const k of near) {
+        if (seen.has(k)) continue;
+        seen.add(k);
+        if (art.cells.has(k)) cells[k] = [...art.cells.get(k)].map((s) => art.view(s));
+      }
+      const some = Object.keys(cells).length;
+      if (some || add.length || gone.length || drop.length) client.send({ t: ServerMsg.PAINT, ...(some && { cells }), ...(add.length && { add }), ...(gone.length && { gone }), ...(drop.length && { drop }) });
+    }
+  }
+
   furnish(client, msg) {
     const p = client.player;
     if (!p?.alive) return;
     const f = this.world.furnishings;
     let error = null;
-    if (msg.action === 'place') error = f.place(p, msg.angle, msg.at ?? null);
+    if (msg.action === 'place') error = f.place(p, msg.angle, msg.at ?? null, msg.art);
     else if (msg.action === 'pickup') error = f.pickUp(p, msg.id);
     else if (msg.action === 'sleep') error = f.sleep(p, msg.id);
     else if (msg.action === 'open') {
@@ -1062,6 +1115,13 @@ export class Room {
     if (msg.action === 'up') {
       const ladder = this.world.underground?.ladderNear(p);
       return ladder ? this.onTravel?.(client, 'town', ladder) : client.send({ t: ServerMsg.ERROR, code: 'too_far' });
+    }
+    if (msg.action === 'pass') { // a passage between the worlds down there: up or down
+      const w = this.world, way = w.depths ? w.depths.passageNear(p) : w.underground?.layout.passages?.find((o) => Math.hypot(o.x - p.x, o.y - p.y) < config.depths.passReach + p.radius);
+      if (!way) return client.send({ t: ServerMsg.ERROR, code: 'too_far' });
+      if (way.to === 'ocean' && !(p.account?.gear?.mask && p.account.gear.tank)) return client.send({ t: ServerMsg.ERROR, code: 'need_scuba' });
+      if (this.onTravel?.(client, way.to, { passage: this.kind }) === false) client.send({ t: ServerMsg.ERROR, code: 'busy' });
+      return;
     }
     if (msg.action === 'down') {
       const error = this.world.trapdoorDown(p, msg.id);
@@ -1270,6 +1330,7 @@ export class Room {
 
   /** Per-client snapshot containing only what's in that client's view. */
   #sendSnapshots() {
+    if (++this.paintTick % 3 === 0) this.#sendPaint();
     const tick = this.world.tick;
     const flood = this.world.flood?.state() ?? 0;
     for (const client of this.clients) {
@@ -1285,7 +1346,7 @@ export class Room {
       const vehicles = [];
       for (const e of this.world.queryView(cx, cy)) {
         if (e.kind === 'vehicle') {
-          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since)] : 0]);
+          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since), ...(e.radio.mine ? [e.radio.mine] : [])] : 0]);
         } else if (e.kind === 'player') {
           if (e.vehicle) continue; // drawn as their vehicle
           if (e.hidden && e !== me) continue; // in a dumpster: nobody else sees them
@@ -1314,6 +1375,7 @@ export class Room {
           vehicles,
           bullets: this.#bulletsInView(cx, cy),
           molotovs: this.#molotovsInView(cx, cy),
+          ordnance: this.world.ordnance.visible(cx, cy, config.world.viewDistance, me), // grenades, the mines and wires I may see, flamethrowers: see Ordnance.visible
           npcs: this.world.townsfolk.visible(cx, cy, config.world.viewDistance),
           bodies: this.world.bodies.near(cx, cy, config.world.viewDistance),
           cops: this.world.police.visible(cx, cy, config.world.viewDistance),
@@ -1322,6 +1384,8 @@ export class Room {
           homeless: this.world.homeless?.visible(cx, cy, config.world.viewDistance) ?? [],
           rats: this.world.giantRats?.visible(cx, cy, config.world.viewDistance) ?? [],
           oilfolk: this.world.oilHall?.visible(cx, cy, config.world.viewDistance) ?? [],
+          beasts: this.world.beasts?.visible(cx, cy, config.world.viewDistance) ?? 0,
+          depth: this.world.depths?.state(me) ?? 0, // the air in my tank, how warm I am, the lava: see Depths.state
           sisters: this.world.sisters.visible(cx, cy, config.world.viewDistance), // everyone's sisters, at home
           flood: flood, // the flash flood: [water %, seconds till the wave, how far it's got, traders gone, miner gone] (0: none)
           tnt: this.world.tnt.some((c) => c.blown) ? this.world.tnt.filter((c) => c.blown).map((c) => c.decor) : 0, // crates of dynamite that have gone off (their index in the decor)

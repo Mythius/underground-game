@@ -426,9 +426,9 @@ test('the homeless underground: 10 sitters and 10 wanderers with knives; a sitte
         world.step(0.05);
       }
       assert.notEqual(s.state, 'sit', 'he gets up after you');
-      const hp = p.health;
-      for (let i = 0; i < 80 && p.health === hp; i++) world.step(0.05);
-      assert.ok(p.health < hp, 'and stabs you from behind');
+      p.health = p.maxHealth; // (someone else may have got a stab in on the way past: healing from it isn't a stab)
+      for (let i = 0; i < 400 && p.health >= p.maxHealth; i++) world.step(0.05); // (he may have a way to creep yet)
+      assert.ok(p.health < p.maxHealth, 'and stabs you from behind');
     } finally { config.homeless.followChance = was; }
 
     // Stab one back: three knife stabs and he's a body with his knife on him.
@@ -452,7 +452,8 @@ test('a wanderer who sees you comes at you (80% of the time), and keeps on until
       const r = world.homeless.list.find((h) => h.kind === 'roam');
       r.route = []; // (standing still)
       const p = world.spawnPlayer('p', null, null);
-      Object.assign(p, { x: r.x + 50, y: r.y });
+      const [dx, dy] = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([x, y]) => !world.isBlocked(r.x + x * 50, r.y + y * 50, p.radius)); // (not in the rock)
+      Object.assign(p, { x: r.x + dx * 50, y: r.y + dy * 50 });
       const hp = p.health;
       for (let i = 0; i < 60; i++) world.step(0.05);
       assert.equal(r.state, 'fight');
@@ -494,7 +495,7 @@ test('the trader in a bunker swaps one bottle of vodka for 3 bread, a bat, a kni
   assert.equal(world.underground.trade(p, 'bread'), 'too_far');
   Object.assign(p, { x: t.x + 50, y: t.y });
   assert.equal(world.underground.trade(p, 'vodka'), 'bad_item');
-  assert.ok(config.underground.trades.includes('rod'), 'he has fishing rods too');
+  assert.ok(config.underground.trades.rod, 'he has fishing rods too');
   assert.deepEqual(world.underground.trade(p, 'bread'), { item: 'bread' });
   assert.deepEqual(world.underground.trade(p, 'bread'), { item: 'bread' });
   assert.deepEqual(p.inventory[2], { food: 'bread', qty: 5 }, 'three loaves a bottle, stacked');
@@ -667,8 +668,10 @@ test("only the overseer's key opens a cell (no picking); the prisoners run, one 
   const world = new World(config.world, config.player, config.weapons, undergroundMap(town));
   const layout = world.underground.layout, oil = layout.oil;
   const guards = world.hires.list.filter((h) => h.oil && h.role === 'govguard'), overseer = world.hires.list.find((h) => h.oil && h.role === 'inspector');
+  world.bears.list.length = 0; // (a bear wandering by would kill someone)
   const p = world.spawnPlayer('p1', null, { id: 1, name: 'p1', bank: 0, guest: false });
   p.inventory = p.inventory.map((s, i) => (i ? null : s));
+  p.hurt = () => {}; // (nor anyone else lurking about)
   // Kill them all: the overseer leaves his key; the workers run for it.
   for (const g of guards) world.hires.damage(g, 1e6, p);
   world.hires.damage(overseer, 1e6, p);
@@ -687,7 +690,7 @@ test("only the overseer's key opens a cell (no picking); the prisoners run, one 
   const cash = p.cash, vodka = () => p.inventory.reduce((n, s) => n + (s?.good === 'vodka' ? s.qty : 0), 0) + p.inventory.reduce((n, s) => n + (s?.good === 'bread' ? s.qty : 0), 0);
   p.input.use = true;
   world.step(1 / 30);
-  assert.equal(door.open, true, 'the key opens it');
+  assert.equal(door.open, true, `the key opens it ${JSON.stringify({ alive: p.alive, hp: p.health, x: p.x - cell.front.x, y: p.y - cell.front.y, inv: p.inventory.map((s) => s?.type ?? s?.good), sleeping: p.sleeping, jailed: p.jailed, wanted: p.wanted, near: world.doors.filter((d) => Math.hypot(d.x - p.x, d.y - p.y) < 200).map((d) => [d.id, d.open, d.cell]) })}`);
   world.step(1 / 30);
   assert.ok(world.oilHall.folk.filter((f) => f.cell === 0).every((f) => f.state === 'free'), "they're out");
   assert.ok(p.cash > cash || vodka() > 0 || world.pickups.size > config.underground.bottles, 'and one thanked you');
@@ -740,8 +743,8 @@ test("the ladder in the oil hall's office comes out of a sewer vent in town", ()
 
 test("the trader's message gets through to the server (every trade, nothing else)", async () => {
   const { decodeClientMessage } = await import('../src/net/protocol.js');
-  for (const item of config.underground.trades) assert.deepEqual(decodeClientMessage(JSON.stringify({ t: 'trader', item })), { ok: true, msg: { t: 'trader', item } });
-  assert.equal(decodeClientMessage(JSON.stringify({ t: 'trader', item: 'sniper' })).ok, false);
+  for (const item of Object.keys(config.underground.trades)) assert.deepEqual(decodeClientMessage(JSON.stringify({ t: 'trader', item })), { ok: true, msg: { t: 'trader', item } });
+  assert.equal(decodeClientMessage(JSON.stringify({ t: 'trader', item: 'smg' })).ok, false);
 });
 
 test('a flash flood while it rains in town: warned, everyone clears out, waves from the sewers drown you outside the oil hall, then it drains', () => {
@@ -775,7 +778,7 @@ function floodTest() {
   assert.ok(f.events.some((e) => e.kind === 'flood_warning'), 'warned');
   run(5);
   assert.ok(world.homeless.list.every((h) => [out, safe].some((p) => Math.hypot(p.x - h.x, p.y - h.y) < c.clear)), 'the homeless have cleared out');
-  assert.ok(world.giantRats.list.every((r) => [out, safe].some((p) => Math.hypot(p.x - r.x, p.y - r.y) < c.clear)), 'and the rats');
+  assert.ok(world.giantRats.list.every((r) => f.safe(r.x, r.y) || [out, safe].some((p) => Math.hypot(p.x - r.x, p.y - r.y) < c.clear)), 'and the rats');
   assert.equal(f.goneTraders.size + u.traders.filter((t) => [out, safe].some((p) => Math.hypot(p.x - t.x, p.y - t.y) < c.clear)).length, u.traders.length, 'the traders too');
   assert.equal(world.underground.trade(Object.assign(out, { x: u.traders[[...f.goneTraders][0]].x + 40, y: u.traders[[...f.goneTraders][0]].y }), 'bread'), 'too_far', 'no trading with a trader who has gone');
   keep();
@@ -789,7 +792,7 @@ function floodTest() {
   assert.ok(world.players.has(out.id), 'still alive before the wave');
   assert.ok(f.events.some((e) => e.kind === 'flood_wave_soon'), 'a last warning');
   let t = 0;
-  while (world.players.has(out.id) && t < 60) { world.step(0.5); Object.assign(safe, { x: hall.x + hall.w / 2, y: hall.y + hall.h / 2 }); t += 0.5; }
+  while (world.players.has(out.id) && t < 60) { keep(); world.step(0.5); t += 0.5; } // (kept healthy: it's the wave that gets them, not a rat)
   assert.ok(!world.players.has(out.id), 'the wave got the one out in the tunnels');
   assert.ok(world.players.has(safe.id), 'not the one in the oil hall');
   assert.ok(t * c.waveSpeed > f.distAt(((far % u.cols) + 0.5) * u.cell, (Math.floor(far / u.cols) + 0.5) * u.cell) - c.waveSpeed, 'it took its time getting there');

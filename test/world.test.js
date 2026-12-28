@@ -866,13 +866,16 @@ test('vodka and its mixes drink like vodka, each changing how you see things for
 });
 
 test("shoot one of the governor's guards from far off and he still comes for you, shooting back", () => {
-  const world = new World();
-  const guard = world.hires.list.find((h) => h.role === 'govguard');
-  const p = world.spawnPlayer('p1', null, { id: 1, name: 'p1', bank: 0, guest: false });
-  let spot = null; // somewhere well past his fight range that he can see
-  for (let a = 0; a < Math.PI * 2 && !spot; a += 0.1) {
-    const x = guard.x + Math.cos(a) * 1500, y = guard.y + Math.sin(a) * 1500;
-    if (!world.isBlocked(x, y, p.radius) && world.lineOfSight(guard.x, guard.y, x, y)) spot = { x, y };
+  let world, guard, p, spot = null; // (maps are random: one with a spot well past his fight range that he can see, and a way to it)
+  for (let tries = 0; tries < 25 && !spot; tries++) {
+    world = new World();
+    guard = world.hires.list.find((h) => h.role === 'govguard');
+    if (!guard) continue; // (no governor on this map)
+    p = world.spawnPlayer('p1', null, { id: 1, name: 'p1', bank: 0, guest: false });
+    for (let a = 0; a < Math.PI * 2 && !spot; a += 0.1) {
+      const x = guard.x + Math.cos(a) * 1500, y = guard.y + Math.sin(a) * 1500, sx = -Math.sin(a) * 30, sy = Math.cos(a) * 30;
+      if (!world.isBlocked(x, y, p.radius) && [-1, 0, 1].every((k) => world.lineOfSight(guard.x + sx * k, guard.y + sy * k, x + sx * k, y + sy * k)) && !Array.from({ length: 50 }, (_, k) => (k + 1) / 50).some((t) => world.isSwimming(guard.x + (x - guard.x) * t, guard.y + (y - guard.y) * t) || world.isBlocked(guard.x + (x - guard.x) * t, guard.y + (y - guard.y) * t, 24))) spot = { x, y };
+    }
   }
   assert.ok(spot, 'found a sniping spot');
   Object.assign(p, spot);

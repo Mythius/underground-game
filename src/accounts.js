@@ -84,15 +84,17 @@ export class AccountStore {
     if (!has('accounts', 'tutorial')) this.db.exec('ALTER TABLE accounts ADD COLUMN tutorial INTEGER NOT NULL DEFAULT 1'); // done (or skipped) the tutorial: everyone before it counts as done; new accounts start at 0
     if (!has('accounts', 'sister')) this.db.exec('ALTER TABLE accounts ADD COLUMN sister INTEGER NOT NULL DEFAULT 0'); // Katya's been let out of her cell (she lives at their house)
     if (!has('accounts', 'spawn_home')) this.db.exec('ALTER TABLE accounts ADD COLUMN spawn_home TEXT'); // the home they spawn at: a type of home they own, or starter (null: their dearest)
+    if (!has('accounts', 'gear')) this.db.exec('ALTER TABLE accounts ADD COLUMN gear TEXT'); // JSON: what they've got to wear in the worlds below ({ mask: 1, tank: 1, coat: 1 })
     if (!has('accounts', 'crew')) this.db.exec('ALTER TABLE accounts ADD COLUMN crew TEXT'); // JSON: their goons and guards ({ role, mode, post, out })
     this.q = {
-      accountById: this.db.prepare('SELECT id, name, bank, cash, carried, home_items, cop, prison, fines, achievements, crew, wardrobe, tutorial, sister, spawn_home FROM accounts WHERE id = ?'),
+      accountById: this.db.prepare('SELECT id, name, bank, cash, carried, home_items, cop, prison, fines, achievements, crew, wardrobe, tutorial, sister, spawn_home, gear FROM accounts WHERE id = ?'),
       setSpawnHome: this.db.prepare('UPDATE accounts SET spawn_home = ? WHERE id = ?'),
       setSister: this.db.prepare('UPDATE accounts SET sister = ? WHERE id = ?'),
       setTutorial: this.db.prepare('UPDATE accounts SET tutorial = ? WHERE id = ?'),
       setCrew: this.db.prepare('UPDATE accounts SET crew = ? WHERE id = ?'),
       setAchievements: this.db.prepare('UPDATE accounts SET achievements = ? WHERE id = ?'),
       setWardrobe: this.db.prepare('UPDATE accounts SET wardrobe = ? WHERE id = ?'),
+      setGear: this.db.prepare('UPDATE accounts SET gear = ? WHERE id = ?'),
       setFines: this.db.prepare('UPDATE accounts SET fines = ? WHERE id = ?'),
       setPrison: this.db.prepare('UPDATE accounts SET prison = ? WHERE id = ?'),
       setHomeItems: this.db.prepare('UPDATE accounts SET home_items = ? WHERE id = ?'),
@@ -209,7 +211,7 @@ export class AccountStore {
     const row = this.q.accountById.get(id);
     if (!row) return null;
     const json = (s) => { try { return s ? JSON.parse(s) : null; } catch { return null; } };
-    return { id: row.id, name: row.name, bank: row.bank, cash: row.cash, carried: json(row.carried), homeItems: json(row.home_items), cop: Boolean(row.cop), prison: json(row.prison), fines: row.fines, achievements: json(row.achievements) ?? [], crew: json(row.crew) ?? [], wardrobe: json(row.wardrobe) ?? {}, tutorial: Boolean(row.tutorial), sisterFree: Boolean(row.sister), spawnHome: row.spawn_home ?? null };
+    return { id: row.id, name: row.name, bank: row.bank, cash: row.cash, carried: json(row.carried), homeItems: json(row.home_items), cop: Boolean(row.cop), prison: json(row.prison), gear: json(row.gear) ?? {}, fines: row.fines, achievements: json(row.achievements) ?? [], crew: json(row.crew) ?? [], wardrobe: json(row.wardrobe) ?? {}, tutorial: Boolean(row.tutorial), sisterFree: Boolean(row.sister), spawnHome: row.spawn_home ?? null };
   }
 
   /** The furniture placed in their home (cabinets with what's in them), in the home's own layout coordinates. */
@@ -238,6 +240,13 @@ export class AccountStore {
     this.q.setAchievements.run(JSON.stringify(list ?? []), id);
     const live = this.liveAccounts.get(id);
     if (live) live.achievements = list;
+  }
+
+  /** What they've bought to wear in the worlds beneath the underground: { mask: 1, … }. */
+  setGear(id, gear) {
+    this.q.setGear.run(JSON.stringify(gear ?? {}), id);
+    const live = this.liveAccounts.get(id);
+    if (live) live.gear = gear;
   }
 
   /** The hats and coats they've won, and how far along they are ({ have, drank, smuggled }). */

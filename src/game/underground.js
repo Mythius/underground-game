@@ -903,12 +903,15 @@ export class Underground {
     this.events = []; // { player, kind, ... } for the room to pass on
     this.cabinets = (layout.cabinets ?? []).map((r) => {
       const it = world.furnishings.addLoose('cabinet', r);
+      it.rich = r.rich;
       this.#stock(it);
       return { it, wait: null };
     });
     this.bottles = new Set(); // the loose bottles of vodka lying about (pickups)
     this.bottleWait = config.underground.bottleRespawnSec;
-    for (let i = 0; i < config.underground.bottles; i++) this.#dropBottle(0);    for (const o of layout.gold ?? []) world.work.addNode('gold', o.x, o.y, config.work.goldR);
+    this.most = layout.theme ? config.depths.bottles : config.underground.bottles;
+    for (let i = 0; i < this.most; i++) this.#dropBottle(0);
+    for (const o of layout.gold ?? []) world.work.addNode('gold', o.x, o.y, config.work.goldR);
     // The albino bear's den: the biggest cave without the lake (or the old miner).
     const den = (layout.caves ?? []).filter((c) => !c.lake && !c.gold).sort((a, b) => b.r - a.r)[0] ?? (layout.caves ?? []).filter((c) => !c.lake)[0];
     if (den) {
@@ -976,7 +979,7 @@ export class Underground {
       const cx = Math.floor(Math.random() * cols), cy = Math.floor(Math.random() * rows);
       if (grid.charCodeAt(cy * cols + cx) === 48) continue; // (rock)
       const x = (cx + 0.15 + Math.random() * 0.7) * cell, y = (cy + 0.15 + Math.random() * 0.7) * cell;
-      if (w.isBlocked(x, y, 20) || w.isSwimming(x, y)) continue;
+      if (w.isBlocked(x, y, 20) || w.isSwimming(x, y) || w.depths?.inLava(x, y)) continue;
       if (clearOf && [...w.players.values()].some((p) => Math.hypot(p.x - x, p.y - y) < clearOf)) continue;
       if ([...this.bottles].some((b) => Math.hypot(b.x - x, b.y - y) < cell * 2)) continue; // (spread about)
       const b = new Pickup(w.nextEntityId++, x, y, null, 0, { good: 'vodka', qty: 1 });
@@ -988,22 +991,39 @@ export class Underground {
   }
 
   /**
-   * E at the trader, then one of config.underground.trades: one bottle of vodka for 3 bread, a bat, a knife,
-   * a Molotov cocktail or a fishing rod. Returns { item } or an error code.
+   * E at the trader, then one of config.underground.trades: a bottle of vodka (or config.underground.prices)
+   * for 3 bread, a bat, a knife, a fishing rod, or something that burns or goes bang. Returns { item } or an error code.
    */
+  trades() {
+    return Object.entries(this.layout.theme ? config.depths[this.layout.theme].trades : config.underground.trades);
+  }
+
   trade(p, item) {
     const cfg = config.underground;
     const t = (this.layout.traders ?? []).find((o, i) => !this.world.flood?.goneTraders.has(i) && Math.hypot(o.x - p.x, o.y - p.y) <= cfg.traderReach + p.radius); // (whichever's in reach; not one who's left for the flood)
     if (!t) return 'too_far';
-    if (!cfg.trades.includes(item)) return 'bad_item';
-    if (item === 'molotov' && p.account?.cop) return 'cop_no_illegal';
+    const price = this.trades().find(([id]) => id === item)?.[1];
+    if (!price) return 'bad_item';
+    const contraband = Boolean(config.weapons[item]?.contraband), gear = item in config.depths.gear;
+    if (gear && (p.account?.gear?.[item])) return 'have_gear';
+    if (contraband && p.account?.cop) return 'cop_no_illegal';
     if (item === 'rod' && p.inventory.some((s) => s?.type === 'rod')) return 'have_rod';
-    const vi = p.inventory.findIndex((s) => s?.good === 'vodka');
-    if (vi < 0) return 'no_vodka';
-    const vodka = p.inventory[vi];
-    if (--vodka.qty <= 0) p.inventory[vi] = null; // (paid first: the last bottle's slot is free for what he gives you)
+    if (p.inventory.reduce((n, s) => n + (s?.good === 'vodka' ? s.qty : 0), 0) < price) return p.inventory.some((s) => s?.good === 'vodka') ? 'more_vodka' : 'no_vodka';
+    const before = p.inventory.map((s) => s && { ...s });
+    for (let owed = price; owed > 0; owed--) { // (paid first: the last bottle's slot is free for what he gives you)
+      const vi = p.inventory.findIndex((s) => s?.good === 'vodka');
+      if (--p.inventory[vi].qty <= 0) p.inventory[vi] = null;
+    }
     let given = false;
-    if (item === 'bread') { // breadPerVodka loaves: topping up your bread stacks first, then free slots (all of them or none)
+    if (gear) { // a mask, a tank, a coat: worn, not carried, and kept for good
+      if (!p.account) { p.inventory = before; return 'bad_item'; }
+      p.account.gear = { ...p.account.gear, [item]: 1 };
+      this.world.onGearChange?.(p.account);
+      given = true;
+    } else if (config.goods[item] && !config.weapons[item] && item !== 'bread') { // (a can of fuel)
+      const free = p.inventory.indexOf(null);
+      if ((given = free >= 0)) p.inventory[free] = { good: item, qty: 1 };
+    } else if (item === 'bread') { // breadPerVodka loaves: topping up your bread stacks first, then free slots (all of them or none)
       const max = config.economy.foodStack;
       const room = p.inventory.reduce((n, s) => n + (s === null ? max : s?.food === 'bread' ? Math.max(0, max - s.qty) : 0), 0);
       if ((given = room >= cfg.breadPerVodka)) {
@@ -1012,10 +1032,9 @@ export class Underground {
         for (let i = 0; left > 0 && i < p.inventory.length; i++) if (p.inventory[i] === null) { const n = Math.min(left, max); p.inventory[i] = { food: 'bread', qty: n }; left -= n; }
       }
     } else if (item === 'rod') given = p.addWeapon({ type: 'rod', tool: true }); // (a fishing rod: one each)
-    else given = p.addWeapon({ ...makeWeapon(item), ...(item === 'molotov' ? { ammo: 1, illegal: true } : {}) });
+    else given = p.addWeapon({ ...makeWeapon(item), ...(contraband ? { illegal: true, ...(config.weapons[item].thrown ? { ammo: 1 } : {}) } : {}) });
     if (!given) { // no room: he gives you your bottle back
-      vodka.qty++;
-      p.inventory[vi] = vodka;
+      p.inventory = before;
       return 'no_room';
     }
     return { item };
@@ -1024,7 +1043,7 @@ export class Underground {
   step(dt) {
     const cfg = config.underground;
     for (const b of this.bottles) if (this.world.pickups.get(b.id) !== b) this.bottles.delete(b); // (picked up)
-    if (this.bottles.size < cfg.bottles && (this.bottleWait -= dt) <= 0) {
+    if (this.bottles.size < this.most && (this.bottleWait -= dt) <= 0) {
       this.bottleWait = cfg.bottleRespawnSec;
       this.#dropBottle(cfg.bottleClear);
     }
@@ -1048,8 +1067,8 @@ export class Underground {
 
   /** One to a few things in a cabinet: mostly goods or something to eat, now and then a gun. */
   #stock(it) {
-    const w = this.world, cfg = config.underground;
-    for (let n = 1 + Math.floor(Math.random() * cfg.cabinetMost); n > 0; n--) {
+    const w = this.world, deep = this.layout.theme ? config.depths[it.rich ? 'rich' : 'loot'] : null, cfg = deep ?? config.underground;
+    for (let n = 1 + Math.floor(Math.random() * (deep?.most ?? cfg.cabinetMost)); n > 0; n--) {
       const free = it.slots.indexOf(null);
       if (free < 0) return;
       const r = Math.random();
@@ -1091,5 +1110,8 @@ export function undergroundMap(town) {
     anchors.push(best);
   }
   const layout = generateUnderground({ width, height, anchors, seed: config.underground.seed });
+  // The way down to the ocean: the bottom of the lake (its biggest pool).
+  const pool = [...layout.lakes].sort((a, b) => b.r - a.r)[0];
+  layout.passages = pool ? [{ x: Math.round(pool.x), y: Math.round(pool.y), to: 'ocean', k: 'dive' }] : [];
   return { version: 1, width, height, roads: [], rivers: layout.channels, lakes: layout.lakes, trails: [], buildings: [], trees: [], forests: [], lamps: [], vehicles: [], npcs: [], atms: [], lots: [], underground: layout };
 }

@@ -265,7 +265,7 @@ export class Homeless {
       const ex = h.x - cx, ey = h.y - cy, dd = Math.hypot(ex, ey);
       if (dd > 0 && dd < rad) { h.x += (ex / dd) * (rad - dd); h.y += (ey / dd) * (rad - dd); }
     }
-    if (w.isSwimming(h.x, h.y)) [h.x, h.y] = was; // (they keep out of the lake)
+    if (w.isSwimming(h.x, h.y) && this.kindAt(Math.floor(h.x / this.layout.cell), Math.floor(h.y / this.layout.cell)) !== UG.SEWER) [h.x, h.y] = was; // (they keep out of the lake, but wade a sewer's channel)
     return Math.hypot(h.x - was[0], h.y - was[1]) > step * 0.2;
   }
 

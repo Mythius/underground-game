@@ -6,6 +6,7 @@ import { BanList, ReportLog, censor } from './moderation.js';
 import { SoundStore } from './sounds.js';
 import { DialogueStore } from './dialogue.js';
 import { CHASE_MUSIC_DIR, FIGHT_MUSIC_DIR, MUSIC_DIR, PRISON_MUSIC_DIR, RadioStore } from './radio.js';
+import { PlayerSongs, SONG_LIMITS } from './playersongs.js';
 import { World } from './game/World.js';
 import { createReadStream } from 'node:fs';
 import { config } from './config.js';
@@ -13,6 +14,7 @@ import { RoomManager } from './game/RoomManager.js';
 import { createWorld } from './game/World.js';
 import { saveMap, validateMap } from './game/mapFile.js';
 import { Client } from './net/Client.js';
+import { VoiceRelay } from './net/voice.js';
 import { ClientMsg, ServerMsg, decodeClientMessage } from './net/protocol.js';
 import { logger } from './utils/logger.js';
 
@@ -27,6 +29,8 @@ const rooms = new RoomManager({ onBankChange: (account) => !account.guest && acc
 rooms.warm();
 const playingAccounts = new Map(); // account id -> client, so one account can't play twice at once
 const clients = new Set();
+const voice = new VoiceRelay(clients);
+const voiceIps = new Map(); // address -> voice connections open
 
 // ---- HTTP (page, map editor API, health checks) ----------------------------
 
@@ -46,6 +50,10 @@ const PLAYLISTS = {
   fight: { store: new RadioStore(FIGHT_MUSIC_DIR, 'fight'), changed: ServerMsg.FIGHT_MUSIC_CHANGED }, // while shots fly near you
   chase: { store: new RadioStore(CHASE_MUSIC_DIR, 'chase'), changed: ServerMsg.CHASE_MUSIC_CHANGED }, // wanted, in a car, sirens behind you
 };
+const playerSongs = new PlayerSongs(); // what players uploaded for their own cars
+let songUploads = 0; // going on right now
+const songUploadAt = new Map(); // account id -> when they last sent one
+World.playerSongs = (accountId) => playerSongs.of(accountId);
 World.radioDurations = () => radio.durations(); // (so a car's radio knows when one song ends and the next begins)
 // Songs uploaded to the old fixed radio slots (radio1…radio10) move into the playlist, once.
 (async () => {
@@ -146,6 +154,22 @@ async function verifyCasToken(token) {
 
 const bearer = (req) => (req.headers.authorization ?? '').replace(/^Bearer /, '');
 
+/** Send an audio file, or the part of it asked for. */
+function streamAudio(req, res, f) {
+  // Range requests, so the browser can stream and seek (everyone near a car joins the song mid-way).
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
+  const headers = { 'content-type': f.type, 'accept-ranges': 'bytes', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=31536000, immutable' };
+  if (range) {
+    const start = range[1] ? Number(range[1]) : Math.max(0, f.size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), f.size - 1) : f.size - 1;
+    if (start >= f.size || start > end) { res.writeHead(416, { 'content-range': `bytes */${f.size}` }); return res.end(); }
+    res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${f.size}`, 'content-length': end - start + 1 });
+    return createReadStream(f.path, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, 'content-length': f.size });
+  return createReadStream(f.path).pipe(res);
+}
+
 const server = http.createServer(async (req, res) => {
   const json = (status, body) => {
     res.writeHead(status, { 'content-type': 'application/json' });
@@ -234,18 +258,56 @@ const server = http.createServer(async (req, res) => {
   if (songFile) {
     const f = PLAYLISTS[songFile[1]].store.file(decodeURIComponent(songFile[2]));
     if (!f) return json(404, { error: 'not_found' });
-    // Range requests, so the browser can stream and seek (everyone near a car joins the song mid-way).
-    const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '');
-    const headers = { 'content-type': f.type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=31536000, immutable' };
-    if (range) {
-      const start = range[1] ? Number(range[1]) : Math.max(0, f.size - Number(range[2]));
-      const end = range[1] && range[2] ? Math.min(Number(range[2]), f.size - 1) : f.size - 1;
-      if (start >= f.size || start > end) { res.writeHead(416, { 'content-range': `bytes */${f.size}` }); return res.end(); }
-      res.writeHead(206, { ...headers, 'content-range': `bytes ${start}-${end}/${f.size}`, 'content-length': end - start + 1 });
-      return createReadStream(f.path, { start, end }).pipe(res);
+    return streamAudio(req, res, f);
+  }
+  // ---- "My radio": a player's own songs (Google sign-in), for the radio of their own cars ----
+  if (req.url === '/myradio' || req.url.startsWith('/myradio/') || req.url.startsWith('/myradio?')) {
+    const file = req.method === 'GET' && req.url.match(/^\/myradio\/file\/([a-z0-9.]+)$/);
+    if (file) {
+      const f = playerSongs.file(file[1]);
+      return f ? streamAudio(req, res, f) : json(404, { error: 'not_found' });
     }
-    res.writeHead(200, { ...headers, 'content-length': f.size });
-    return createReadStream(f.path).pipe(res);
+    const one = req.method === 'GET' && req.url.match(/^\/myradio\/song\/([a-f0-9]{12})$/); // (what a car near you is playing)
+    if (one) {
+      const s = playerSongs.get(one[1]);
+      return s ? json(200, playerSongs.view(s)) : json(404, { error: 'not_found' });
+    }
+    const account = accounts.accountForToken(bearer(req));
+    if (!account) return json(401, { error: 'sign in first' });
+    const linked = accounts.linkedLogin(account.id)?.provider === 'google';
+    const mine = () => ({ songs: playerSongs.of(account.id).map((s) => playerSongs.view(s)), linked, limits: SONG_LIMITS });
+    if (req.method === 'GET') return json(200, mine());
+    if (!linked) return json(403, { error: 'Sign in with Google to add your own songs' });
+    if (bans.isBanned({ ip: clientIp(req), accountId: account.id })) return json(403, { error: 'banned' });
+    const [, id] = req.url.match(/^\/myradio\/([a-f0-9]{12})$/) ?? [];
+    let error = 'bad request';
+    if (req.method === 'DELETE' && id) {
+      const gone = playerSongs.remove(id, account.id);
+      error = gone ? null : 'unknown song';
+      if (gone) stopSong(id);
+    } else if (req.method === 'POST' && id) {
+      try { error = playerSongs.update(account.id, id, JSON.parse(await readBody(req, 2000))); } catch {}
+    } else if (req.method === 'POST') {
+      const q = new URL(req.url, 'http://x').searchParams, size = Number(req.headers['content-length']);
+      error = playerSongs.full(account.id, size || 0) ?? (size > SONG_LIMITS.bytes ? `That song is too big (${SONG_LIMITS.bytes / 1024 / 1024} MB at most)` : null)
+        ?? (songUploads >= 4 || Date.now() - (songUploadAt.get(account.id) ?? 0) < 3000 ? 'The server is busy: try again in a moment' : null);
+      if (error) {
+        res.setHeader('connection', 'close'); // (not reading the rest of it)
+        return json(400, { error });
+      }
+      songUploads++;
+      songUploadAt.set(account.id, Date.now());
+      try {
+        const { name } = [...clients].find((c) => c.account?.id === account.id) ?? account;
+        error = playerSongs.add({ id: account.id, name: name ?? account.name }, { name: q.get('name'), sec: Number(q.get('sec')) }, await readRaw(req, SONG_LIMITS.bytes));
+      } catch (err) {
+        error = err.message === 'too_large' ? 'That song is too big' : 'The upload was cut off';
+      } finally {
+        songUploads--;
+      }
+      if (!error) logger.info('player song uploaded', { account: account.id, songs: playerSongs.of(account.id).length });
+    }
+    return error ? json(400, { error }) : json(200, mine());
   }
   const radioRoute = req.url.match(/^\/(radio|music|prison|fight|chase)(?:\/([a-f0-9]{12}))?(?:\?name=([^&]*))?$/);
   if (radioRoute && ['POST', 'DELETE'].includes(req.method)) {
@@ -355,6 +417,13 @@ const wss = new WebSocketServer({
 });
 
 wss.on('connection', (ws, req) => {
+  if (req.url === '/voice') { // someone's voice, not a player joining
+    const ip = clientIp(req), n = voiceIps.get(ip) ?? 0;
+    if (n >= MAX_SOCKETS_PER_IP || bans.isBanned({ ip })) return ws.close(4029, 'too many connections');
+    voiceIps.set(ip, n + 1);
+    ws.on('close', () => { const left = voiceIps.get(ip) - 1; if (left > 0) voiceIps.set(ip, left); else voiceIps.delete(ip); });
+    return voice.connect(ws);
+  }
   const client = new Client(ws, clientIp(req));
   if (bans.isBanned({ ip: client.remoteAddress })) {
     client.send({ t: ServerMsg.ERROR, code: 'banned' });
@@ -386,6 +455,7 @@ wss.on('connection', (ws, req) => {
     if (client.account?.id && playingAccounts.get(client.account.id) === client) playingAccounts.delete(client.account.id);
     rooms.leave(client);
     clients.delete(client);
+    voice.drop(client);
     logger.info('client disconnected', { client: client.id, code });
     idleSoon();
   });
@@ -519,6 +589,9 @@ function handleMessage(client, msg) {
     case ClientMsg.CAT:
       client.room?.cat(client, msg);
       break;
+    case ClientMsg.PAINT:
+      client.room?.paint(client, msg);
+      break;
     case ClientMsg.CROWS:
       client.room?.crows(client);
       break;
@@ -610,29 +683,83 @@ function adminCommand(admin, text) {
       logger.info('admin weather', { cmd, min });
       return reply(`🌧 ${env.season.name === 'winter' ? 'Snowing' : 'Raining'} in town for ${min} min — the underground floods`);
     }
+    case 'songs': { // whose songs there are, or one player's
+      const list = arg ? playerSongs.songs.filter((s) => s.byName.toLowerCase() === arg.toLowerCase()) : playerSongs.songs.slice(-10);
+      return reply(list.length ? list.map((s) => `${s.byName}: ${s.name} (${s.id})`).join(' · ') : 'No songs');
+    }
+    case 'delsong':
+    case 'delsongs': { // one song (by its id), or all of one player's, who can't upload any more
+      const one = playerSongs.get(arg), theirs = one ? [one] : playerSongs.songs.filter((s) => arg && s.byName.toLowerCase() === arg.toLowerCase());
+      if (!theirs.length) return reply(`No songs by "${arg}" — /songs lists them`);
+      for (const s of theirs) { playerSongs.remove(s.id); stopSong(s.id); }
+      if (!one) for (const id of new Set(theirs.map((s) => s.by))) playerSongs.block(id);
+      logger.info('admin deleted songs', { who: arg, songs: theirs.length });
+      return reply(one ? `Deleted "${one.name}"` : `Deleted ${theirs.length} songs by ${arg}, who can't upload any more — /allowsongs ${arg} lets them again (while they're on)`);
+    }
+    case 'mutevoice': { // nobody hears them any more (or again), till they reconnect
+      const target = find();
+      if (!target) return;
+      target.voiceMuted = !target.voiceMuted;
+      return reply(target.voiceMuted ? `Nobody hears ${target.name}'s voice now — /mutevoice again to undo` : `${target.name} can be heard again`);
+    }
+    case 'allowsongs': {
+      const target = find();
+      if (!target?.account) return;
+      playerSongs.block(target.account.id, false);
+      return reply(`${target.name} can upload songs again`);
+    }
+    case 'wipepaint': { // everything sprayed (and any posters up in the open) near you, or all of one player's
+      const me = admin.player, world = admin.room?.world;
+      if (!world || (!arg && !me)) return reply('Join the game first, or name a player: /wipepaint name');
+      const key = arg.toLowerCase(), all = arg ? [...rooms.rooms.values()].map((r) => r.world) : [world];
+      const n = all.reduce((sum, w) => sum + w.streetArt.wipe((s) => (arg ? s.by.name.toLowerCase() === key : w.streetArt.whereIs(s).some(([x, y]) => Math.hypot(x - me.x, y - me.y) < 700))), 0);
+      const posters = all.reduce((sum, w) => sum + w.furnishings.clearPosters((it) => (arg ? it.owner?.name?.toLowerCase() === key : Math.hypot(it.x - me.x, it.y - me.y) < 700)), 0);
+      logger.info('admin wiped paint', { who: arg || 'nearby', strokes: n, posters });
+      return reply(n || posters ? `Wiped ${n} strokes of paint and ${posters} posters${arg ? ` by ${arg}` : ' near you'}` : 'No paint or posters there');
+    }
     case 'bans':
       return reply(bans.bans.length ? `Banned: ${bans.bans.map((b) => `${b.name} (${b.ip ?? 'no IP'})`).join(', ')}` : 'Nobody is banned');
     default:
-      return reply('Admin commands: /players · /kick name · /ban name · /unban name-or-ip · /bans · /reports · /rain [min] · /flood [min]');
+      return reply('Admin commands: /players · /kick name · /ban name · /unban name-or-ip · /bans · /reports · /wipepaint [name] (near you, or all of theirs) · /songs [name] · /delsongs name · /mutevoice name · /rain [min] · /flood [min]');
   }
 }
 
-const REASONS = { cheating: 'cheating', abuse: 'abusive chat', name: 'rude name', griefing: 'griefing', other: 'other' };
+const REASONS = { cheating: 'cheating', abuse: 'abusive chat', name: 'rude name', griefing: 'griefing', paint: 'spray paint', song: 'a song', voice: 'voice chat', other: 'other' };
+
+/** A player's song was taken away: whatever's playing it stops. */
+function stopSong(id) {
+  for (const room of rooms.rooms.values()) for (const v of room.world.vehicles.values()) if (v.radio?.mine === id) v.radio = null;
+}
 
 /** A player reports another: saved for the admin (with what the reported player said lately) and shown to any admin online. */
 function report(client, msg) {
   const reply = (line) => client.send({ t: ServerMsg.CHAT, id: null, name: null, color: null, text: line });
+  const who = (c) => ({ name: c.name, ip: c.remoteAddress, accountId: c.account?.guest ? null : c.account?.id ?? null });
+  if (!client.name) return;
   const target = [...clients].find((c) => c.player?.id === msg.id && c.name);
-  if (!client.name || !target || target === client) return reply("Couldn't find that player — they may have left");
+  let about = target && target !== client ? who(target) : null;
+  if (msg.reason === 'paint') { // whoever sprayed what's nearest them (they may have left since)
+    const s = client.player && client.room?.world.streetArt.nearest(client.player.x, client.player.y);
+    if (!s) return reply('There\'s no spray paint near you');
+    about = { name: s.by.name, ip: null, accountId: s.by.id };
+  }
+  if (msg.reason === 'song') { // whoever's own song is playing nearest them
+    const p = client.player, world = client.room?.world;
+    const car = p && [...world.vehicles.values()].filter((v) => v.radio?.mine).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+    const s = car && playerSongs.get(car.radio.mine);
+    if (!s) return reply('No player\'s song is playing near you');
+    about = { name: s.byName, ip: null, accountId: s.by };
+    msg.text = `[${s.name} · ${s.id}] ${msg.text}`.trim();
+  }
+  if (!about) return reply("Couldn't find that player — they may have left");
   if (Date.now() - (client.lastReport ?? 0) < REPORT_EVERY_MS) return reply('You just sent a report — wait a little before sending another');
   client.lastReport = Date.now();
-  const who = (c) => ({ name: c.name, ip: c.remoteAddress, accountId: c.account?.guest ? null : c.account?.id ?? null });
-  reports.add({ by: who(client), about: who(target), reason: msg.reason, text: msg.text, chat: target.recentChat ?? [] });
-  logger.info('player reported', { by: client.name, about: target.name, reason: msg.reason });
+  reports.add({ by: who(client), about, reason: msg.reason, text: msg.text, chat: target?.recentChat ?? [] });
+  logger.info('player reported', { by: client.name, about: about.name, reason: msg.reason });
   for (const c of clients) {
-    if (c.admin) c.send({ t: ServerMsg.CHAT, id: null, name: null, color: null, text: `🚩 ${client.name} reported ${target.name} (${REASONS[msg.reason]})${msg.text ? `: ${msg.text}` : ''} — /kick or /ban` });
+    if (c.admin) c.send({ t: ServerMsg.CHAT, id: null, name: null, color: null, text: `🚩 ${client.name} reported ${about.name} (${REASONS[msg.reason]})${msg.text ? `: ${msg.text}` : ''} — ${msg.reason === 'paint' ? `/wipepaint ${about.name}` : msg.reason === 'song' ? `/delsongs ${about.name}` : '/kick or /ban'}` });
   }
-  reply(`Thanks — your report about ${target.name} was sent to the admin`);
+  reply(`Thanks — your report about ${about.name} was sent to the admin`);
 }
 
 /** A bug report or an update request: saved for the admin's 📋 Reports page and shown to any admin online. */

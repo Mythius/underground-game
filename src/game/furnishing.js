@@ -29,6 +29,7 @@ export const PLACEABLE = {
   chair: { w: 24, h: 24, max: 8 },
   fridge: { w: 30, h: 26, max: 1, fixed: true },
   oven: { w: 34, h: 28, max: 1, fixed: true },
+  poster: { w: 40, h: 8, max: 12, wall: true }, // hangs on a wall (`art`: which design); outside your own place too, until the server restarts
 };
 
 /** How many slots each kind of storage has (the oven's: flour in, bread out). */
@@ -94,12 +95,13 @@ export class Furnishings {
   }
 
   /** Is `r` (world) a clear spot inside building b: off its walls, out of doorways and machines, clear of other furniture? */
-  fits(b, r, except = null, area = null) {
+  fits(b, r, except = null, area = null, wall = false) {
+    if (wall) return this.#hangs(r) && r.x >= b.x && r.y >= b.y && r.x + r.w <= b.x + b.w && r.y + r.h <= b.y + b.h;
     if (area && (r.x < area.x || r.y < area.y || r.x + r.w > area.x + area.w || r.y + r.h > area.y + area.h)) return false; // (a rented room's furniture stays in the room)
     if (r.x < b.x + 6 || r.y < b.y + 6 || r.x + r.w > b.x + b.w - 6 || r.y + r.h > b.y + b.h - 6) return false;
     if (b.walls.some((wall) => overlaps(r, wall, 2))) return false;
     if (b.doors.some((d) => overlaps(r, d, 34))) return false; // keep doorways free
-    for (const it of this.items.values()) if (it !== except && overlaps(r, it, 2)) return false;
+    for (const it of this.items.values()) if (it !== except && !PLACEABLE[it.kind].wall && overlaps(r, it, 2)) return false;
     const wh = this.world.warehouses.all.get(b.id);
     if (wh) { // not on top of a machine, belt or pallet
       const T = 40;
@@ -112,7 +114,7 @@ export class Furnishings {
 
   /** Does anything placed cover `r`? (Warehouse floors ask before a machine goes down.) */
   covers(r) {
-    for (const it of this.items.values()) if (overlaps(r, it, 0)) return true;
+    for (const it of this.items.values()) if (!PLACEABLE[it.kind].wall && overlaps(r, it, 0)) return true;
     return false;
   }
 
@@ -135,12 +137,13 @@ export class Furnishings {
 
   /** A cabinet, bed or sofa selected, inside your own place: set it down where you clicked (`at`: { x, y, rot }),
    *  or (no `at`: E, or on a phone) in front of you, facing `angle`. */
-  place(p, angle, at = null) {
+  place(p, angle, at = null, art = 0) {
     const slot = p.inventory[p.selected];
     const kind = slot?.good;
     if (!PLACEABLE[kind] || PLACEABLE[kind].fixed) return 'nothing_to_place';
     if (p.vehicle || p.hidden || p.jailed) return 'busy';
     const space = this.#ownSpace(p);
+    if (PLACEABLE[kind].wall) return this.#hang(p, kind, space, angle, at, art);
     if (space === 'tenants') return 'tenants_furnish';
     if (!space) return 'not_your_place';
     const { b, area } = space;
@@ -155,6 +158,49 @@ export class Furnishings {
     if (!spot) return 'no_space';
     hotbarOf(p).add(kind, -1);
     this.#add(b, kind, spot, p.account);
+    return null;
+  }
+
+  /** Nothing in the way of a poster at `r`: no door, no other poster. */
+  #hangs(r) {
+    for (const it of this.items.values()) if (PLACEABLE[it.kind].wall && overlaps(r, it, 1)) return false;
+    return !this.world.doors.some((d) => overlaps(r, d, 4));
+  }
+
+  /** The stretch of wall nearest (x, y) that a `kind` can hang on and p can get at, or null. (Keep in sync with wallSpot() in public/index.html.) */
+  wallSpot(p, kind, x, y) {
+    const { w: W, h: H } = PLACEABLE[kind], world = this.world;
+    let best = null, bestD = 80;
+    for (const wall of world.wallsNear(x, y, 80, true)) {
+      if (wall.npc || wall.atm) continue;
+      for (const rot of [0, 1, 2, 3]) { // the way you face, looking at it
+        const flat = rot % 2 === 1, long = flat ? wall.w : wall.h;
+        if (long < W) continue;
+        const at = flat ? Math.min(Math.max(x - W / 2, wall.x), wall.x + wall.w - W) : Math.min(Math.max(y - W / 2, wall.y), wall.y + wall.h - W);
+        const r = rot === 0 ? { x: wall.x - H, y: at } : rot === 2 ? { x: wall.x + wall.w, y: at } : rot === 1 ? { x: at, y: wall.y - H } : { x: at, y: wall.y + wall.h };
+        Object.assign(r, { x: Math.round(r.x), y: Math.round(r.y), w: flat ? W : H, h: flat ? H : W, rot });
+        const cx = r.x + r.w / 2, cy = r.y + r.h / 2, d = Math.hypot(cx - x, cy - y);
+        if (d >= bestD || Math.hypot(cx - p.x, cy - p.y) > config.streetArt.posterReach || !this.#hangs(r)) continue;
+        const fx = cx - Math.cos((rot * Math.PI) / 2) * 8, fy = cy - Math.sin((rot * Math.PI) / 2) * 8; // (just in front of it)
+        if (world.isBlocked(fx, fy, 3) || !world.lineOfSight(p.x, p.y, fx, fy)) continue;
+        [best, bestD] = [r, d];
+      }
+    }
+    return best;
+  }
+
+  /** A poster up on a wall: in your own place it's part of the furniture (saved with it); anywhere else it's up until the server restarts. */
+  #hang(p, kind, space, angle, at, art) {
+    const own = space && space !== 'tenants' ? space : null, w = this.world;
+    if (!own && w.buildings.some((b) => w.homes.isHomeType(b.type) && p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h)) return 'not_your_place'; // (someone else's home)
+    const aim = Number.isFinite(angle) ? angle : 0, spot = this.wallSpot(p, kind, at ? at.x : p.x + Math.cos(aim) * 70, at ? at.y : p.y + Math.sin(aim) * 70);
+    if (!spot) return 'no_wall';
+    const inside = own && this.fits(own.b, spot, null, null, true) && (!own.area || overlaps(spot, own.area, 4));
+    const mine = [...this.items.values()].filter((it) => it.kind === kind && (inside ? it.building === own.b.id : !it.building && it.owner === p.account));
+    if (inside && mine.length >= PLACEABLE[kind].max) return 'too_many_here';
+    if (!inside && mine.length >= config.streetArt.posters) { this.items.delete(mine[0].id); this.changed = true; }
+    hotbarOf(p).add(kind, -1);
+    this.#add(inside ? own.b : { id: 0 }, kind, spot, p.account, null, art);
     return null;
   }
 
@@ -175,9 +221,10 @@ export class Furnishings {
     return best;
   }
 
-  #add(b, kind, r, owner, slots = null) {
+  #add(b, kind, r, owner, slots = null, art = 0) {
     const it = { id: this.nextId++, kind, building: b.id, x: r.x, y: r.y, w: r.w, h: r.h, rot: r.rot ?? 0, owner, ownerId: owner?.id ?? null };
     if (slotsOf(kind)) it.slots = slots ?? Array.from({ length: slotsOf(kind) }, () => null);
+    if (PLACEABLE[kind].wall) it.art = Number.isInteger(art) && art >= 0 && art < config.streetArt.designs ? art : 0;
     if (kind === 'oven') it.bake = 0; // seconds into the loaf in the oven
     this.items.set(it.id, it);
     this.#touched(it);
@@ -191,6 +238,7 @@ export class Furnishings {
 
   #touched(it) {
     this.changed = true;
+    if (!it.building) return; // (out in the open: not saved)
     if (this.world.warehouses.all.has(it.building)) this.world.warehouses.changed = true;
     else if (this.world.homes.isProperty(it.building)) this.world.homes.changed = true; // (a bought or rented one: saved with the properties)
     else if (it.ownerId) this.homesChanged.add(it.ownerId);
@@ -242,12 +290,17 @@ export class Furnishings {
   pickUp(p, id) {
     const it = this.items.get(id);
     if (!it || !this.near(p, it)) return 'too_far';
+    if (PLACEABLE[it.kind].wall && !it.building && it.owner !== p.account) { // someone's poster in the street: anyone can tear it down
+      this.items.delete(id);
+      this.changed = true;
+      return null;
+    }
     if (it.owner !== p.account) return 'not_yours';
     if (PLACEABLE[it.kind]?.fixed) return 'fixed'; // (it goes with the home)
     if ([...this.world.players.values()].some((o) => o.sleeping?.bed === it.id)) return 'someone_asleep';
     const tenant = this.world.homes.tenantOf(it);
     if (tenant && tenant !== p.account) return 'rented_out'; // (the tenant's storage)
-    if (!tenant && this.#building(it.building)?.rooms) return 'tenants_furnish'; // (flats and garage boxes: their tenants furnish them)
+    if (!tenant && it.building && this.#building(it.building)?.rooms) return 'tenants_furnish'; // (flats and garage boxes: their tenants furnish them)
     if (it.slots?.some(Boolean)) return 'empty_it_first';
     if (hotbarOf(p).room(it.kind) < 1) return 'no_room';
     hotbarOf(p).add(it.kind, 1);
@@ -350,7 +403,7 @@ export class Furnishings {
 
   /** What everyone draws: [id, kind, x, y, w, h, rot, building, owner name]. */
   list() {
-    return [...this.items.values()].map((it) => [it.id, it.kind, it.x, it.y, it.w, it.h, it.rot, it.building, it.owner?.name ?? null]);
+    return [...this.items.values()].map((it) => [it.id, it.kind, it.x, it.y, it.w, it.h, it.rot, it.building, it.owner?.name ?? null, ...(it.art !== undefined ? [it.art] : [])]);
   }
 
   /** A cabinet's (fridge's, oven's) contents for the person who has it open: [id, slots, oven's progress 0–1]; a slot is [good, qty] | [type, ammo, 'gun'] | [item, qty, 'food'] | ['rod', 1, 'rod'] | null. */
@@ -366,7 +419,7 @@ export class Furnishings {
     const b = this.#building(it.building);
     const local = toLocal(b, it);
     const rot = (((it.rot - (b.rot ?? 0)) % 4) + 4) % 4;
-    return { kind: it.kind, x: local.x, y: local.y, w: local.w, h: local.h, rot, ...(it.slots ? { slots: withContents ? it.slots.map((s) => s && { ...s }) : [] } : {}) };
+    return { kind: it.kind, x: local.x, y: local.y, w: local.w, h: local.h, rot, ...(it.art !== undefined ? { art: it.art } : {}), ...(it.slots ? { slots: withContents ? it.slots.map((s) => s && { ...s }) : [] } : {}) };
   }
 
   /** Everything placed in building b, for saving (`contents(it)` false: a cabinet's saved empty; `include(it)` false: left out). */
@@ -403,8 +456,9 @@ export class Furnishings {
       const rot = (((s.rot ?? 0) % 4) + 4) % 4;
       const [w, h] = dims(s.kind, rot);
       let r = { ...toWorld(b, { x: s.x + local.x, y: s.y + local.y, w, h }), rot: (rot + (b.rot ?? 0)) % 4 };
-      if (!this.fits(b, r, null, area)) r = this.#nearestFit(b, s.kind, r, true, area) ?? this.#freeSpot(b, r, area);
-      if (r) this.#add(b, s.kind, r, account, slotsOf(s.kind) ? cleanSlots(s.slots, s.kind) : null);
+      const wall = Boolean(PLACEABLE[s.kind].wall);
+      if (!this.fits(b, r, null, area, wall)) r = wall ? null : this.#nearestFit(b, s.kind, r, true, area) ?? this.#freeSpot(b, r, area);
+      if (r) this.#add(b, s.kind, r, account, slotsOf(s.kind) ? cleanSlots(s.slots, s.kind) : null, s.art);
       else left.push(s);
     }
     return left;
@@ -426,8 +480,9 @@ export class Furnishings {
         this.changed = true;
         continue;
       }
-      if (!this.fits(b, r)) r = this.#freeSpot(b, r);
-      if (r) this.#add(b, s.kind, r, owner, slots);
+      const wall = Boolean(PLACEABLE[s.kind].wall);
+      if (!this.fits(b, r, null, null, wall)) r = wall ? null : this.#freeSpot(b, r);
+      if (r) this.#add(b, s.kind, r, owner, slots, s.art);
       else left.push(s);
     }
     return left;
@@ -562,6 +617,14 @@ export class Furnishings {
       Object.assign(it, { owner, ownerId: owner?.id ?? null });
       this.changed = true;
     }
+  }
+
+  /** Posters up in the open that `test(it)` picks: down (the admin's). Returns how many. */
+  clearPosters(test) {
+    let n = 0;
+    for (const it of [...this.items.values()]) if (PLACEABLE[it.kind].wall && !it.building && test(it)) { this.items.delete(it.id); n++; }
+    if (n) this.changed = true;
+    return n;
   }
 
   /** The cabinets in building b (with which room each is in). */

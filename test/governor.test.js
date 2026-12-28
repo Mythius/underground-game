@@ -4,10 +4,17 @@ import { config } from '../src/config.js';
 import { World } from '../src/game/World.js';
 
 const governor = (world) => world.hires.list.find((h) => h.role === 'governor' && !h.oil);
+/** Makes a town (now and then a random map has no room for the governor's residence: then another). */
+function withGovernor(make, worldOf = (x) => x) {
+  for (;;) {
+    const made = make();
+    if (governor(worldOf(made))) return made;
+  }
+}
 const kill = (world, h, by) => { while (world.hires.list.includes(h)) world.hires.damage(h, 50, by); };
 
 test('kill the governor and you rule: the crown, the taxes and his household are yours till the Militsiya or another player kill you, or you leave', () => {
-  const world = new World();
+  const world = withGovernor(() => new World());
   const a = Object.assign(world.spawnPlayer('a'), { account: { id: 1, name: 'a', bank: 0, guest: false } });
   const b = Object.assign(world.spawnPlayer('b'), { account: { id: 2, name: 'b', bank: 0, guest: false } });
   kill(world, governor(world), a);
@@ -48,7 +55,7 @@ test('kill the governor and you rule: the crown, the taxes and his household are
 });
 
 test("the governor brought down by your goon, or dying after you've hurt him (fire): still your crown", () => {
-  const world = new World();
+  const world = withGovernor(() => new World());
   const a = Object.assign(world.spawnPlayer('a'), { account: { id: 1, name: 'a', bank: 0, guest: false } });
   const g = governor(world);
   world.hires.damage(g, 10, a); // a shot from you…
@@ -62,7 +69,7 @@ test('in the room: killing the governor wins the crown and puts it on (everyone 
   const { Room } = await import('../src/game/Room.js');
   const decode = (data) => JSON.parse(data);
   const store = new AccountStore(':memory:');
-  const room = new Room(null, store);
+  const room = withGovernor(() => new Room(null, store), (r) => r.world);
   const join = (id, name) => {
     const sent = [];
     const client = { id, account: store.live(store.createDeviceAccount().account.id), sent, sendRaw: (data) => sent.push(decode(data)), chatLimiter: { tryConsume: () => true } };

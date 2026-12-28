@@ -7,6 +7,17 @@ import { undergroundMap } from '../src/game/underground.js';
 
 config.gangsters.count = 0;
 
+/** A spot `d` from `at` on open floor, with nothing in the way (the caves differ every time). */
+function openSpot(world, at, d, r) {
+  for (let a = 0; a < Math.PI * 2; a += 0.05) {
+    const on = (t) => [at.x + Math.cos(a) * t, at.y + Math.sin(a) * t];
+    let clear = true;
+    for (let t = 20; clear && t <= d; t += 10) clear = !world.isBlocked(...on(t), r + 4);
+    if (clear) return { x: on(d)[0], y: on(d)[1] };
+  }
+  return null;
+}
+
 function underground() {
   const town = { width: 27000, height: 27000, buildings: [], trapdoorOf: () => null };
   const world = new World(config.world, config.player, config.weapons, undergroundMap(town));
@@ -21,6 +32,7 @@ test("Katya's in the oil hall's last cell (only her sibling sees her); open it a
   const account = { id: 5, name: 'ivan', bank: 0, guest: false, sisterFree: false };
   const p = world.spawnPlayer('ivan', null, account);
   p.account = account;
+  p.hurt = () => {}; // (this isn't about who else is down here)
   const saved = [];
   s.onFree = (a) => saved.push(a);
   Object.assign(p, { x: s.cell.front.x, y: s.cell.front.y });
@@ -36,13 +48,17 @@ test("Katya's in the oil hall's last cell (only her sibling sees her); open it a
   assert.equal(p.sis.state, 'hug', 'she reaches you and hugs you');
   for (let t = 0; t < config.sister.hugSec + 1; t += 1 / 30) world.step(1 / 30);
   assert.equal(p.sis.state, 'follow');
-  p.x += 300;
+  const away = [300, 260, 230].map((d) => openSpot(world, p, d, p.radius)).find(Boolean);
+  assert.ok(away, 'somewhere to walk to');
+  Object.assign(p, away);
   for (let t = 0; t < 4; t += 1 / 30) world.step(1 / 30);
   assert.ok(Math.hypot(p.x - p.sis.x, p.y - p.sis.y) < 200, 'she keeps up');
   // At a ladder: she says she'll see you at home, and goes up it first.
   const ladder = world.underground.layout.ladders.find((l) => !l.vent);
-  Object.assign(p, { x: ladder.x + 60, y: ladder.y });
-  Object.assign(p.sis, { x: ladder.x + 120, y: ladder.y });
+  const foot = openSpot(world, ladder, 60, p.radius);
+  assert.ok(foot, 'room at the ladder');
+  Object.assign(p, foot);
+  Object.assign(p.sis, { x: ladder.x + (foot.x - ladder.x) * 1.5, y: ladder.y + (foot.y - ladder.y) * 1.5 });
   world.step(1 / 30);
   assert.equal(p.sis.state, 'leave');
   assert.ok(s.events.some((e) => e.kind === 'sister_leaving'));

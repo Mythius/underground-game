@@ -1,0 +1,193 @@
+# Plan
+
+Last updated 28 December 2026.
+
+People have been playing this game for almost three months and it works well. **Part 1** is new content the owner asked for: it's built and waits for the owner to play it. **Part 2** is a cleanup, on hold until later. Neither may break what's there.
+
+## Where things stand
+
+| Work | State |
+|---|---|
+| A–J: all the new content | **Built**, and checked by tests and in a real browser. Not played by hand yet |
+| Commit | On the branch `new-content`, not merged into `main` yet. Also in `~/underground-test` on the server |
+| Live game | Untouched. Still runs commit `44b0edc` |
+| Part 2: cleanup | On hold. Most of its step 1 (unreliable tests) is done |
+
+**Next:** the owner plays the test copy, says what to change, then decides on merging it into `main` and going live.
+
+## Rules
+
+- **Never restart the live server without being told to.**
+- **Build and try everything on the test copy first.**
+- **Everything already in the game keeps working**, and existing accounts still load.
+- **Run the tests before and after every change.** New features get their own tests.
+- **Small commits, one thing each**, so any can be undone alone.
+- Numbers go in `src/config.js`, and every message from a player is checked in `src/net/protocol.js`.
+
+## How the project works
+
+The README is out of date, so start here:
+
+- `src/index.js`: HTTP, admin routes, sign-in, WebSocket messages, shutdown.
+- `src/game/RoomManager.js`: runs the town, the underground, the four worlds below and the tutorial as separate rooms.
+- `src/game/Room.js`: the 30-ticks-a-second loop, snapshots, events and saving.
+- `src/game/World.js`: the simulation, with no networking. It steps one module per feature; most explain themselves in a comment at the top.
+- `src/config.js` has the tunable numbers; `src/net/protocol.js` has every message.
+- `public/index.html`: the whole client, about 16,700 lines, no build step.
+- `data/` (ignored by git): accounts in `game.db`, plus sounds, music, dialogue and `player-radio/` (players' songs).
+
+## Testing
+
+**Don't work in `~/Github/underground-game`: that's the live game.** Use `~/underground-test` on the server, a separate clone with its own data.
+
+```bash
+export PATH=$HOME/.nvm/versions/node/v25.7.0/bin:$PATH
+cd ~/underground-test
+nice -n 19 node --test                                    # about 10 seconds
+nice -n 19 node --test --test-name-pattern="flash flood"  # one test
+nice -n 19 node scripts/try.js                            # a private copy to play, everyone an admin
+```
+
+In `scripts/try.js`, typing `give grenade` or `give vodka 20` in the chat puts it in your hotbar, `give money 5000` pays you that in cash and again in your bank, and Admin → "Spawn in" opens every world. It only answers its own machine and won't start in the live folder.
+
+To play the copy from the PC, open an SSH tunnel (`ssh -L 5055:127.0.0.1:5055 …`) and go to http://localhost:5055. Stop the copy afterwards. The microphone works on localhost and on https, not on a plain http address.
+
+The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the tests and the game there too.
+
+# Part 1: New content
+
+**Decided by the owner:** new weapons work everywhere, under the usual star rules. Each world has its own theme. Paint is freehand and lasts until the restart. Weapons come from underground traders, different ones on each level. Mines and tripwires go about 10 minutes after their owner leaves. Everyone near a car hears its owner's songs. Voice chat. A new look with the same layout.
+
+**Chosen while building, for the owner to confirm or change:** everything marked *Chosen* below.
+
+## What was built
+
+**A–D. Weapons** (`src/game/ordnance.js`). All illegal, like the Molotov. Using one is 1 star if seen; hurting and killing count as usual, and whoever set a trap is blamed for it.
+
+- **Grenade:** 2.4-second fuse, bounces off walls, sets off dynamite.
+- **Mine:** you and your team always see yours; others only from close up. On foot it spares you and your team; any moving car sets it off, yours too. *Chosen:* 6 per player.
+- **Tripwire:** click to string it. It takes a grenade or a loaded shotgun from your hotbar; R picks which. Like a mine, it spares your side on foot, but any moving car sets it off. *Chosen:* 4 per player.
+- **Flamethrower:** burns fuel from the hotbar, leaves small fires, doesn't work underwater.
+- **Harpoon gun:** *Chosen.* The one gun that fires underwater. Blades, grenades, mines and tripwires work there too.
+- *Chosen:* for 5 seconds after spawning, you can't set off traps.
+
+**E. Spray paint** (`src/game/streetart.js`). Buy a can at a market (30 ₽), hold click to draw, R for the next colour. The oldest paint goes first once someone's limit is reached. Settings can hide it. *Chosen:* 1 star if seen, in town only. It looks faded and worn, and only sticks to roads, town sidewalks, car roofs and the inside of factories (the town's, and players' warehouses). Paint on a roof rides along with the car; a player's own car keeps it in the garage, until it's repainted or the server restarts.
+
+**F. Posters** (`src/game/furnishing.js`). 12 original designs, 25 ₽ at markets. R changes the design, click hangs it, E takes it down. *Chosen:* in your own home or warehouse they're saved; in the street or underground they stay until the restart, and anyone can tear them down.
+
+**G. New look.** The menu is a Soviet poster; panels have red title strips, square corners and warm ink colours. Everything is where it was. It's in the `<style>` block of `public/index.html`: the section headed "the look", plus the greys above it changed to warm tones.
+
+**H. Four worlds** (`src/game/depths.js`, `src/game/beasts.js`).
+
+| World | How you get in | Dangers | Trader's new things (bottles of vodka) |
+|---|---|---|---|
+| 1. Underground | As before | As before | Grenades 2, mask 6, scuba tank 10 |
+| 2. Ocean | Level 1's lake, with mask and tank | Air runs out in about 2 minutes; sharks, anglerfish, leviathan | Harpoon 5, mines 2, grenades 2 |
+| 3. Jungle | The deep trench in the ocean | Raptors, triceratops, a T. rex that hunts by sound | Tripwires 1, grenades 2, shotgun 4, sheepskin coat 8 |
+| 4. Lava land | The volcano in the jungle | Lava, rising rivers, crumbling ground; salamanders, magma golems | Flamethrower 8, fuel 1, coat 6 |
+| 5. Frozen world | A cold lava tube | Cold; ice wolves, mammoths, the Master of the Ice | Coat 5, flamethrower 7, sniper 6, and the cheapest grenades, mines and tripwires |
+
+- *Chosen:* the mask, tank and coat are worn, take no hotbar slot, and stay yours when you die.
+- *Chosen:* camps are safe from beasts and refill air. Moving slowly through leaves or kelp hides you.
+- *Chosen:* the final boss drops 15,000–25,000 ₽, gold and a sniper rifle. That's a lot next to the town's prices, so watch it.
+- *Chosen:* dying below puts you back in town.
+- An admin can go straight to any world with "Spawn in" on the menu.
+
+**I. My radio** (`src/playersongs.js`). On the menu: add, name, reorder and delete songs. In your own car, V goes off, town's songs, my songs; N is next. *Chosen:* 10 songs each, 10 MB and 15 minutes a song, 10 GB in all, and only for players signed in with Google. The server never decodes the files; it only checks that they start like audio.
+
+**J. Voice chat** (`src/net/voice.js`). Hold **K** for people nearby (it fades out by 900 units), **L** for your team anywhere, or the 🎙 buttons on a phone. The microphone opens the first time you talk and closes 20 seconds after the last. Voices go through the server and are never stored. Settings has on/off, volume and a mute list; muting someone also mutes their songs. *Chosen:* hearing others is on by default.
+
+**Admin chat commands added:** `/wipepaint [name]`, `/songs [name]`, `/delsong id`, `/delsongs name` (also stops them uploading), `/allowsongs name`, `/mutevoice name`. Reports can be about paint, a song or voice chat.
+
+## What was checked
+
+- **Tests:** 36 more than before, 364 in all. They pass on the server and on the PC; see Part 2, step 1 for the few that still fail now and then.
+- **In Chrome, with one or two players:** diving, all four worlds, spray paint, posters, radio songs, voice (with a fake microphone), the shops, and a phone-sized screen.
+- **Load:** 40 bots in town used the same processor time and memory as the live version's code. With 20 players in one world, a step takes under 1 ms on average, of the 33 ms there is.
+
+**Not checked:** a real microphone or a real phone, how voices sound between two homes, other browsers, how hard the new worlds are, and whether the prices are right. These need people.
+
+# Part 2: Cleanup (on hold)
+
+Tidy the code and docs **without changing how the game plays**. If a cleanup would alter behaviour, leave it out and add it to "Found along the way". Don't touch the database layout, saved formats or message formats. If in doubt, leave it alone.
+
+## 1. Make the tests reliable (test files only)
+
+On the original code, about half of all full runs had one or two failures. The causes were random maps, and creatures killing the test's player.
+
+- [x] Fixed: the flood, the homeless, the governor, his guards, the overseer's key, the mine, and Katya's cell.
+- [ ] Left: "town planning" fails in 2–4% of runs, on the original code too, because some random towns have too few businesses with parking. "Stolen car out of petrol" was failing about 1 in 10 full runs and hasn't been looked into.
+
+A failure in any other test is a real warning.
+
+**Done when:** ten full runs in a row pass.
+
+## 2. Correct the docs
+
+- [ ] Rewrite `README.md`. It still describes the original eat-and-grow game.
+- [ ] In `.env.example`, remove `ADMIN_PASSWORD` (unused) and add `ADMIN_EMAILS` and `IDLE_SHUTDOWN_SEC`.
+- [ ] In `package.json`, set the Node version to `>=22.13`. It says `>=21.7`, which can't run the game.
+- [ ] Fix the comment in `src/dialogue.js` that mentions an admin password. Admins sign in with Google now.
+- [ ] Say in the README that the on-demand start and stop in `scripts/systemd/` is optional. The live server doesn't use it and stays running.
+
+**Done when:** someone new can set the game up from the README alone.
+
+## 3. Tidy the server code
+
+One at a time, running the tests after each:
+
+- [ ] `src/index.js`: `readRaw` and `readBody` are the same apart from the last step. Make one use the other.
+- [ ] `src/game/Room.js`, in `#step`: about ten near-identical loops pass events to players. Move the identical ones into one helper, in the same order. Leave the special cases alone.
+- [ ] `src/game/Room.js`: move the stray "Cash and hotbar onto the account" comment from above `#saveHomes` to `#saveCarried`.
+- [ ] Look for functions, imports and settings nothing uses. Check the client too, and list them here before removing any.
+
+**Done when:** the tests pass and so does the playing checklist.
+
+## 4. Guard the duplicated movement code (tests only)
+
+The browser has its own copies of the server's walking, car, collision and water code. They work, so they stay.
+
+- [ ] Add tests that run both copies on the same inputs and compare the results, covering walking, sprinting, swimming, ice, driving, drifting and boost.
+
+**Done when:** changing only one copy makes a test fail.
+
+## Before anything goes live
+
+- [ ] The owner has said to restart.
+- [ ] The tests and the playing checklist pass on the test copy.
+- [ ] `data/` has been backed up that day. `scripts/backup.sh` also covers players' songs, and unchanged songs take no extra room.
+- [ ] The owner has decided about the town. The live server has no `data/map.json`, so **every restart builds a new random town**. Accounts, homes, factories and cars are saved separately. `GET /map` on the live site returns the current map; saving it as `data/map.json` keeps the town.
+
+## Playing checklist
+
+- [ ] Join, walk, sprint, open doors, and go in and out of buildings
+- [ ] Drive, drift and crash; get in and out; use the trunk
+- [ ] Buy and eat food, use an ATM, sell something at a market
+- [ ] Take a job and deliver it
+- [ ] Shoot, get wanted, get arrested, go to prison
+- [ ] Go underground and come back up
+- [ ] Place furniture at home, and run a machine in a warehouse
+- [ ] Have two players see each other, chat and team up
+- [ ] The new things: throw a grenade, set a tripwire, spray, hang a poster, play your own song, talk to someone, and go down to every world
+- [ ] Restart the test copy: the bank, hotbar, home, factory and cars are all still there
+
+## Left alone on purpose
+
+Each of these risks breaking something that works. Only do one if it becomes a real problem.
+
+- Splitting up `public/index.html`. Its parts share a lot of state, and the page has no automated tests.
+- Merging the duplicated movement code into one shared copy.
+- Changing how snapshots are sent to save bandwidth.
+
+## Found along the way
+
+Bugs and oddities to decide on separately:
+
+- **A random map can have no governor.** 6 of 356 generated maps had no governor's residence. Whenever there was one, killing him was credited correctly (350 of 350).
+
+Fixed while building:
+
+- Homeless people underground could get stuck wading in the sewers.
+- The underground trader could hand over a bat as cargo instead of a weapon.
+- The "Follow" button in Achievements ran off the edge of its panel.
+- Two paths in `src/moderation.js` didn't work on Windows. Nothing changes on the server.

@@ -24,12 +24,15 @@ function site(type) {
   return { world, b, p, act: (action) => world.economy.workAction(p, b.id, action) };
 }
 
-/** Stand next to a node, aim at it and swing until it's worked out. */
+/** Stand next to a node, aim at it and swing until it's worked out (from another side, if something's in the way of that one). */
 function workOut(world, p, node) {
-  Object.assign(p, { x: node.x - node.r - p.radius - 10, y: node.y });
-  p.applyInput({ seq: 1, angle: 0, throttle: 0, aim: 0, fire: true });
-  for (let i = 0; i < 30 * config.work.swingSec * (node.max + 1) && node.hp > 0; i++) world.step(1 / 30);
-  p.applyInput({ seq: 2, angle: 0, throttle: 0, aim: 0, fire: false });
+  for (let a = 0; a < Math.PI * 2 && node.hp > 0; a += Math.PI / 4) {
+    const d = node.r + p.radius + 10;
+    Object.assign(p, { x: node.x - Math.cos(a) * d, y: node.y - Math.sin(a) * d });
+    p.applyInput({ seq: 1, angle: 0, throttle: 0, aim: a, fire: true });
+    for (let i = 0; i < 30 * config.work.swingSec * (node.max + 1) && node.hp > 0; i++) world.step(1 / 30);
+    p.applyInput({ seq: 2, angle: 0, throttle: 0, aim: a, fire: false });
+  }
 }
 
 test('the mine fills its block with rocks and ore veins; borrow a pickaxe, mine, and sell the ore to the foreman', () => {
@@ -41,7 +44,8 @@ test('the mine fills its block with rocks and ore veins; borrow a pickaxe, mine,
   assert.deepEqual(act('tool'), { borrowed: 'pickaxe' });
   assert.equal(p.tool.type, 'pickaxe');
   assert.equal(p.weapon, null, 'a pickaxe is not a gun');
-  const rock = nodes.find((n) => n.kind === 'vein');
+  const alone = (n) => Math.min(...nodes.filter((o) => o !== n).map((o) => Math.hypot(o.x - n.x, o.y - n.y) - o.r));
+  const rock = nodes.filter((n) => n.kind === 'vein').sort((m, n) => alone(n) - alone(m))[0]; // (the one furthest from the next: no swings go to a neighbour)
   workOut(world, p, rock);
   assert.equal(rock.hp, 0, 'worked out');
   assert.equal(hotbarOf(p).count('ore'), config.work.yield.vein.ore);

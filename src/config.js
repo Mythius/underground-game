@@ -64,6 +64,9 @@ export const config = Object.freeze({
     maxBufferedBytes: 256 * 1024,
   },
 
+  // Voice chat (src/net/voice.js): a bit of sound is 60 ms, so ~17 a second from someone talking.
+  voice: { range: 900, framesPerSec: 20, burst: 30, maxBytes: 600, maxBufferedBytes: 32 * 1024 },
+
   world: {
     width: 27000, // a big country: the town in the middle, kolkhozes, forests, the mine, a railway across
     height: 27000,
@@ -130,9 +133,25 @@ export const config = Object.freeze({
     // A Molotov cocktail (from the trader underground): thrown, not fired. It flies `range` (or till it hits a wall),
     // breaks and leaves a pool of fire `fire.radius` across that burns for fire.sec, fire.dps to anyone and
     // anything in it (cars too; not on water). Up to magazineSize of them stack in one slot (ammo: how many).
-    molotov: { name: 'Molotov cocktail', thrown: true, range: 360, flightSec: 0.6, fire: { radius: 80, sec: 7, dps: 26 }, cooldownSec: 0.9, magazineSize: 3, reloadSec: 0, barrel: 1.0, spawnWeight: 0 },
+    molotov: { name: 'Molotov cocktail', thrown: true, range: 360, flightSec: 0.6, fire: { radius: 80, sec: 7, dps: 26 }, contraband: true, cooldownSec: 0.9, magazineSize: 3, reloadSec: 0, barrel: 1.0, spawnWeight: 0 },
+    // Ordnance (src/game/ordnance.js), all contraband, from the traders underground. `use`: what a click does with it;
+    // thrown: a stack of up to magazineSize in one slot, used up one at a time.
+    // blast: hurts everything within radius (damage at the middle, down to `least` of it at the edge; not through walls).
+    grenade: { name: 'Hand grenade', wet: true, thrown: true, use: 'grenade', contraband: true, speed: 620, fuseSec: 2.4, flightSec: 0.55, airDrag: 0.5, groundDrag: 4, bounce: 0.45, blast: { radius: 170, damage: 130, least: 0.15 }, cooldownSec: 0.9, magazineSize: 3, reloadSec: 0, barrel: 0.95, spawnWeight: 0 },
+    mine: { name: 'Land mine', wet: true, thrown: true, use: 'mine', contraband: true, max: 6, armSec: 2, blast: { radius: 130, damage: 150, least: 0.15 }, cooldownSec: 0.8, magazineSize: 3, reloadSec: 0, barrel: 0.95, spawnWeight: 0 },
+    // Strung wall to wall across in front of you, up to halfLength either way (a stake where there's no wall).
+    tripwire: { name: 'Tripwire', wet: true, thrown: true, use: 'tripwire', contraband: true, max: 4, armSec: 2, halfLength: 130, fuseSec: 0.5, cockSec: 1.2, cooldownSec: 0.8, magazineSize: 3, reloadSec: 0, barrel: 0.95, spawnWeight: 0 },
+    // Hold to spray: dps to everyone within range and halfAngle (radians) either side of where you aim. A full tank
+    // lasts magazineSize / perSec seconds; R fills it from a can of fuel in the hotbar. Every fireEvery pulses the ground catches.
+    flamethrower: { name: 'Flamethrower', use: 'flame', contraband: true, range: 210, halfAngle: 0.3, dps: 55, perSec: 10, pulseSec: 0.1, fireEvery: 4, fire: { radius: 34, sec: 2.5, dps: 14 }, refillSec: 1.5, cooldownSec: 0, magazineSize: 60, reloadSec: 0, barrel: 2.1, spawnWeight: 0 },
+    // Fires under water, where nothing else but blades, grenades and traps works.
+    harpoon: { name: 'Harpoon gun', wet: true, damage: 70, cooldownSec: 0.4, magazineSize: 1, reloadSec: 1.3, bulletSpeed: 820, bulletLifetimeSec: 0.75, pellets: 1, spread: 0, barrel: 2.2, spawnWeight: 0 },
     sniper: { name: 'Sniper', damage: 75, cooldownSec: 1.1, magazineSize: 3, reloadSec: 2.5, bulletSpeed: 1900, bulletLifetimeSec: 1.3, pellets: 1, spread: 0, barrel: 2.6, spawnWeight: 15 },
   },
+
+  // Mines and tripwires: takeReach (edge to edge) to take one up with E; seen by strangers within spotRange; gone
+  // goneSec after their owner logs off; whoever's just turned up can't set one off for spawnSafeSec.
+  ordnance: { takeReach: 34, spotRange: 85, goneSec: 600, spawnSafeSec: 5 },
 
   // NPC hands at the work sites and the trucks that carry the goods along the chain:
   //   farm wheat → flour mill → bakery → shops, kiosks, gas stations, markets (bread)
@@ -173,13 +192,14 @@ export const config = Object.freeze({
     exitDamage: 35, // to the driver when their vehicle is destroyed
     lockpickSec: 5, // holding F at someone else's car to pick its lock (it stays open until they're back in it)
     types: { // (top speeds ~15% lower than at first: cars felt a little fast)
+      // roof: what spray paint sticks to: [from, to (shares of the length, the front +), how far in from the sides].
       // grip: how fast sideways sliding dies away (higher = stickier). driftGrip applies while holding Space.
-      sedan: { name: 'Lada 2107', length: 90, width: 46, maxSpeed: 360, accel: 325, brake: 800, turnRate: 2.6, grip: 7, driftGrip: 0.9, health: 180, crush: 60, spawnWeight: 40 },
-      sports: { name: 'Mercedes 600', length: 88, width: 42, maxSpeed: 460, accel: 415, brake: 900, turnRate: 3.0, grip: 8, driftGrip: 0.8, health: 140, crush: 55, spawnWeight: 15 },
-      pickup: { name: 'UAZ-469', length: 106, width: 50, maxSpeed: 305, accel: 260, brake: 700, turnRate: 2.2, grip: 6, driftGrip: 1.0, health: 260, crush: 75, spawnWeight: 25 },
+      sedan: { name: 'Lada 2107', length: 90, width: 46, roof: [[-0.2, 0.08, 6]], maxSpeed: 360, accel: 325, brake: 800, turnRate: 2.6, grip: 7, driftGrip: 0.9, health: 180, crush: 60, spawnWeight: 40 },
+      sports: { name: 'Mercedes 600', length: 88, width: 42, roof: [[-0.2, 0.08, 6]], maxSpeed: 460, accel: 415, brake: 900, turnRate: 3.0, grip: 8, driftGrip: 0.8, health: 140, crush: 55, spawnWeight: 15 },
+      pickup: { name: 'UAZ-469', length: 106, width: 50, roof: [[-0.46, 0.09, 3]], maxSpeed: 305, accel: 260, brake: 700, turnRate: 2.2, grip: 6, driftGrip: 1.0, health: 260, crush: 75, spawnWeight: 25 },
       // Militsiya cars: driven by police AI only (never parked at random or sold).
-      police: { name: 'Militsiya Lada', length: 92, width: 46, maxSpeed: 400, accel: 380, brake: 900, turnRate: 2.8, grip: 8, driftGrip: 1, health: 320, crush: 50, spawnWeight: 0 },
-      truck: { name: 'KAMAZ', length: 150, width: 58, maxSpeed: 245, accel: 170, brake: 550, turnRate: 1.6, grip: 5, driftGrip: 1.2, health: 400, crush: 100, spawnWeight: 20 },
+      police: { name: 'Militsiya Lada', length: 92, width: 46, roof: [[-0.23, 0.09, 7]], maxSpeed: 400, accel: 380, brake: 900, turnRate: 2.8, grip: 8, driftGrip: 1, health: 320, crush: 50, spawnWeight: 0 },
+      truck: { name: 'KAMAZ', length: 150, width: 58, roof: [[-0.5, 0.15, 2], [0.22, 0.37, 4]], maxSpeed: 245, accel: 170, brake: 550, turnRate: 1.6, grip: 5, driftGrip: 1.2, health: 400, crush: 100, spawnWeight: 20 },
     },
   },
 
@@ -272,6 +292,8 @@ export const config = Object.freeze({
     table: { name: 'Table', icon: '🍽️', base: 120, weight: 3, tier: 'finished' }, // place it in your home or warehouse
     chair: { name: 'Chair', icon: '🪑', base: 45, weight: 1, tier: 'finished' },
     bread: { name: 'Bread', icon: '🍞', base: 30, weight: 1, tier: 'finished' },
+    paint: { name: 'Spray paint', icon: '🎨', base: 30, weight: 1, tier: 'finished' }, // a can: with it in hand, hold the mouse button and draw
+    poster: { name: 'Propaganda poster', icon: '📜', base: 25, weight: 1, tier: 'finished' }, // hang it on a wall (R: which one)
     bat: { name: 'Baseball bat', icon: '🏏', base: 60, weight: 1, tier: 'finished' }, // made from planks; E with it in hand to take it up as a weapon
     energy: { name: 'Energy drinks', icon: '🥤', base: 14, weight: 1, tier: 'finished' }, // by the crate, from markets (a mixing station mixes them into vodka)
     car: { name: 'New car', icon: '🚗', base: 2500, weight: 10, tier: 'finished', vehicles: ['pickup', 'truck'] }, // only fits a pickup or truck
@@ -497,7 +519,7 @@ export const config = Object.freeze({
   // Each crime sets your wanted level to at least its stars — if the police see it, or a townsperson
   // nearby calls it in. Alarms (robberies) always report.
   crime: {
-    stars: { fire: 1, steal_car: 1, pickpocket: 1, assault: 2, rob_atm: 2, rob_shop: 2, steal_police_car: 2, rob_bank: 3, mugging: 2, illegal_gun: 1, break_in: 1, carry_body: 2, near_body: 1, sell_contraband: 2, smuggling: 2, run_roadblock: 3, murder: 3, attack_police: 4, prison_escape: 3 },
+    stars: { graffiti: 1, fire: 1, steal_car: 1, pickpocket: 1, assault: 2, rob_atm: 2, rob_shop: 2, steal_police_car: 2, rob_bank: 3, mugging: 2, illegal_gun: 1, break_in: 1, carry_body: 2, near_body: 1, sell_contraband: 2, smuggling: 2, run_roadblock: 3, murder: 3, attack_police: 4, prison_escape: 3 },
     policeSees: 750, // police notice crimes this close
     witnessSees: 320, // townsfolk out walking notice (and phone it in) this close
     // Everyone sees a half circle in front of them (walls block). After a crime the Militsiya search
@@ -559,6 +581,21 @@ export const config = Object.freeze({
   // Militsiya checkpoints on the roads. Stop in one and they search you; a bribe (cash) waves you through.
   roadblocks: { count: 10, searchSec: 1.5, slowSpeed: 90, range: 500, checkWithinSec: 10, bribe: 500, bribeSec: 120, againSec: 45 },
   // Placing furniture (cabinets, beds, sofas) in your home or warehouse; see src/game/furnishing.js.
+  // Spray paint (src/game/streetart.js) and how many posters you may have up out in the open.
+  streetArt: {
+    reach: 200, // how far from you you can spray
+    canLength: 9000, // how much line a can draws
+    pxPerSec: 1600, // as fast as a hand goes
+    perPlayer: 45000, // your oldest paint goes once you've more than this about
+    total: 6000, // strokes in one world, everyone's
+    cell: 1400, // paint is sent by squares this size
+    colors: 12, // (the colours themselves are the client's: PAINTS)
+    widths: 3,
+    posters: 12, // up in the streets or underground, per player (the oldest comes down)
+    designs: 12, // of posters (drawn by the client)
+    posterReach: 260,
+  },
+
   furnishing: {
     cabinetSlots: 10,
     fridgeSlots: 4, // every home's fridge: storage like a cabinet, just smaller
@@ -768,8 +805,48 @@ export const config = Object.freeze({
     // The trader: a man in a trench coat in one of the bunkers (away from the ladders). E at him: one bottle
     // of vodka for any one of these. (A Molotov is contraband in town, like an unregistered gun.)
     traderReach: 100,
-    trades: ['bread', 'bat', 'knife', 'molotov', 'rod'],
+    trades: { bread: 1, bat: 1, knife: 1, molotov: 1, rod: 1, grenade: 2, mask: 6, tank: 10 }, // bottles for one (the deeper worlds' traders have other things: see depths)
     breadPerVodka: 3, // (bread comes three loaves to the bottle)
+  },
+  // The worlds beneath the underground (src/game/depths.js), deeper and deeper: through its lake to the ocean, from
+  // the ocean's trench to the jungle, down the jungle's volcano to the lava land, by a cold tube to the frozen world.
+  // Each is `size` cells each way. What each one's traders have is in `trades` (bottles of vodka for one).
+  depths: {
+    order: ['ocean', 'jungle', 'lava', 'frozen'],
+    seed: 1986,
+    size: 84,
+    camps: 3,
+    chests: 16,
+    bottles: 26,
+    idleSec: 120,
+    passReach: 100, // how near a way down (or up) you have to be to take it (E)
+    creep: 120, // slower than this (units a second) and leaves or kelp hide you
+    loud: { walk: 150, sprint: 270 }, // faster than these, and you're heard (as far as a creature's `hear`)
+    // Bought once and yours for good, even if you die: no hotbar slot.
+    gear: { mask: 'Diving mask', tank: 'Scuba tank', coat: 'Sheepskin coat' },
+    ocean: { trades: { bread: 1, harpoon: 5, mine: 2, grenade: 2, knife: 1 }, pace: { base: 0.8 }, airSec: 110, refillPerSec: 30, hurry: 1.7, noGear: 6, drownPerSec: 0.08 },
+    jungle: { trades: { bread: 1, tripwire: 1, grenade: 2, molotov: 1, shotgun: 4, coat: 8 }, pace: { base: 1, leaves: 0.8 }, regrowSec: 150, fireSec: 5, fireDps: 16 },
+    // Lava takes burnPerSec of your max health a second. Every surgeEverySec the rivers rise to `surge` times as wide for surgeSec.
+    lava: { trades: { bread: 1, flamethrower: 8, fuel: 1, molotov: 1, coat: 6 }, pace: { base: 1, lava: 0.55 }, burnPerSec: 0.28, surge: 1.7, surgeEverySec: 100, surgeSec: 28, surgeRiseSec: 6, crackSec: 1.1, goneSec: 14 },
+    // Out in the cold you lose all your warmth in coldSec (× `coat` in a sheepskin), then freezePerSec of your health a second.
+    frozen: { trades: { bread: 1, coat: 5, flamethrower: 7, fuel: 1, sniper: 6, grenade: 1, mine: 1, tripwire: 1 }, pace: { base: 1 }, coldSec: 75, coat: 0.35, warmPerSec: 22, freezePerSec: 0.035 },
+    // Chests: like the bunkers' cabinets, but better; `rich` ones (in the boss's lair) better still.
+    loot: { most: 3, gunChance: 0.28, goodsChance: 0.55, food: ['bread', 'burger', 'drink'], goods: [['vodka', 3, 8], ['gold', 1, 2], ['guns', 1, 3], ['counterfeit', 2, 4], ['fuel', 1, 1]] },
+    rich: { most: 5, gunChance: 0.4, goodsChance: 0.6, food: ['burger'], goods: [['gold', 4, 9], ['vodka', 8, 16], ['guns', 3, 6]] },
+    // way: how it hunts (see beasts.js). groups: [how many packs or loners, how many in each]. share: of your max health, a bite.
+    beasts: {
+      shark: { world: 'ocean', way: 'pack', name: 'a pack of sharks', groups: [5, 3], radius: 26, health: 110, speed: 215, roam: 70, sight: 520, share: 0.13, cooldown: 1, reach: 8, pause: [1.2, 2.6], giveUpSec: 5, leash: 1700, swims: true, respawnSec: 150, drops: [['fish', 0.8, 1, 3]] },
+      leviathan: { world: 'ocean', way: 'giant', name: 'the leviathan', groups: [2, 1], radius: 80, health: 1500, speed: 105, roam: 45, sight: 620, share: 0.45, cooldown: 2.2, reach: 12, knock: 420, turn: 1.6, giveUpSec: 7, leash: 2200, swims: true, respawnSec: 420, drops: [['gold', 1, 2, 4], ['fish', 1, 4, 8]] },
+      angler: { world: 'ocean', way: 'ambush', name: 'an anglerfish', groups: [12, 1], radius: 30, health: 150, speed: 260, roam: 60, sight: 190, share: 0.28, cooldown: 1.4, reach: 8, pause: [3, 6], swims: true, respawnSec: 120, drops: [['fish', 0.8, 1, 2]] },
+      raptor: { world: 'jungle', way: 'pack', name: 'raptors', groups: [5, 3], radius: 20, health: 95, speed: 285, roam: 90, sight: 560, share: 0.12, cooldown: 0.9, reach: 8, pause: [0.8, 2.2], giveUpSec: 6, leash: 1900, respawnSec: 150, drops: [['cash', 0.4, 20, 120]] },
+      triceratops: { world: 'jungle', way: 'grazer', name: 'a triceratops', groups: [4, 2], radius: 56, health: 750, speed: 400, roam: 40, sight: 90, share: 0.35, cooldown: 1.2, reach: 6, knock: 700, turn: 3, respawnSec: 240, drops: [['cash', 0.7, 80, 300]] },
+      trex: { world: 'jungle', way: 'hunter', name: 'the tyrannosaur', groups: [2, 1], radius: 70, health: 1700, speed: 270, roam: 70, sight: 0, hear: { walk: 430, sprint: 900, gunshot: 1700 }, share: 0.6, cooldown: 1.6, reach: 14, knock: 450, turn: 3, leash: 2600, respawnSec: 480, drops: [['gold', 1, 3, 6]] },
+      salamander: { world: 'lava', way: 'ambush', name: 'a fire salamander', groups: [14, 1], radius: 26, health: 170, speed: 270, roam: 60, sight: 260, share: 0.16, cooldown: 1.2, reach: 8, pause: [2, 4], fireproof: true, fire: { radius: 46, sec: 2.5, dps: 14 }, respawnSec: 120, drops: [['cash', 0.6, 50, 200]] },
+      golem: { world: 'lava', way: 'giant', name: 'a magma golem', groups: [5, 1], radius: 52, health: 1000, speed: 95, roam: 40, sight: 520, share: 0.4, cooldown: 1.8, reach: 12, knock: 420, turn: 2, giveUpSec: 7, leash: 1500, fireproof: true, fire: { radius: 60, sec: 3, dps: 14 }, respawnSec: 300, drops: [['gold', 1, 1, 3]] },
+      icewolf: { world: 'frozen', way: 'pack', name: 'ice wolves', groups: [5, 4], radius: 20, health: 85, speed: 290, roam: 90, sight: 600, share: 0.1, cooldown: 0.9, reach: 8, pause: [0.8, 2], giveUpSec: 6, leash: 2000, respawnSec: 150, drops: [['cash', 0.4, 50, 150]] },
+      mammoth: { world: 'frozen', way: 'grazer', name: 'a mammoth', groups: [3, 2], radius: 64, health: 1100, speed: 360, roam: 40, sight: 90, share: 0.42, cooldown: 1.3, reach: 6, knock: 760, turn: 2.5, respawnSec: 300, drops: [['cash', 0.8, 150, 500]] },
+      yeti: { world: 'frozen', way: 'boss', name: 'the Master of the Ice', groups: [1, 1], radius: 66, health: 6000, speed: 215, roam: 90, sight: 900, share: 0.34, cooldown: 1.3, reach: 16, knock: 520, turn: 4, stomp: { radius: 270, share: 0.3, warnSec: 0.9, every: [4, 7] }, respawnSec: 1200, drops: [['cash', 1, 15000, 25000], ['gold', 1, 10, 15], ['sniper', 1, 1, 1], ['vodka', 1, 10, 10]] },
+    },
   },
   // The albino bear, in the biggest cave underground (not the lake's). Blind: it hears you instead. Noises
   // carry out to `hear` (a gunshot; footsteps by how fast you're going: over sprintSpeed, over walkSpeed, or
