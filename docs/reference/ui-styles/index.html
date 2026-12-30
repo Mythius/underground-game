@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Game menu styles</title>
+<meta name="claude:search" content="Four mock-up interface styles for a top-down town game set after the Soviet Union: poster, papers, control panel and quiet. Switch between the main menu, loading screen, in-game display, side menu, shop and popup menu in each one, over three moving propaganda-style posters. A UI style comparison or concept board.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Cuprum:wght@400;700&family=Golos+Text:wght@400;600&family=Oswald:wght@400;500;700&family=PT+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+<header><h1>Game menu styles</h1><div class="pick big" id="styles"></div></header>
+<div id="stage"><div id="world"><canvas id="film" width="1280" height="720"></canvas><img id="town" src="town.jpg" alt="The town from above, with no menus on it"><div id="ui"></div></div></div>
+<main>
+<div class="controls"><div class="pick" id="screens" aria-label="Screen"></div><div class="pick" id="scenes" aria-label="Moving poster"></div><div class="pick"><button id="hold">Pause</button><button id="full">Full screen</button></div></div>
+<div id="about"></div>
+<p class="fine">The buttons inside the picture work: point at a symbol to see its name. Keys 1 to 4 change the style and the arrow keys change the screen. Prices, names and amounts are made up.</p>
+</main>
+<script src="scenes.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

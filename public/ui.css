@@ -1,0 +1,277 @@
+/* The look of the game while you play: a printed Soviet poster. Red and cream paper, ink, slanted ends, one condensed face.
+   Sizes are in --u, a pixel of a 1280 x 720 screen (set in index.html, with the colours), so it fills any window alike.
+   What shows when is decided in hud.js; most of it slides away while it isn't needed (.off). */
+:root { --fs: max(14px, calc(18.5 * var(--u))); --back: polygon(calc(14 * var(--u)) 0, 100% 0, 100% 100%, 0 100%); }
+.sym.in { display: inline-block; vertical-align: -.16em; }
+img.ic { vertical-align: -.28em; }
+
+/* ---- strips: words on the picture ---- */
+#clock, #coins, #fuel-gauge, #jobhud, #storyhud, #prisonbar, #crimebar, #talkers, #next-ach, #maptip, #chat, #notes, #hint, #hp { font: 500 var(--fs)/1.3 var(--strip); }
+
+/* The map, and under it the time (the rest of it when it matters). */
+#minimap { position: fixed; left: 0; top: 0; z-index: 2; width: calc(184 * var(--u)); height: calc(184 * var(--u)); background: #5d6b78; border-bottom: calc(8 * var(--u)) solid var(--red); clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); cursor: pointer; }
+#maptip { position: fixed; z-index: 40; pointer-events: none; padding: .15em .7em; background: var(--ink); color: var(--cream); white-space: nowrap; transform: translate(12px, 10px); }
+#clock { position: fixed; left: 0; top: calc(198 * var(--u)); z-index: 2; pointer-events: none; text-align: left; color: var(--cream); }
+#clock b { display: block; width: max-content; padding: .12em 1.3em .16em .8em; background: var(--ink); clip-path: var(--slant); font-weight: 600; }
+#clock span { display: block; width: max-content; padding: .2em 1.6em .3em .95em; background: rgba(29, 21, 18, .8); clip-path: polygon(0 0, 100% 0, calc(100% - 10 * var(--u)) 100%, 0 100%); font-size: .84em; white-space: pre-line; transition: opacity .4s; }
+#clock.brief span { opacity: 0; }
+
+/* Health and money, from the left edge. */
+#vitals { position: fixed; left: 0; bottom: calc(24 * var(--u)); z-index: 3; display: grid; gap: calc(5 * var(--u)); justify-items: start; pointer-events: none; }
+#vitals > div { transition: transform .22s ease-out; }
+#vitals > .off { transform: translateX(-105%); }
+#hp { display: flex; align-items: center; gap: .55em; padding: .42em 1.7em .42em 1.1em; background: var(--red); color: var(--cream); clip-path: var(--slant); }
+#hp > .sym { font-size: 1.35em; }
+#hp > span { width: calc(200 * var(--u)); height: calc(18 * var(--u)); background: #5d110d; transform: skewX(-20deg); }
+#hp > span i { display: block; height: 100%; width: 100%; background: var(--cream); transition: width .2s; }
+#hp b { min-width: 1.8em; font-weight: 700; font-variant-numeric: tabular-nums; }
+#hp.low { animation: low .7s infinite alternate; }
+@keyframes low { to { background: #e2412f; } }
+#coins { display: flex; gap: 1.1em; padding: .18em 1.6em .22em 1.1em; background: var(--cream); color: var(--ink); clip-path: var(--slant); font-weight: 700; font-size: calc(var(--fs) * 1.15); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#coins .sym { color: var(--red); margin-right: .3em; }
+
+/* What I carry. Shrinks to the thing in my hand. */
+#hotbar { position: fixed; left: 50%; bottom: calc(20 * var(--u)); transform: translateX(-50%); z-index: 3; display: flex; }
+.slot { position: relative; box-sizing: border-box; width: calc(76 * var(--u)); height: calc(76 * var(--u)); min-width: 46px; min-height: 46px; margin: 0 calc(3 * var(--u)); padding: 0; border: 0; display: grid; place-items: center; background: rgba(29, 21, 18, .88); color: var(--cream); font: 500 var(--fs)/1 var(--strip); cursor: pointer; transform: skewX(-9deg); transition: width .18s, min-width .18s, margin .18s, opacity .18s; }
+.slot > * { transform: skewX(9deg); }
+.slot:hover { background: var(--ink2); }
+.slot.selected { background: var(--red); box-shadow: 0 calc(-6 * var(--u)) 0 var(--cream); }
+#hotbar.small .slot:not(.selected) { width: 0; min-width: 0; margin: 0; opacity: 0; overflow: hidden; }
+#hotbar.none { opacity: 0; pointer-events: none; }
+#hotbar { transition: opacity .2s; }
+body:is(.trading, .reading) :is(#hotbar, #vitals, #next-ach) { opacity: 0; pointer-events: none; }
+.slot .key { position: absolute; left: .45em; top: .25em; font-size: .72em; opacity: .7; }
+.slot .illegal-badge { position: absolute; right: .3em; top: .25em; font-size: .8em; color: var(--gold); }
+.slot img { width: 78%; height: 78%; object-fit: contain; pointer-events: none; }
+.slot .goods-icon, .slot .goods-icon img { width: calc(46 * var(--u)); height: calc(46 * var(--u)); min-width: 28px; min-height: 28px; }
+.slot .goods-qty, .slot .ammo { position: absolute; right: .4em; bottom: .25em; font-weight: 700; font-size: .9em; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+.slot .ammo { display: flex; gap: 2px; }
+.slot .ammo i { width: 5px; height: 9px; background: var(--gold); }
+.slot .ammo i.spent { background: rgba(0, 0, 0, .45); }
+.slot .reload { position: absolute; left: 0; bottom: 0; height: 100%; width: 0; background: rgba(244, 196, 48, .28); transform: none; }
+.slot .reload-label { position: absolute; left: 0; right: 0; bottom: .3em; text-align: center; font-size: .68em; color: var(--gold); }
+.slot.drop-over, .drop-over { outline: 3px solid var(--gold); outline-offset: 2px; }
+.dragging { opacity: .4; }
+#slot-ghost { position: fixed; z-index: 50; width: 3.2rem; height: 3.2rem; margin: -1.6rem 0 0 -1.6rem; pointer-events: none; opacity: .85; }
+#stamina { position: fixed; left: 50%; bottom: calc(110 * var(--u)); z-index: 2; width: calc(300 * var(--u)); height: calc(8 * var(--u)); min-height: 5px; background: rgba(29, 21, 18, .8); transform: translateX(-50%) skewX(-30deg); transition: opacity .3s; }
+#stamina i { display: block; height: 100%; width: 100%; background: var(--gold); }
+#stamina.exhausted i { background: #e2412f; }
+#stamina.full { opacity: 0; }
+#paintbar { position: fixed; left: 50%; bottom: calc(136 * var(--u)); transform: translateX(-50%); z-index: 4; display: flex; flex-wrap: wrap; justify-content: center; gap: .25rem; max-width: calc(100vw - 1rem); padding: .4rem 1rem; background: var(--ink); clip-path: polygon(12px 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+#paintbar button { width: 1.6rem; height: 1.6rem; padding: 0; border: 0; display: grid; place-items: center; background: #302520; cursor: pointer; }
+#paintbar button.on { box-shadow: 0 0 0 3px var(--cream); }
+#paintbar .nib { margin-left: .1rem; }
+#paintbar .nib i { display: block; border-radius: 50%; background: var(--cream); }
+
+/* The dashboard, and the trunk. */
+#fuel-gauge { position: fixed; left: 50%; bottom: calc(126 * var(--u)); transform: translateX(-50%); z-index: 2; display: flex; gap: 1.2em; max-width: 92vw; padding: .22em 1.6em .26em; background: rgba(29, 21, 18, .88); color: var(--cream); clip-path: polygon(calc(14 * var(--u)) 0, 100% 0, calc(100% - 14 * var(--u)) 100%, 0 100%); white-space: nowrap; font-variant-numeric: tabular-nums; }
+#fuel-gauge span { overflow: hidden; text-overflow: ellipsis; max-width: 17em; }
+#fuel-gauge .low { color: #ff8a6b; }
+#fuel-gauge .hot { color: var(--gold); }
+
+/* What's going on, top middle: a job, the way through the story, the prison, a hold-up. */
+#jobhud, #storyhud, #prisonbar, #crimebar { position: fixed; top: calc(20 * var(--u)); left: 50%; transform: translateX(-50%); z-index: 3; max-width: min(calc(640 * var(--u)), 70vw); padding: .4em 2em .45em; background: var(--ink); color: var(--cream); text-align: center; clip-path: polygon(calc(14 * var(--u)) 0, 100% 0, calc(100% - 14 * var(--u)) 100%, 0 100%); box-sizing: border-box; }
+#jobhud { background: var(--cream); color: var(--ink); font-weight: 600; }
+#jobhud .sym { color: var(--red); }
+#storyhud { display: flex; align-items: center; gap: 1em; }
+#storyhud b { padding: 0 .4em; background: var(--red); }
+#storyhud button { flex: none; font: inherit; font-size: .85em; padding: .2em .8em; border: 0; background: var(--ink2); color: var(--sand); cursor: pointer; }
+#storyhud button:hover { background: var(--red); color: var(--cream); }
+#prisonbar { top: calc(74 * var(--u)); max-width: min(calc(400 * var(--u)), 70vw); pointer-events: none; }
+#prisonbar small { display: block; margin-top: .3em; font-size: .78em; color: var(--sand); }
+#crimebar { top: 34%; width: min(calc(420 * var(--u)), 80vw); background: var(--red); font-weight: 600; pointer-events: none; }
+.bar { height: .5em; margin-top: .35em; background: rgba(0, 0, 0, .4); transform: skewX(-20deg); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--cream); }
+#talkers { position: fixed; left: 50%; bottom: calc(172 * var(--u)); transform: translateX(-50%); z-index: 4; padding: .2em .9em; background: var(--ink); color: var(--cream); white-space: pre; text-align: center; pointer-events: none; }
+
+/* The right edge: the menu's tab, the next thing to learn, and every message the game has for you. */
+#corner { position: fixed; right: 0; top: calc(18 * var(--u)); z-index: 12; display: grid; gap: calc(8 * var(--u)); justify-items: end; pointer-events: none; max-width: min(calc(430 * var(--u)), 80vw); }
+#corner button { pointer-events: auto; border: 0; cursor: pointer; font: 600 var(--fs)/1 var(--strip); }
+#side-btn { display: flex; align-items: center; gap: .5em; min-height: 34px; padding: .45em .8em .45em 1.4em; background: var(--ink); color: var(--cream); clip-path: var(--back); opacity: .82; }
+#side-btn .sym { font-size: 1.3em; }
+#side-btn:hover, #side-btn.ping { background: var(--red); opacity: 1; }
+#side-btn.ping { animation: low .7s infinite alternate; }
+#next-ach { max-width: 100%; padding: .45em .9em .5em 1.7em; background: rgba(29, 21, 18, .9); color: var(--cream); text-align: left; clip-path: var(--back); transition: transform .25s ease-out; }
+#next-ach.off { position: absolute; transform: translateX(110%); }
+#next-ach small { display: block; margin-bottom: .35em; font-size: .74em; font-weight: 500; color: var(--gold); }
+#notes { display: grid; gap: calc(6 * var(--u)); justify-items: end; }
+.told { display: flex; align-items: center; gap: .65em; box-sizing: border-box; padding: .5em 1em .55em 1.6em; background: var(--cream); color: var(--red); clip-path: var(--back); font-weight: 600; text-align: left; animation: told .18s ease-out; transition: transform .25s, opacity .25s; }
+.told > .sym { font-size: 1.5em; }
+.told.gone { transform: translateX(105%); opacity: 0; }
+@keyframes told { from { transform: translateX(100%); } }
+body.inmenu:not(.editing) #corner { top: auto; bottom: calc(100 * var(--u)); z-index: 30; }
+body.inmenu:not(.editing) :is(#side-btn, #next-ach) { display: none; }
+
+/* Which key does what, the first few times it's useful. */
+#hint { position: fixed; right: 0; bottom: calc(24 * var(--u)); z-index: 2; display: grid; gap: calc(6 * var(--u)); justify-items: end; pointer-events: none; color: var(--cream); }
+#hint div { display: flex; align-items: center; gap: .7em; padding: .22em .9em .26em 1.5em; background: rgba(29, 21, 18, .82); clip-path: var(--back); }
+#hint kbd, #keys kbd { font: 700 1em/1.3 var(--strip); min-width: 1.3em; padding: 0 .4em; box-sizing: border-box; text-align: center; background: var(--red); color: var(--cream); }
+
+/* Talk. The line to type in only shows while you type. */
+#chat { position: fixed; left: 0; bottom: calc(136 * var(--u)); z-index: 2; width: min(calc(380 * var(--u)), 70vw); text-align: left; color: var(--cream); font-size: max(13px, calc(17 * var(--u))); }
+#chat-log { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; max-height: 26vh; overflow-y: auto; scrollbar-width: none; margin-bottom: .35em; }
+#chat-log div { max-width: 100%; box-sizing: border-box; padding: .12em 1.1em .16em .8em; background: rgba(29, 21, 18, .78); overflow-wrap: anywhere; transition: opacity 1s; }
+#chat-log div.old { opacity: 0; }
+#chat.open #chat-log div.old { opacity: 1; }
+#chat-log b { margin-right: .4em; font-weight: 600; }
+#chat-log .sys { color: var(--sand); }
+#chat-input { box-sizing: border-box; width: 100%; padding: .45em .8em; border: 0; background: var(--cream); color: var(--ink); font: 500 max(16px, calc(18 * var(--u)))/1.2 var(--strip); outline: 0; box-shadow: inset calc(6 * var(--u)) 0 0 var(--red); }
+#chat:not(.open) #chat-input { opacity: 0; pointer-events: none; }
+
+/* ---- sheets of paper: everything that opens ---- */
+.sheet, #yours, .page { --fg: var(--ink); --soft: #5b4632; --rule: rgba(28, 21, 18, .2); --btn: var(--ink); --btnfg: var(--cream); --go: var(--red); --gofg: var(--cream); --box: var(--sand); --hot: var(--red); }
+.sheet.theirs { --fg: var(--cream); --soft: #f3cf8a; --rule: rgba(240, 220, 180, .28); --btn: #7c130f; --go: var(--cream); --gofg: var(--red); --box: #8c1713; --hot: var(--gold); }
+.sheet, #yours { position: fixed; z-index: 5; box-sizing: border-box; padding: 0 calc(26 * var(--u)) calc(22 * var(--u)); background: var(--cream); color: var(--fg); font: 400 var(--fs)/1.42 var(--strip); text-align: left; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--soft) transparent; box-shadow: calc(10 * var(--u)) calc(10 * var(--u)) 0 rgba(20, 8, 4, .5); animation: sheet .14s ease-out; }
+@keyframes sheet { from { transform: translateY(calc(26 * var(--u))); opacity: 0; } }
+.sheet.theirs { background: var(--red); }
+.sheet > :is(h2, h3), #yours > h2 { position: sticky; top: 0; z-index: 2; margin: 0 calc(-26 * var(--u)) .55em; padding: .3em .7em; background: var(--red); color: var(--cream); font: 700 calc(var(--fs) * 1.55)/1.25 var(--strip); }
+.sheet.theirs > :is(h2, h3) { background: var(--ink); }
+#yours > h2 { background: var(--ink); }
+:is(.sheet, .page, #yours) :is(.sub, .note, .route, .desc, .fuel, .cost, small) { color: var(--soft); }
+:is(.sheet, .page) .sub { margin-bottom: .7em; }
+:is(.sheet, .page) .note { font-size: .87em; margin-top: .3em; }
+.sheet .close:last-child { display: none; } /* ("E or Esc to close": it's among the keys) */
+:is(.sheet, .page, #yours) button { font: 500 1em/1.2 var(--strip); display: inline-flex; align-items: center; justify-content: center; gap: .4em; min-height: max(30px, calc(36 * var(--u))); margin: .12em .1em; padding: .2em .95em; border: 0; border-radius: 0; background: var(--btn); color: var(--btnfg); cursor: pointer; }
+:is(.sheet, .page, #yours) button:is(.go, .on) { background: var(--go); color: var(--gofg); font-weight: 600; }
+:is(.sheet, .page, #yours) button:hover:not(:disabled) { background: var(--ink); color: var(--gold); }
+:is(.sheet, .page, #yours) button:disabled { opacity: .45; cursor: default; }
+:is(.sheet, .page) button.big { font-size: 1.12em; padding: .35em 1.3em; }
+:is(.sheet, .page) button.danger { background: #7c130f; color: var(--cream); }
+:is(.sheet, .page) :is(select, input[type="number"], textarea) { font: 500 1em/1.2 var(--strip); box-sizing: border-box; padding: .35em .5em; border: 0; border-radius: 0; background: #fff6df; color: var(--ink); max-width: 100%; }
+:is(.sheet, .page) input:is([type="range"], [type="checkbox"], [type="radio"]) { accent-color: var(--red); }
+:is(.sheet, .page) :is(.sec, .recipe, .cargo, .hire, .job, .invite) { margin: 0 0 .55em; padding: .5em .8em; background: var(--box); }
+.sheet table { width: 100%; border-collapse: collapse; }
+.sheet td { padding: .3em .25em; border-top: 1px solid var(--rule); vertical-align: middle; }
+.sheet th { padding: .5em .25em .2em; color: var(--hot); font-weight: 600; }
+.sheet td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.cantbuy { margin-top: .4em; color: var(--hot); font-weight: 600; }
+.sheet .rob { background: var(--ink); color: var(--gold); }
+
+/* Things for sale, and mine, as tiles; what's said about the one picked underneath. */
+.tiles, .cells { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(62px, calc(86 * var(--u))), 1fr)); gap: calc(7 * var(--u)); margin: .2em 0 .7em; }
+:is(.sheet, .page, #yours) :is(.tile, .cell) { position: relative; display: grid; grid-template-rows: 1fr auto; justify-items: center; gap: .1em; min-height: max(66px, calc(92 * var(--u))); margin: 0; padding: .35em .2em .25em; background: var(--box); color: var(--fg); font-weight: 600; line-height: 1.15; }
+:is(.sheet, .page, #yours) :is(.tile, .cell):hover:not(:disabled) { background: var(--box); color: var(--fg); box-shadow: inset 0 0 0 calc(3 * var(--u)) var(--hot); }
+:is(.sheet, .page, #yours) .tile.on { background: var(--go); color: var(--gofg); }
+:is(.sheet, .page, #yours) .tile.dim { opacity: .5; }
+.tile .pic { display: grid; place-items: center; align-self: center; font-size: calc(40 * var(--u)); }
+.tile .pic img { width: max(32px, calc(46 * var(--u))); height: max(32px, calc(46 * var(--u))); object-fit: contain; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .5)); }
+.tile em { font-style: normal; font-size: .92em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tile .qty, .cell .qty { position: absolute; right: .35em; top: .25em; font-size: .82em; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tile .key { position: absolute; left: .35em; top: .25em; font-size: .75em; font-weight: 500; opacity: .65; }
+:is(.sheet, #yours) .cell { grid-template-rows: 1fr; min-height: max(52px, calc(70 * var(--u))); }
+.cell .icon { font-size: calc(30 * var(--u)); display: grid; } .cell img { width: max(28px, calc(42 * var(--u))) !important; height: auto; }
+.cells, .grid { --n: 5; } .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(52px, calc(70 * var(--u))), 1fr)); gap: calc(6 * var(--u)); margin-bottom: .6em; }
+.pick { display: grid; gap: .15em; margin: 0 0 .7em; padding: .5em .8em .6em; box-shadow: inset calc(6 * var(--u)) 0 0 var(--hot); background: var(--box); }
+.pick b { font-size: 1.2em; font-weight: 600; }
+.pick span { color: var(--soft); }
+.pick .acts { display: flex; flex-wrap: wrap; gap: .25em; margin-top: .25em; }
+.purse { display: flex; flex-wrap: wrap; gap: .1em 1.4em; margin: 0 0 .5em; font-weight: 700; font-size: 1.25em; font-variant-numeric: tabular-nums; }
+.purse .sym { color: var(--red); margin-right: .3em; }
+
+/* Trading: theirs on the left, mine on the right. */
+.sheet.theirs { left: calc(50vw - 590 * var(--u)); top: calc(44 * var(--u)); width: calc(600 * var(--u)); max-height: calc(100vh - 88 * var(--u)); }
+#yours { left: calc(50vw + 40 * var(--u)); top: calc(66 * var(--u)); width: calc(500 * var(--u)); max-height: calc(100vh - 110 * var(--u)); }
+body.trading :is(#minimap, #clock, #vitals, #chat, #stamina, #hint, #jobhud) { opacity: 0; pointer-events: none; }
+#bank-bank { display: block; font-size: 2.6em; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; }
+.amount, .quick { display: flex; flex-wrap: wrap; gap: .3em; margin: .6em 0; } .amount input { flex: 1; min-width: 6em; font-size: 1.2em !important; }
+
+/* Beside me: my place, a factory floor. */
+#wh, #homepanel { right: 0; top: calc(70 * var(--u)); width: max(270px, calc(390 * var(--u))); max-height: calc(100vh - 190 * var(--u)); }
+#wh .tools { display: flex; flex-wrap: wrap; gap: .2em; }
+#wh button { padding: .15em .6em; font-size: .92em; } #wh button.big { padding: .4em 1em; font-size: 1.08em; }
+#wh .mslots { display: flex; flex-wrap: wrap; align-items: center; gap: .4em; margin: .3em 0 .5em; }
+#wh .mslot { flex: 1; min-height: 3.4em; flex-direction: column; gap: .1em; background: var(--cream); color: var(--ink); }
+.room { display: flex; align-items: center; justify-content: space-between; gap: .6em; margin: .25em 0; } .room button { flex: none; }
+.buyrow { display: flex; gap: .4em; } .buyrow button { flex: 1; }
+
+/* Popups over the hotbar: a body, a cabinet, my cars, the trunk. */
+#bodypanel, #furnishpanel, #garagepanel, #trunk { left: 50%; bottom: calc(126 * var(--u)); width: max(290px, calc(470 * var(--u))); margin-left: calc(max(290px, 470 * var(--u)) / -2); max-height: 62vh; }
+body.trading :is(#furnishpanel, #trunk) { left: calc(50vw - 590 * var(--u)); top: calc(44 * var(--u)); bottom: auto; width: calc(600 * var(--u)); margin: 0; max-height: calc(100vh - 88 * var(--u)); }
+#furnishpanel .ovenrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .6em; margin-bottom: .6em; }
+#garagepanel .car { display: flex; align-items: center; gap: .6em; padding: .25em 0; border-top: 1px solid var(--rule); } #garagepanel .car .name { flex: 1; font-weight: 600; }
+#garagepanel .swatch { width: 1.5em; height: 1.1em; clip-path: polygon(20% 0, 100% 0, 80% 100%, 0 100%); }
+.sheet .swatches { display: flex; flex-wrap: wrap; gap: .25em; } .sheet button.swatch { min-height: 0; width: 1.9em; height: 1.6em; margin: 0; padding: 0; clip-path: polygon(15% 0, 100% 0, 85% 100%, 0 100%); } .sheet button.swatch.on { box-shadow: inset 0 0 0 3px var(--cream), inset 0 0 0 5px var(--ink); }
+#report { left: 50%; top: 50%; translate: -50% -50%; z-index: 25; width: min(calc(480 * var(--u)), calc(100vw - 1.5rem)); min-width: min(300px, 96vw); display: grid; gap: .7em; }
+#report h3 { margin-bottom: 0; } #report label { display: grid; gap: .25em; } #report textarea { min-height: 5em; resize: vertical; } #report .row { display: flex; justify-content: flex-end; gap: .4em; }
+#report button[type="submit"] { background: var(--go); color: var(--gofg); }
+
+/* ---- the menu (Tab): symbols down a red blade, a sheet for each ---- */
+#side { position: fixed; inset: 0; z-index: 10; font: 400 var(--fs)/1.42 var(--strip); color: var(--ink); text-align: left; background: rgba(29, 21, 18, .42); }
+#side > nav { position: absolute; left: 0; top: 0; bottom: 0; width: calc(212 * var(--u)); padding-top: calc(26 * var(--u)); display: grid; align-content: start; background: var(--red); clip-path: polygon(0 0, 100% 0, 58% 100%, 0 100%); animation: blade .16s ease-out; }
+@keyframes blade { from { transform: translateX(-100%); } }
+#side > nav button { display: flex; align-items: center; height: calc(72 * var(--u)); padding: 0 0 0 calc(40 * var(--u)); border: 0; background: none; color: var(--cream); font-size: calc(38 * var(--u)); cursor: pointer; }
+#side > nav button:hover { background: #8c1713; }
+#side > nav button.on { background: var(--cream); color: var(--red); }
+#side > nav button.ping { color: var(--gold); }
+#side-sheet { position: absolute; left: calc(168 * var(--u)); top: calc(36 * var(--u)); min-height: calc(420 * var(--u)); max-height: calc(100vh - 72 * var(--u)); width: calc(900 * var(--u)); max-width: calc(100vw - 190 * var(--u)); display: flex; flex-direction: column; background: var(--cream); clip-path: polygon(6% 0, 100% 0, 96.5% 100%, 0 100%); animation: pane .16s ease-out; }
+#side-sheet > header { display: flex; align-items: center; justify-content: space-between; padding: calc(20 * var(--u)) calc(58 * var(--u)) calc(6 * var(--u)) calc(92 * var(--u)); color: var(--red); }
+#side-sheet > header h2 { display: flex; align-items: center; gap: .35em; margin: 0; font: 700 calc(44 * var(--u))/1.2 var(--strip); }
+#side-close { display: grid; place-items: center; min-width: 40px; min-height: 40px; border: 0; background: none; color: var(--ink); font-size: calc(24 * var(--u)); cursor: pointer; } #side-close:hover { color: var(--red); }
+#side-pages { flex: 1; min-height: 0; overflow-y: auto; padding: calc(8 * var(--u)) calc(70 * var(--u)) calc(26 * var(--u)) calc(82 * var(--u)); scrollbar-width: thin; scrollbar-color: #8d7a63 transparent; }
+.page > :is(#jobs, #crew) > h2, #achpanel h2 { display: none; }
+body.trading #corner { top: auto; bottom: calc(20 * var(--u)); }
+body.reading #corner { max-width: max(150px, calc(100vw - 1076 * var(--u))); font-size: .9em; }
+body:is(.trading, .reading) #side-btn { display: none; }
+body.gaming #corner { top: auto; bottom: calc(20 * var(--u)); } body.gaming :is(#side-btn, #hotbar, #next-ach, #hint, #clock) { display: none; }
+.page h2 { margin: .2em 0 .4em; color: var(--red); font: 700 1.35em/1.3 var(--strip); }
+#page-map { display: grid; grid-template-columns: auto 1fr; gap: calc(24 * var(--u)); align-items: start; }
+body.nomap #minimap:not(.expanded) { display: none; }
+#minimap.expanded { position: static; width: min(calc(560 * var(--u)), calc(100vh - 190 * var(--u)), 78vw); height: min(calc(560 * var(--u)), calc(100vh - 190 * var(--u)), 78vw); border: 0; clip-path: none; cursor: default; }
+#map-clock { font-weight: 600; white-space: pre-line; } #map-clock b { display: block; font-size: 1.9em; color: var(--red); } #map-clock span { font-weight: 400; }
+#map-key { margin: 1em 0 0; padding: 0; list-style: none; columns: 1; font-size: .92em; } #map-key li { display: flex; gap: .55em; align-items: center; padding: .08em 0; } #map-key .sym { color: var(--red); font-size: 1.15em; }
+.job { display: flex; align-items: center; justify-content: space-between; gap: 1em; } .job.mine { box-shadow: inset calc(6 * var(--u)) 0 0 var(--red); } .job .pay { color: var(--red); font-weight: 700; } .job > :last-child { flex: none; }
+#achpanel { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); } #achpanel > div:first-child { grid-column: 1 / -1; } #achpanel .close { display: none; }
+#achpanel .ach { background: var(--sand); align-self: start; } #achpanel .ach.done { opacity: .55; } #achpanel .ach.next { box-shadow: inset calc(6 * var(--u)) 0 0 var(--red); }
+#achpanel .ach > button:first-child { width: 100%; justify-content: flex-start; margin: 0; padding: .4em .8em; background: none; color: inherit; text-align: left; } #achpanel .ach > button:first-child:hover { background: none; color: var(--red); }
+#achpanel .ico { width: 1.4em; font-size: 1.25em; color: var(--red); } #achpanel .name { flex: 1; } #achpanel .following { color: var(--red); font-size: .8em; }
+#achpanel .ach p { margin: 0; padding: 0 .9em .6em; } #achpanel .follow { margin: 0 .9em .7em; background: var(--red); color: var(--cream); }
+#page-team { display: grid; grid-template-columns: 1fr 1fr; gap: calc(36 * var(--u)); }
+#page-team ul, #page-team ol { margin: 0 0 .7em; padding: 0; list-style: none; counter-reset: rank; } #page-team li { display: flex; align-items: center; gap: .5em; padding: .28em 0; border-bottom: 1px solid var(--rule); }
+#page-team li .dist, #page-team li .score { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--soft); } #page-team li.dead { opacity: .55; }
+#leaderboard li { counter-increment: rank; } #leaderboard li::before { content: counter(rank); width: 1.3em; font-weight: 700; color: var(--red); } #leaderboard li .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink) !important; } #leaderboard li.me { font-weight: 700; }
+#team h2 { display: flex; justify-content: space-between; } .page .row { display: flex; flex-wrap: wrap; align-items: center; gap: .35em; margin-top: .3em; } .page .row select { flex: 1; min-width: 8em; }
+#crew { display: grid; grid-template-columns: 1fr 1fr; gap: calc(8 * var(--u)); align-items: start; } #crew > :is(.cost, .note) { grid-column: 1 / -1; } .hire .top { display: flex; justify-content: space-between; } .hire.away { opacity: .75; }
+#keys { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)) calc(30 * var(--u)); } #keys h2 { grid-column: 1 / -1; margin-bottom: 0; } #keys div { display: flex; gap: .7em; align-items: center; } #keys kbd { background: var(--ink); }
+#settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(36 * var(--u)); } #settings h3 { display: none; } #settings label { display: flex; align-items: center; justify-content: space-between; gap: .6em; min-height: 2.4em; border-bottom: 1px solid rgba(28, 21, 18, .18); cursor: pointer; }
+#settings input[type="range"] { width: 45%; } #settings input[type="checkbox"] { width: 1.25em; height: 1.25em; } #settings button { justify-content: flex-start; margin-top: .6em; } #mutes { grid-column: 1 / -1; } #mutes div { display: flex; align-items: center; justify-content: space-between; } #mutes button { margin-top: 0; }
+
+/* ---- the popup menu (right mouse button): symbols, the word for the one pointed at ---- */
+#pop { position: fixed; z-index: 11; display: grid; gap: calc(5 * var(--u)); justify-items: start; transform: rotate(-4.6deg); transform-origin: 0 0; }
+#pop button { display: flex; align-items: center; gap: .6em; height: max(34px, calc(46 * var(--u))); padding: 0 1.3em 0 .8em; margin-left: calc(var(--k) * -4 * var(--u)); border: 0; background: var(--ink); color: var(--cream); clip-path: var(--slant); font: 500 calc(var(--fs) * 1.1)/1 var(--strip); cursor: pointer; animation: blade .12s ease-out; }
+#pop .sym { font-size: 1.35em; } #pop b { display: none; font-weight: 500; white-space: nowrap; }
+#pop button:is(:hover, :focus-visible) { background: var(--red); outline: 0; } #pop button:is(:hover, :focus-visible) b { display: block; } #pop kbd { font: 500 .8em/1 var(--strip); opacity: .6; }
+
+/* ---- talking, the lock minigame, the casino: the same paper ---- */
+#talk { position: fixed; left: 50%; bottom: calc(118 * var(--u)); transform: translateX(-50%); z-index: 4; width: min(calc(700 * var(--u)), calc(100vw - 1rem)); min-width: min(320px, 98vw); box-sizing: border-box; background: var(--cream); color: var(--ink); font: 400 var(--fs)/1.42 var(--strip); box-shadow: calc(10 * var(--u)) calc(10 * var(--u)) 0 rgba(20, 8, 4, .5); }
+#talk header { width: max-content; max-width: 90%; margin-top: -1em; padding: .12em 1.8em .18em .9em; background: var(--red); color: var(--cream); font-weight: 700; font-size: 1.25em; clip-path: var(--slant); } #talk header small { margin-left: .5em; font-weight: 400; font-size: .75em; }
+#talk p { margin: 0; padding: .5em 1.1em .6em; min-height: 2.9em; color: var(--ink); font-size: 1.12em; text-align: left; }
+#talk .say { display: grid; grid-template-columns: 1fr 1fr; gap: .3em; padding: 0 1.1em 1em; } #talk button { font: 500 1em/1.25 var(--strip); min-height: 2.2em; padding: .3em .7em; border: 0; background: var(--sand); color: var(--ink); text-align: left; cursor: pointer; } #talk button:is(:hover, :focus-visible) { background: var(--red); color: var(--cream); } #talk button b { margin-right: .5em; color: var(--red); } #talk button:is(:hover, :focus-visible) b { color: var(--gold); }
+#skill { position: fixed; left: calc(50% - 372px); top: 46%; transform: translateY(-50%); z-index: 4; width: 292px; padding: 0 0 .6rem; text-align: center; background: var(--ink); color: var(--cream); font: 400 1rem/1.35 var(--strip); box-shadow: 8px 8px 0 rgba(20, 8, 4, .5); cursor: pointer; user-select: none; touch-action: none; }
+#skill > b { display: block; margin-bottom: .5rem; padding: .25rem; background: var(--red); font-size: 1.15rem; } #skill canvas { display: block; width: 260px; margin: 0 auto; } #skill .lamps { min-height: 1.5rem; font-size: 1.15rem; letter-spacing: .25em; } #skill .good { color: #6fce74; } #skill .bad { color: #ff6a55; margin-left: .4em; } #skill small { color: var(--sand); }
+#skill[data-flash="good"] { box-shadow: 0 0 0 4px #6fce74; } #skill[data-flash="bad"] { box-shadow: 0 0 0 4px #ff6a55; }
+#casino { font-family: var(--strip); border: 0; background: var(--ink); } #casino header { background: var(--red); color: var(--cream); font-size: 1.4rem; } #casino button { border-color: transparent; background: #4a2520; } #casino button.go { background: var(--red); border-color: transparent; } #casino .row > label { color: var(--sand); }
+#jailscreen div { font-family: var(--strip); background: var(--ink); }
+
+/* ---- phones: thumbs on the picture, the same sheets ---- */
+#touch-buttons { position: fixed; right: calc(.6rem + env(safe-area-inset-right)); bottom: calc(.8rem + env(safe-area-inset-bottom)); z-index: 3; display: flex; flex-direction: column; align-items: flex-end; gap: .35rem; }
+#touch-buttons button { display: flex; align-items: center; justify-content: center; gap: .3em; min-width: 2.9rem; height: 2.75rem; padding: 0 .7rem; border: 0; background: rgba(29, 21, 18, .6); color: var(--cream); font: 600 .95rem/1 var(--strip); clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); }
+#touch-buttons button .sym { font-size: 1.3em; }
+#touch-buttons button.big { width: 3.9rem; height: 3.3rem; font-size: 1.4rem; font-weight: 700; background: rgba(184, 36, 26, .8); }
+#touch-buttons button.down { background: var(--cream); color: var(--red); }
+body.touch .slot { touch-action: none; } body.touch .slot .key, body.touch #hint, body.touch #side-btn b { display: none; }
+body.touch #hotbar { bottom: calc(.5rem + env(safe-area-inset-bottom)); } body.touch #stamina { bottom: 4.6rem; } body.touch #fuel-gauge { bottom: 5.2rem; }
+body.touch #minimap:not(.expanded) { width: 104px; height: 104px; } body.touch #clock { top: 114px; }
+body.touch :is(#clock span, #next-ach), body.touch:is(.trading, .reading) #touch-buttons { display: none; } body.touch #vitals { top: 9.4rem; bottom: auto; } body.touch #chat { left: 112px; top: 0; bottom: auto; width: min(250px, calc(100vw - 15rem)); } body.touch #chat.open { z-index: 13; } body.touch #chat-log { max-height: 20vh; }
+body.touch #side-btn { min-width: 48px; min-height: 44px; } body.touch #talk { bottom: auto; top: 3.2rem; } body.touch #skill { left: 50%; top: 3.4rem; transform: translateX(-50%); } body.touch #prisonbar { top: auto; bottom: 8.5rem; }
+body.touch #paintbar { bottom: calc(5.4rem + env(safe-area-inset-bottom)); } body.touch #paintbar button { width: 2rem; height: 2rem; }
+body.touch :is(#bodypanel, #furnishpanel, #garagepanel, #trunk) { bottom: 4.6rem; }
+@media (max-width: 700px) and (orientation: portrait) {
+  .sheet.theirs, body.trading :is(#furnishpanel, #trunk) { left: 0; right: 0; top: 0; width: auto; max-height: 56vh; } #yours { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 42vh; }
+  #side > nav { right: 0; bottom: auto; width: auto; height: auto; padding: 0; grid-auto-flow: column; clip-path: none; } #side > nav button { height: 50px; padding: 0; justify-content: center; font-size: 22px; }
+  #side-sheet { left: 0; right: 0; top: 50px; bottom: 0; max-height: none; width: auto; max-width: none; clip-path: none; } #side-sheet > header { padding: .4rem 1rem; } #side-pages { padding: .4rem 1rem 1.2rem; }
+  body.reading #corner { top: auto; bottom: 1rem; max-width: 80vw; } body.reading .told { background: var(--ink); color: var(--cream); }
+  #page-map, #page-team, #achpanel, #crew, #keys, #settings { grid-template-columns: 1fr; } #talk .say { grid-template-columns: 1fr; } #jobhud, #storyhud { top: 9rem; max-width: 94vw; } #map-key { columns: 2; }
+}
+@media (max-height: 520px) and (orientation: landscape) { #side > nav { padding-top: 0; } #side > nav button { height: calc(100vh / 9); font-size: 22px; } #page-map { grid-template-columns: auto 1fr; } }
+@media (prefers-reduced-motion: reduce) { .sheet, #yours, #side > nav, #side-sheet, #pop button, .told, #hp.low, #side-btn.ping { animation: none; } #vitals > div, .slot, #next-ach { transition: none; } }
+@media (hover: none) { #pop b { display: block; } }

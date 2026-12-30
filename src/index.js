@@ -37,7 +37,7 @@ const voiceIps = new Map(); // address -> voice connections open
 // ---- HTTP (page, map editor API, health checks) ----------------------------
 
 // Game modules the map editor runs in the browser, so placed buildings look exactly like the game's.
-const SHARED_MODULES = new Set(['/src/game/buildings.js', '/src/game/terrain.js', '/src/game/water.js', '/src/utils/math.js']);
+const SHARED_MODULES = new Set(['/src/game/buildings.js', '/src/game/terrain.js', '/src/game/water.js', '/src/utils/math.js', '/public/film.js', '/public/symbols.js', '/public/hud.js', '/public/ui.css']);
 const MAX_MAP_BYTES = 4 * 1024 * 1024;
 const MAX_SOUND_BYTES = 30 * 1024 * 1024; // a few minutes of music
 const sounds = new SoundStore();
@@ -183,7 +183,7 @@ const server = http.createServer(async (req, res) => {
     return res.end(landingPage);
   }
   if (req.method === 'GET' && SHARED_MODULES.has(req.url)) {
-    res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': `text/${req.url.endsWith('.css') ? 'css' : 'javascript'}; charset=utf-8`, 'cache-control': 'no-cache' });
     return res.end(readFileSync(new URL(`..${req.url}`, import.meta.url)));
   }
   if (req.method === 'GET' && req.url === '/map') {

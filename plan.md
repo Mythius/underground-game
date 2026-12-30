@@ -135,7 +135,7 @@ The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the t
 - **Russian roulette,** in the back room, 2 to 6 at the table. The loser really dies and the last one left takes the pot. *Chosen:* you may spin the cylinder once, or walk out and lose your bet.
 - The house plays you as often as you like, however much you win (the owner's decision). *Chosen:* winnings are paid in cash. Leaving a running game loses the bet.
 
-## Next: asked for on 28 December 2026, not started
+## Next: asked for on 28 and 29 December 2026, not started
 
 The owner's list for later. Ask the open questions before building.
 
@@ -145,6 +145,14 @@ The owner's list for later. Ask the open questions before building.
 4. **New dialogue for the traders,** different on each level.
 5. **The key to the underground bunker entrance is permanent.** Today a guard's key is used up on one trapdoor. From now on, once you have it, it sits outside your inventory, on the left of the screen, and you can go in and out any time. *Open: do you keep it after dying, and after leaving the game?*
 6. **Gun shops get a shooting range.** *Open: just practice, or scores, bets and prizes?*
+7. **Bodies turn into skeletons** after a couple of seasons, then disappear. (Today a body is gone after 10 minutes, and there are at most 60 at once; a season is 40 minutes, so bodies would stay much longer.) *Open: can a skeleton still be looted, does it still get you wanted, and how many may there be at once?*
+8. **Items lying on the ground disappear** after a while. *Open: how long, and does anything stay for good?*
+9. **Cars left without petrol look weathered** after a couple of seasons: faded, rusty, dusty. *Open: players' own cars too, and does filling up or a repaint make them new again?*
+10. **An X marks the spot where you last died,** on the map and on the ground. *Open: does it go when you reach it, and does everyone see it or only you?*
+11. **Screen effects** for low health, drowning and being on fire.
+12. **Screen shake** when a large monster is chasing you and when you crash your car. *Settings needs a switch to turn shake and flashes off: they make some people ill.*
+13. **A complete rework of the UI and popups,** so it looks like a game on Steam and not an .io game. Being talked over with the owner (29 December 2026). Proposed: a real main menu; a nearly empty screen while playing; one big Tab screen with pages in place of separate popups; one layout for every shop, bank and trader; drawn icons in place of emoji; one style of message in one corner. **The owner agreed and added:** symbols over text, popup menus and side menus, and several loading screens and a main menu that move like propaganda films (a leader with his arm outstretched while troops march, war airships over the city, men swinging hammers one after another with sparks). Four styles were mocked up to choose from: Poster (slanted red and cream), Papers (passport, coupons, cardboard file), Control panel (metal, dials, lamps) and Quiet (thin white symbols, almost no boxes). **Chosen 29 December 2026: Poster, for every screen.** Built (30 December 2026): every screen. First the main menu and the loading screens (`public/film.js` draws the three moving posters, `public/symbols.js` the symbols: `sym('heart')`, or `<i data-sym="heart">`; the styles are under "the main menu and the loading screens" in `public/index.html`, sizes in `--u`). Then the game itself: its look is `public/ui.css`, what shows and when is `public/hud.js`. Health, money, the hotbar, the clock's small print, key hints and the next achievement slide away when nothing about them changes. Tab is the menu (bag, map, property, jobs, achievements, team, goons, keys, settings; M, J, T and B open their own page), the right mouse button a small popup of what you can do now, Q the trunk while driving. Every shop, trader, bank, cabinet and trunk has theirs on the left and yours on the right. Messages all come through `tell()` in one corner. Emoji in panels and on the canvas are turned into symbols (`EMOJI` in `public/symbols.js`): a new emoji needs a line there. The wanted stars stay off the screen on purpose (you know from the sirens). Not done: a real phone (only Chrome's phone mode was tried). The mock-up is in `docs/reference/ui-styles/`.
+14. **Less lag.** Measured on 29 December 2026: the server needs about 1 ms of its 33 ms a step with 20 players, so working out only the parts near players would gain nothing. The browser keeps 60 fps on the owner's PC and 44 in town with the processor slowed 4 times. Proposed: a low graphics setting, and drawing complicated things once and reusing them. *Open: what the lag looks like, where, and on which computer.*
 
 ## What was checked
 

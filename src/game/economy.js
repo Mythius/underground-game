@@ -677,6 +677,7 @@ export class Economy {
           stock: Math.floor(e.stock),
           buy: this.sells(market, g) ? (market.work && market.owner && viewer && (market.owner === viewer || market.owner.id === viewer.id) ? 0 : this.buyPrice(market, g)) : null, // (the owner takes his own stock free)
           sell: this.buys(market, g) ? this.sellPrice(market, g) : null,
+          ...(market.kind === 'gas' && g === 'fuel' && { pump: this.buyPrice(market, g) }), // (what a tenth of a tank costs: refuel)
           trend: (() => {
             const before = market.lastPrices?.[g];
             if (!before) return 0;
