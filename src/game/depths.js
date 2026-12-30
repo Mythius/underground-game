@@ -23,15 +23,47 @@ const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 /** How much of each world starts as rock (before it's smoothed into caverns): less, and it's more open. */
 const ROCK = { ocean: 0.41, jungle: 0.42, lava: 0.41, frozen: 0.43 };
 
-/** How far (x, y) is from the line through `points`. */
-function lineDistance(points, x, y) {
-  let best = Infinity;
+/**
+ * The landmarks of each world: places worth finding, with a clearing dug round them and chests in it (one of them
+ * rich). `build(put, chest, out, x, y)` sets one out about (x, y), all of it within SITE of there.
+ */
+const SITE = 560;
+const LANDMARKS = {
+  ocean: [
+    { name: 'The wreck of the “Kolkhoznik”', build(put, chest, out) { put('wreck', -300, -36, 440, 176, { solid: true, part: 0 }); put('wreck', 300, 40, 440, 176, { solid: true, part: 1 }); chest(0, -60, true); chest(6, 70); out.airs.push({ x: 0, y: 0, r: 150 }); } },
+    { name: 'The drowned village', build(put, chest, out) { put('dome', 0, -210, 210, 210, { solid: true }); for (const [x, y] of [[-330, -60], [320, -40], [-210, 230], [230, 240]]) put('ruin', x, y, 180, 136, { solid: true }); chest(0, -60, true); chest(-90, 110); chest(100, 120); out.airs.push({ x: 0, y: 30, r: 150 }); } },
+  ],
+  jungle: [
+    { name: 'The lost Antonov', build(put, chest) { put('plane', 0, 0, 560, 600); put('blocker', 0, 0, 520, 84, { solid: true }); chest(-170, 110, true); chest(150, -110); } },
+    { name: 'The nesting ground', build(put, chest) { put('greatnest', 0, 0, 280, 250); for (let k = 0; k < 7; k++) put('nest', Math.cos(k * 0.898) * 340, Math.sin(k * 0.898) * 300, 100, 90); put('dinobones', -190, -160, 150, 80, { a: 0.6 }); put('dinobones', 210, 170, 150, 80, { a: 2.4 }); chest(0, -190, true); chest(-210, 90); chest(220, 40); } },
+  ],
+  lava: [
+    { name: 'The ruined fortress', build(put, chest) {
+      for (const [x, y, w, h] of [[0, -300, 520, 46], [-300, 0, 46, 520], [300, 0, 46, 520], [-190, 300, 140, 46], [190, 300, 140, 46]]) put('rampart', x, y, w, h, { solid: true });
+      for (const [x, y] of [[-300, -300], [300, -300], [-300, 300], [300, 300]]) put('tower', x, y, 116, 116, { solid: true });
+      chest(0, -200, true); chest(-190, -60); chest(190, -60);
+    } },
+    { name: 'Drilling rig No. 13', build(put, chest) { put('rig', 0, -40, 260, 260, { solid: true }); put('hut', -320, 120, 190, 110, { solid: true }); put('hut', 330, 60, 190, 110, { solid: true }); chest(-10, 190, true); chest(210, -200); } },
+  ],
+  frozen: [
+    { name: 'Polar station “Vostok-9”', build(put, chest, out) {
+      for (const [x, y] of [[-280, -170], [0, -240], [280, -160]]) put('hut', x, y, 190, 110, { solid: true });
+      put('mast', -330, 150, 64, 64, { solid: true }); put('crawler', 270, 170, 190, 100, { solid: true }); put('campfire', 0, 40, 40, 40, { solid: true });
+      chest(-110, -80, true); chest(120, -70); out.warms.push({ x: 0, y: 40, r: 230 });
+    } },
+    { name: 'The icebreaker “Lenin’s Path”', build(put, chest, out) { put('wreck', -300, -30, 440, 176, { solid: true, part: 0, ice: true }); put('wreck', 300, 34, 440, 176, { solid: true, part: 1, ice: true }); chest(0, -60, true); chest(6, 70); out.ices.push({ x: 0, y: 0, r: 520 }); } },
+  ],
+};
+
+/** Is (x, y) within `reach` of the line through `points`? */
+function nearLine(points, x, y, reach) {
   for (let i = 0; i + 1 < points.length; i++) {
-    const [ax, ay] = points[i], [bx, by] = points[i + 1], dx = bx - ax, dy = by - ay;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
-    best = Math.min(best, Math.hypot(x - ax - dx * t, y - ay - dy * t));
+    const [ax, ay] = points[i], [bx, by] = points[i + 1];
+    if ((ax < x - reach && bx < x - reach) || (ax > x + reach && bx > x + reach) || (ay < y - reach && by < y - reach) || (ay > y + reach && by > y + reach)) continue;
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    if ((x - ax - dx * t) ** 2 + (y - ay - dy * t) ** 2 < reach * reach) return true;
   }
-  return best;
+  return false;
 }
 
 /**
@@ -61,6 +93,15 @@ export function generateDepth(theme, seed = config.depths.seed) {
     }
     g = next;
   }
+  // Clearings for the landmarks, well apart (those that turn out to be cut off are dropped below).
+  const more = (n / 84) ** 2, side = n / 84; // (how much more room than the 84 cells the numbers below were worked out for)
+  let sites = [];
+  for (let k = 0; k < 400 && sites.length < cfg.landmarks * 2; k++) {
+    const cx = ri(9, n - 10), cy = ri(9, n - 10);
+    if (sites.some((s) => (s.cx - cx) ** 2 + (s.cy - cy) ** 2 < (k < 200 ? 30 : 20) ** 2)) continue;
+    sites.push({ cx, cy });
+    for (let y = cy - 6; y <= cy + 6; y++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.hypot(x - cx, y - cy) < 5.2 + rnd() * 1.2) g[at(x, y)] = 1;
+  }
   const seen = new Uint8Array(n * n);
   let biggest = [];
   for (let i = 0; i < g.length; i++) {
@@ -72,23 +113,30 @@ export function generateDepth(theme, seed = config.depths.seed) {
   }
   g.fill(0);
   for (const i of biggest) g[i] = 1;
+  sites = sites.filter((s) => g[at(s.cx, s.cy)]).slice(0, cfg.landmarks).map((s) => ({ ...s, x: (s.cx + 0.5) * CELL, y: (s.cy + 0.5) * CELL }));
 
   // How many cells each floor cell is from the rock.
   const clear = new Int16Array(n * n).fill(-1), q = [];
   for (let i = 0; i < g.length; i++) if (!g[i]) { clear[i] = 0; q.push(i); }
   for (let h = 0; h < q.length; h++) for (const [dx, dy] of SIDES) { const x = (q[h] % n) + dx, y = ((q[h] / n) | 0) + dy; if (x >= 0 && y >= 0 && x < n && y < n && clear[at(x, y)] < 0) { clear[at(x, y)] = clear[q[h]] + 1; q.push(at(x, y)); } }
-  /** Steps from cell i to everywhere. */
-  const walk = (i) => {
-    const d = new Int32Array(n * n).fill(-1), w = [i];
-    d[i] = 0;
-    for (let h = 0; h < w.length; h++) for (const [dx, dy] of SIDES) { const j = w[h] + dy * n + dx; if (g[j] && d[j] < 0) { d[j] = d[w[h]] + 1; w.push(j); } }
+  /** Steps from cell i (or whichever's nearest of several) to everywhere, but not through `shut` cells. */
+  const walk = (i, shut = null) => {
+    const d = new Int32Array(n * n).fill(-1), w = Array.isArray(i) ? [...i] : [i];
+    for (const j of w) d[j] = 0;
+    for (let h = 0; h < w.length; h++) for (const [dx, dy] of SIDES) { const j = w[h] + dy * n + dx; if (g[j] && d[j] < 0 && !shut?.[j]) { d[j] = d[w[h]] + 1; w.push(j); } }
     return d;
   };
   const mid = (i) => ({ x: ((i % n) + 0.5) * CELL, y: (((i / n) | 0) + 0.5) * CELL });
 
   // ---- what goes where: each thing keeps its distance from the ones before it ----
-  const taken = []; // { x, y, r }
-  const free = (x, y, r) => taken.every((t) => Math.hypot(t.x - x, t.y - y) >= t.r + r);
+  const taken = sites.map((s) => ({ x: s.x, y: s.y, r: SITE + 160 })); // { x, y, r }
+  const free = (x, y, r) => { // (asked hundreds of thousands of times: plain sums)
+    for (let k = 0; k < taken.length; k++) { const t = taken[k], dx = t.x - x, dy = t.y - y, reach = t.r + r; if (dx * dx + dy * dy < reach * reach) return false; }
+    return true;
+  };
+  const atSite = (x, y, m = 0) => sites.some((s) => (s.x - x) ** 2 + (s.y - y) ** 2 < (SITE + m) ** 2);
+  const shut = new Uint8Array(n * n); // rivers keep out of the clearings
+  for (const i of biggest) { const x = ((i % n) + 0.5) * CELL, y = (((i / n) | 0) + 0.5) * CELL; if (atSite(x, y, 180)) shut[i] = 1; }
   const cells = [...biggest];
   for (let i = cells.length - 1; i > 0; i--) { const j = ri(0, i); [cells[i], cells[j]] = [cells[j], cells[i]]; }
   /** An open spot at least `room` cells from the rock and `r` clear of everything placed so far, best by `score`; it's taken, then. */
@@ -96,11 +144,12 @@ export function generateDepth(theme, seed = config.depths.seed) {
     let best = -1, bs = -Infinity;
     for (const i of cells) {
       if (clear[i] < room) continue;
+      const s = score ? score(i) : 0;
+      if (s <= bs) continue; // (the sum's cheaper than looking round, so that's first)
       const p = mid(i);
       if (!free(p.x, p.y, r)) continue;
-      if (!score) { best = i; break; }
-      const s = score(i);
-      if (s > bs) [best, bs] = [i, s];
+      [best, bs] = [i, s];
+      if (!score) break;
     }
     if (best < 0) return null;
     const p = mid(best);
@@ -122,7 +171,8 @@ export function generateDepth(theme, seed = config.depths.seed) {
 
   // The traders' camps: a man, his tent and a lantern, a few cells of safe ground round them.
   for (let c = 0; c < cfg.camps; c++) {
-    const s = spot(3, 700, c === 0 ? (i) => -Math.abs(steps[i] - 14) : null, 520);
+    // (the first near the way in, the others spread about)
+    const s = c === 0 ? spot(3, 500, (i) => -Math.abs(steps[i] - 14), 520) : spot(3, 1900, null, 520) ?? spot(3, 1300, null, 520) ?? spot(3, 700, null, 520);
     if (!s) break;
     traders.push({ x: s.x, y: s.y });
     thing('blocker', s.x, s.y, 32, 32, { solid: true });
@@ -134,7 +184,9 @@ export function generateDepth(theme, seed = config.depths.seed) {
 
   // ---- each world's own ground ----
   const river = (from, to, width) => { // winding from one cell to another, cell by cell (their middles, a corner cut here and there)
-    const d = walk(to), points = [];
+    let d = walk(to, shut);
+    if (d[from] < 0) d = walk(to);
+    const points = [];
     let i = from;
     for (let guard = 0; i !== to && guard < 4000; guard++) {
       points.push(mid(i));
@@ -146,15 +198,41 @@ export function generateDepth(theme, seed = config.depths.seed) {
     return { points: points.filter((p, k) => k === 0 || k === points.length - 1 || k % 2 === 0).map((p) => [Math.round(p.x), Math.round(p.y)]), width };
   };
   const rivers = [], lakes = [];
-  const keepClear = (r) => ({ x, y }, m) => taken.every((t) => Math.hypot(t.x - x, t.y - y) > r + m);
+  /** Adds to `list` ({ x, y, r }) till nowhere's more than `most` cells' walk from one. */
+  const within = (list, most, make) => {
+    for (let guard = 0; guard < 80; guard++) {
+      const d = walk(list.map((o) => at(Math.floor(o.x / CELL), Math.floor(o.y / CELL))));
+      let worst = -1;
+      for (const i of cells) if (clear[i] >= 1 && !shut[i] && d[i] > most && (worst < 0 || d[i] > d[worst])) worst = i;
+      if (worst < 0) return;
+      const p = mid(worst);
+      taken.push({ ...p, r: 190 });
+      make(p);
+    }
+  };
+  /** The landmarks, one kind and the other by turns, their chests with them. */
+  const build = () => {
+    out.landmarks = sites.map((s, k) => {
+      const L = LANDMARKS[theme][k % LANDMARKS[theme].length], here = { airs: [], warms: [], ices: [] };
+      L.build((k2, x, y, w, h, extra) => thing(k2, s.x + x, s.y + y, w, h, extra), (x, y, rich = false) => {
+        const c = { x: Math.round(s.x + x - 30), y: Math.round(s.y + y - 20), w: 60, h: 40 };
+        decor.push({ k: 'chest', ...c, solid: true, seed: ri(0, 9999), rich });
+        cabinets.push({ ...c, rot: 0, rich });
+      }, here);
+      for (const key of ['airs', 'warms', 'ices']) for (const o of here[key]) out[key]?.push({ x: s.x + o.x, y: s.y + o.y, r: o.r });
+      return { x: s.x, y: s.y, r: SITE, name: L.name };
+    });
+  };
 
   if (theme === 'ocean') {
     out.airs = traders.map((t) => ({ x: t.x, y: t.y, r: 270 }));
     out.airs.push({ x: up.x, y: up.y, r: 170 });
-    for (let k = 0; k < 16; k++) { const s = spot(1, 420, null, 190); if (s) out.airs.push({ x: s.x, y: s.y, r: ri(100, 140) }); }
+    build();
+    for (let k = 0; k < 14 * more; k++) { const s = spot(1, 420, null, 190); if (s) out.airs.push({ x: s.x, y: s.y, r: ri(100, 140) }); }
+    within(out.airs, cfg.airWithin, (p) => out.airs.push({ x: p.x, y: p.y, r: ri(100, 140) }));
     if (down) thing('sub', down.x + 40, down.y - 330 < CELL * 3 ? down.y + 330 : down.y - 330, 520, 130); // the submarine that found the trench first
     out.leaves = [];
-    for (const i of cells) if (out.leaves.length < 120 && rnd() < 0.16) { const p = mid(i), r = ri(60, 105); if (free(p.x, p.y, r)) out.leaves.push({ x: p.x, y: p.y, r }); }
+    for (const i of cells) if (out.leaves.length < 120 * more && rnd() < 0.16) { const p = mid(i), r = ri(60, 105); if (free(p.x, p.y, r)) out.leaves.push({ x: p.x, y: p.y, r }); }
     for (const i of cells) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 90, y = p.y + (rnd() - 0.5) * 90, r = rnd();
       if (!free(x, y, 60)) continue;
@@ -165,18 +243,18 @@ export function generateDepth(theme, seed = config.depths.seed) {
     }
   }
   if (theme === 'jungle') {
+    build();
     const ends = [];
-    for (let k = 0; k < 6; k++) { const s = spot(1, 300, null, 0); if (s) ends.push(s.i); }
+    for (let k = 0; k < 6 * side; k++) { const s = spot(1, 300, null, 0); if (s) ends.push(s.i); }
     for (let k = 0; k + 1 < ends.length; k += 2) rivers.push(river(ends[k], ends[k + 1], 96));
     rivers.push(river(up.i, ends[0] ?? down.i, 96)); // (the trench comes out in the river)
-    for (let k = 0; k < 4; k++) { const s = spot(3, 380, null, 330); if (s) lakes.push({ x: s.x, y: s.y, r: ri(190, 270) }); }
-    const wet = (x, y, m) => rivers.some((r) => lineDistance(r.points, x, y) < r.width / 2 + m) || lakes.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + m);
-    const onCamp = keepClear(0);
+    for (let k = 0; k < 4 * more; k++) { const s = spot(3, 380, null, 330); if (s) lakes.push({ x: s.x, y: s.y, r: ri(190, 270) }); }
+    const wet = (x, y, m) => rivers.some((r) => nearLine(r.points, x, y, r.width / 2 + m)) || lakes.some((l) => (l.x - x) ** 2 + (l.y - y) ** 2 < (l.r + m) ** 2);
     out.leaves = [];
     for (const i of cells) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 80, y = p.y + (rnd() - 0.5) * 80, r = rnd();
-      if (traders.some((t) => Math.hypot(t.x - x, t.y - y) < 260) || passages.some((t) => Math.hypot(t.x - x, t.y - y) < 230) || !onCamp({ x: -9e9, y: -9e9 }, 0)) continue;
-      if (r < 0.17 && out.leaves.length < 170) { const s = ri(65, 120); if (!wet(x, y, s * 0.4)) out.leaves.push({ x: Math.round(x), y: Math.round(y), r: s }); }
+      if (traders.some((t) => Math.hypot(t.x - x, t.y - y) < 260) || passages.some((t) => Math.hypot(t.x - x, t.y - y) < 230) || atSite(x, y, 60)) continue;
+      if (r < 0.17 && out.leaves.length < 170 * more) { const s = ri(65, 120); if (!wet(x, y, s * 0.4)) out.leaves.push({ x: Math.round(x), y: Math.round(y), r: s }); }
       else if (r < 0.28) { if (!wet(x, y, 50) && clear[i] >= 1) thing('jungletree', x, y, 54, 54, { solid: true, r: ri(120, 190) }); }
       else if (r < 0.4) thing('fern', x, y, ri(50, 80), ri(50, 80));
       else if (r < 0.43) { if (!wet(x, y, 40)) thing('glowshroom', x, y, 44, 44); }
@@ -187,12 +265,13 @@ export function generateDepth(theme, seed = config.depths.seed) {
   }
   if (theme === 'lava') {
     out.lavas = [];
-    for (let k = 0; k < 34; k++) { const s = spot(2, 260, null, 0); if (s) { const r = Math.min(ri(130, 340), clear[s.i] * CELL * 0.75); if (!taken.slice(0, -1).some((t) => t.r > 0 && Math.hypot(t.x - s.x, t.y - s.y) < r + 330)) { out.lavas.push({ x: s.x, y: s.y, r: Math.round(r) }); taken.at(-1).r = r * 0.7; } } }
+    build();
+    for (let k = 0; k < 34 * more; k++) { const s = spot(2, 260, null, 0); if (s) { const r = Math.min(ri(130, 340), clear[s.i] * CELL * 0.75); if (!taken.slice(0, -1).some((t) => t.r > 0 && Math.hypot(t.x - s.x, t.y - s.y) < r + 330)) { out.lavas.push({ x: s.x, y: s.y, r: Math.round(r) }); taken.at(-1).r = r * 0.7; } } }
     const ends = [];
-    for (let k = 0; k < 8; k++) { const s = spot(1, 320, null, 0); if (s) ends.push(s.i); }
+    for (let k = 0; k < 8 * side; k++) { const s = spot(1, 320, null, 0); if (s) ends.push(s.i); }
     out.lavaRivers = [];
     for (let k = 0; k + 1 < ends.length; k += 2) out.lavaRivers.push(river(ends[k], ends[k + 1], 90));
-    const hot = (x, y, m) => out.lavas.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + m) || out.lavaRivers.some((r) => lineDistance(r.points, x, y) < (r.width / 2) * cfg.lava.surge + m);
+    const hot = (x, y, m) => out.lavas.some((l) => (l.x - x) ** 2 + (l.y - y) ** 2 < (l.r + m) ** 2) || out.lavaRivers.some((r) => nearLine(r.points, x, y, (r.width / 2) * cfg.lava.surge + m));
     out.hot = hot;
     const hotCell = new Uint8Array(n * n); // (cells too near it to walk through)
     for (const i of biggest) { const p = mid(i); hotCell[i] = hot(p.x, p.y, 70) ? 1 : 0; }
@@ -229,14 +308,12 @@ export function generateDepth(theme, seed = config.depths.seed) {
   }
   if (theme === 'frozen') {
     out.ices = [];
-    for (let k = 0; k < 20; k++) { const s = spot(3, 330, null, 0); if (s) { const r = Math.min(ri(200, 430), clear[s.i] * CELL * 0.85); if (!traders.some((t) => Math.hypot(t.x - s.x, t.y - s.y) < r + 330)) { out.ices.push({ x: s.x, y: s.y, r: Math.round(r) }); taken.at(-1).r = r; } } }
     out.warms = traders.map((t) => ({ x: t.x, y: t.y, r: 300 }));
-    for (let k = 0; k < 12; k++) {
-      const s = spot(1, 480, null, 260);
-      if (!s) continue;
-      out.warms.push({ x: s.x, y: s.y, r: 210 });
-      if (k % 2) thing('hotspring', s.x, s.y, 170, 150); else thing('campfire', s.x, s.y, 40, 40, { solid: true });
-    }
+    build();
+    for (let k = 0; k < 20 * more; k++) { const s = spot(3, 330, null, 0); if (s) { const r = Math.min(ri(200, 430), clear[s.i] * CELL * 0.85); if (!traders.some((t) => Math.hypot(t.x - s.x, t.y - s.y) < r + 330)) { out.ices.push({ x: s.x, y: s.y, r: Math.round(r) }); taken.at(-1).r = r; } } }
+    const warm = (s) => { out.warms.push({ x: s.x, y: s.y, r: 210 }); if (out.warms.length % 2) thing('hotspring', s.x, s.y, 170, 150); else thing('campfire', s.x, s.y, 40, 40, { solid: true }); };
+    for (let k = 0; k < 11 * more; k++) { const s = spot(1, 480, null, 260); if (s) warm(s); }
+    within(out.warms, cfg.warmWithin, warm);
     for (const i of cells) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 90, y = p.y + (rnd() - 0.5) * 90, r = rnd();
       if (!free(x, y, 40) || out.ices.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + 40)) continue;
@@ -263,7 +340,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
     // Thin crust beside the lava, off the beaten track: it holds you a moment, then it doesn't.
     for (const i of cells) {
       const p = mid(i);
-      if (out.crusts.length < 70 && !ways.has(i) && rnd() < 0.5 && hot(p.x, p.y, 120) && !hot(p.x, p.y, 10) && free(p.x, p.y, 80)) out.crusts.push({ x: p.x - CELL / 2, y: p.y - CELL / 2, w: CELL, h: CELL });
+      if (out.crusts.length < 70 * more && !ways.has(i) && rnd() < 0.5 && hot(p.x, p.y, 120) && !hot(p.x, p.y, 10) && free(p.x, p.y, 80)) out.crusts.push({ x: p.x - CELL / 2, y: p.y - CELL / 2, w: CELL, h: CELL });
       else {
         const r = rnd(), x = p.x + (rnd() - 0.5) * 80, y = p.y + (rnd() - 0.5) * 80;
         if (hot(x, y, 50) || !free(x, y, 40) || out.bridges.some((b) => x > b.x - 40 && x < b.x + b.w + 40 && y > b.y - 40 && y < b.y + b.h + 40)) continue;
@@ -282,9 +359,13 @@ export function generateDepth(theme, seed = config.depths.seed) {
   };
 }
 
+const dug = new Map(); // (always the same, so each is only dug once)
+
 /** One of the deep worlds, as a map the World can be built from. */
 export function depthMap(theme) {
-  const layout = generateDepth(theme), size = layout.cols * CELL;
+  const key = `${theme} ${config.depths.size} ${config.depths.seed}`;
+  if (!dug.has(key)) dug.set(key, generateDepth(theme));
+  const layout = structuredClone(dug.get(key)), size = layout.cols * CELL;
   return { version: 1, width: size, height: size, roads: [], rivers: layout.rivers, lakes: layout.lakes, trails: [], buildings: [], trees: [], forests: [], lamps: [], vehicles: [], npcs: [], atms: [], lots: [], underground: layout };
 }
 
@@ -304,6 +385,21 @@ export class Depths {
     this.burnt = new Map(); // leaves burnt off (their index) -> seconds till they've grown back
     this.surge = 0; // 0–1: how far the lava rivers have risen
     this.time = 0;
+    // Cells with lava in them, or that a risen river could reach: only there is it worth working out.
+    this.hotCells = null;
+    if (layout.lavas) {
+      const { cols, rows } = layout, reach = CELL * 0.71, wide = config.depths.lava.surge / 2;
+      this.hotCells = new Uint8Array(cols * rows);
+      const mark = (x0, y0, x1, y1, near) => {
+        for (let cy = Math.max(0, Math.floor(y0 / CELL)); cy <= Math.min(rows - 1, Math.floor(y1 / CELL)); cy++) for (let cx = Math.max(0, Math.floor(x0 / CELL)); cx <= Math.min(cols - 1, Math.floor(x1 / CELL)); cx++) if (near((cx + 0.5) * CELL, (cy + 0.5) * CELL)) this.hotCells[cy * cols + cx] = 1;
+      };
+      for (const l of layout.lavas) mark(l.x - l.r, l.y - l.r, l.x + l.r, l.y + l.r, (x, y) => Math.hypot(l.x - x, l.y - y) < l.r + reach);
+      for (const r of layout.lavaRivers) for (let i = 0; i + 1 < r.points.length; i++) {
+        const ends = r.points.slice(i, i + 2), xs = ends.map((p) => p[0]), ys = ends.map((p) => p[1]), m = r.width * wide;
+        mark(Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m, (x, y) => nearLine(ends, x, y, m + reach));
+      }
+      for (const c of layout.crusts) mark(c.x + 1, c.y + 1, c.x + c.w - 1, c.y + c.h - 1, () => true);
+    }
   }
 
   /** Where someone coming in from `from` arrives: beside that passage (or the way up, by default). */
@@ -332,11 +428,11 @@ export class Depths {
 
   inLava(x, y) {
     const l = this.layout;
-    if (!l.lavas || l.bridges.some((b) => inRect(b, x, y))) return false;
+    if (!l.lavas || !this.hotCells[Math.floor(y / CELL) * l.cols + Math.floor(x / CELL)] || l.bridges.some((b) => inRect(b, x, y))) return false;
     if (this.crusts.some((c) => c.state === 2 && inRect(c, x, y))) return true;
     if (inCircle(l.lavas, x, y)) return true;
     const wide = 1 + (config.depths.lava.surge - 1) * this.surge;
-    return l.lavaRivers.some((r) => lineDistance(r.points, x, y) < (r.width / 2) * wide);
+    return l.lavaRivers.some((r) => nearLine(r.points, x, y, (r.width / 2) * wide));
   }
 
   onIce(x, y) {

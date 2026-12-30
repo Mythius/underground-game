@@ -1,3 +1,4 @@
+import { CHERRIES, REEL } from './chance.js';
 import { config } from '../config.js';
 import { PLACEABLE } from './furnishing.js';
 import { VoiceRelay } from '../net/voice.js';
@@ -8,6 +9,7 @@ import { Environment } from './Environment.js';
 import { Teams } from './teams.js';
 import { World, createWorld } from './World.js';
 import { makeWeapon } from './entities.js';
+import { checkFor } from './skillchecks.js';
 import { ACHIEVEMENTS, earn, fromMessage, fromState } from './achievements.js';
 import { WARDROBE, coalMined, drank, fitLook, fromMessage as wardrobeFromMessage, smuggled, unlock, wardrobeOf } from './wardrobe.js';
 
@@ -140,6 +142,7 @@ export class Room {
     const town = this.kind !== 'underground' && !this.world.depths; // (no rain underground, and its lake never freezes; the tutorial's always winter)
     this.world.gripScale = town ? 1 - (1 - config.environment.rainGrip) * this.env.intensity('rain') : 1;
     this.world.frozen = town && this.env.season.name === 'winter';
+    this.world.gameTime = this.env.time;
     this.world.night = this.env.isNight;
     this.world.dayClock = this.env.clock; // seconds into the day (meal times at the prison)
     this.world.dayNumber = Math.floor(this.env.time / this.env.cycle);
@@ -246,6 +249,7 @@ export class Room {
     }
     for (const e of this.world.economy.events.splice(0)) this.broadcast({ t: ServerMsg.NEWS, ...e });
     if (this.world.railway && this.world.tick % 10 === 0) this.broadcast({ t: ServerMsg.TRAIN, ...this.world.railway.state() });
+    this.#sendCasino();
     for (const e of this.world.police.events.splice(0)) {
       const client = this.#clientForPlayer(e.player);
       const { player, ...rest } = e;
@@ -615,18 +619,21 @@ export class Room {
         sellBack: config.warehouses.sellBack,
         layouts: [...this.world.warehouses.all.values()].map((w) => w.layout()),
       },
+      casino: { ...this.world.casino.describe(), inUse: this.world.casino.overview(), bets: config.casino.bets, memory: config.casino.memory, darts: { pays: config.casino.darts.pays, turns: config.casino.darts.turns }, tafl: config.casino.tafl.pays, wheel: { inside: config.casino.wheel.inside, outside: config.casino.wheel.outside }, slots: { bets: config.casino.slots.bets, reel: REEL.map((s) => [s.face, s.pays]), cherries: CHERRIES[2] }, seats: config.casino.roulette.seats, reach: config.casino.reach },
       bank: { atms: this.world.atms, tellers: this.world.tellers, atmReach: config.economy.atmReach, tellerReach: config.economy.bankReach },
       terrain: {
         roads: this.world.roads,
         paths: this.world.paths,
         trails: this.world.trails,
-        trees: this.world.trees,
+        trees: this.world.trees.map((t) => [t.x, t.y, t.canopy, t.seed]), // (thousands of them: the client puts the trunks back)
+        mountains: this.world.mountains, // round the edge of the map (see mountains.js)
         forests: this.world.forests,
         water: this.world.water,
         rails: this.world.rails,
         lamps: this.world.lamps,
         atms: this.world.atms,
         blocks: this.world.blocks,
+        billboards: this.world.billboards, // the big propaganda ones: [{ x, y, w, h, art, roof? }]
         dumpsters: this.world.dumpsters,
         vents: this.world.vents, // sewer vents (E: inspect — the client makes something up)
         lots: this.world.lots,
@@ -683,6 +690,7 @@ export class Room {
     } else if (client.player) {
       // Logging off alive: what they carry goes with the account (not onto the ground).
       const p = client.player;
+      this.world.casino.leaving(p); // (before what they carry is saved)
       if (p.alive && p.account?.id && !p.account.guest) {
         this.#saveCarried(p);
         p.cash = 0;
@@ -946,6 +954,31 @@ export class Room {
   }
 
   /** A bit of spraying (streetart.js). */
+  casino(client, msg) {
+    const p = client.player;
+    if (!p?.alive) return;
+    const error = this.world.casino.action(p, msg);
+    if (error) client.send({ t: ServerMsg.ERROR, code: error });
+  }
+
+  /** Whatever's changed at the casino's tables: to everyone at one, and a glance across the room for the rest. */
+  #sendCasino() {
+    const c = this.world.casino;
+    if (!c.tables.length) return;
+    for (const { x, y } of c.bangs.splice(0)) this.broadcast({ t: ServerMsg.CASINO, bang: [Math.round(x), Math.round(y)] });
+    for (const client of this.clients) {
+      const p = client.player?.alive ? client.player : null, t = p?.atTable, key = t ? `${t.id}:${t.version}` : null;
+      if (client.casinoSent === key || (!key && !client.casinoSent)) continue;
+      client.casinoSent = key;
+      client.send(t ? { t: ServerMsg.CASINO, ...c.view(p) } : { t: ServerMsg.CASINO, table: -1 });
+    }
+    if (this.world.tick % 6) return;
+    const tables = c.overview(), now = JSON.stringify(tables);
+    if (now === (this.casinoShown ?? '[]')) return;
+    this.casinoShown = now;
+    this.broadcast({ t: ServerMsg.CASINO, tables });
+  }
+
   paint(client, msg) {
     const p = client.player;
     if (!p?.alive) return;
@@ -1171,7 +1204,7 @@ export class Room {
     this.inspect(client, msg.action === 'deliver' ? rail.station.id : -rail.station.id);
   }
 
-  /** F tapped away from anything robbable: pickpocketing. (Robbing is F held — see the input.) Also bribes. */
+  /** F away from anything robbable: pickpocketing. (Robbing is F too — see the input.) Stopping the marker in the minigame. Also bribes, and stopping someone for a talk. */
   crimeAction(client, msg) {
     const p = client.player;
     if (!p?.alive) return;
@@ -1180,14 +1213,10 @@ export class Room {
       if (error) client.send({ t: ServerMsg.ERROR, code: error });
       return;
     }
-    const told = this.world.tutorial?.pickpocket(p); // (Katya: she has your money)
-    if (told) {
-      if (told.amount) client.send({ t: ServerMsg.POLICE, kind: 'stole', amount: told.amount, unnoticed: false });
-      return;
-    }
-    const result = this.world.pickpocket(p);
-    if (typeof result === 'string') client.send({ t: ServerMsg.ERROR, code: result });
-    else if (result?.amount !== undefined) client.send({ t: ServerMsg.POLICE, kind: 'stole', amount: result.amount, unnoticed: result.unnoticed, food: result.food });
+    if (msg.t === 'skill') return this.world.police.skillClick(p, msg.n, msg.at);
+    if (msg.t === 'talk' && !msg.id) return this.world.townsfolk.hush(p);
+    const error = msg.t === 'talk' ? this.world.townsfolk.talk(p, msg.id) : this.world.police.startPickpocket(p);
+    if (error) client.send({ t: ServerMsg.ERROR, code: error });
   }
 
   /** Q to drop, and trunk actions. */
@@ -1269,7 +1298,8 @@ export class Room {
       prison: me.jailed?.prison ? [me.jailed.coal, me.jailed.quota, me.jailed.bail] : 0, // [coal in, quota, bail]
       carry: me.carrying?.id ?? 0, // the body you're carrying
       hidden: me.hidden ? 1 : 0, // in a dumpster
-      rob: me.robbing ? [me.robbing.kind, Math.round((me.robbing.elapsed / me.robbing.sec) * 1000) / 1000, me.robbing.sec] : null, // [kind, progress, seconds]
+      talk: me.talkingTo?.id ?? 0, // the townsperson I'm talking to
+      rob: me.robbing ? checkFor(me.robbing) : null, // the minigame I'm in (see skillchecks.js)
       arrest: Math.round(me.arrest * 100) / 100,
       // The vehicle whose trunk counts as yours: [id, type, slots as [good, qty] | [gunType, ammo, 'gun'] | ['rod', 1, 'rod'] | null].
       trunk: (() => {

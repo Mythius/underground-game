@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { NAMES, PEOPLE, TALK_GROUP } from './smalltalk.js';
 
 // What NPCs say, in speech bubbles over their heads. Every kind of line has built-in defaults (here);
 // the dialogue editor (next to the sound editor, admin password) replaces any of them, and the
@@ -9,12 +10,14 @@ import { fileURLToPath } from 'node:url';
 export const DIALOGUE_FILE = fileURLToPath(new URL('../data/dialogue.json', import.meta.url));
 const MAX_LINES = 40;
 const MAX_CHARS = 90;
+const LONG_CHARS = 240; // (talking to someone: there's a box for it, not a bubble)
 
 /** The catalogue: groups of line kinds, each with when it's said and its built-in lines. */
 export const DIALOGUE = [
+  TALK_GROUP,
   { group: 'Townsfolk', kinds: [
-    { id: 'greet', name: 'Greeting', note: 'Sometimes, as you walk past.', lines: ['Privet.', 'Good day.', 'Zdravstvuyte.', 'Cold one today.', 'Watch where you walk.', 'Got a light?', 'Spare a few roubles?', 'Hm.'] },
-    { id: 'chatter', name: 'Chatter', note: 'Now and then, to nobody in particular.', lines: ['Bread went up again…', 'They still haven\'t paid my pension.', 'My cousin\'s selling jeans, cheap.', 'Where is that bus?', 'Everything costs dollars now.', 'Did you see the match?', 'Such times, such times.'] },
+    { id: 'greet', name: 'Greeting', note: 'Once in a while, as you walk past.', lines: ['Privet.', 'Good day.', 'Zdravstvuyte.', 'Cold one today.', 'Watch where you walk.', 'Got a light?', 'Spare a few roubles?', 'Hm.'] },
+    { id: 'chatter', name: 'Chatter', note: 'Every few minutes at most, to nobody in particular.', lines: ['Bread went up again…', 'They still haven\'t paid my pension.', 'My cousin\'s selling jeans, cheap.', 'Where is that bus?', 'Everything costs dollars now.', 'Did you see the match?', 'Such times, such times.'] },
     { id: 'fight', name: 'Attacked — fighting back', note: 'You hit or shot them and they swing their purse at you.', lines: ['Hooligan!', 'Get away from me!', 'Take that!', 'Shame on you!', 'I\'ll show you!'] },
     { id: 'robbed', name: 'Robbed — caught you', note: 'They felt you lift their wallet (pickpocketing from the front) and come at you.', lines: ['Thief! Give it back!', 'My wallet! You!', 'I saw that, you crook!', 'Pickpocket! Hey!'] },
     { id: 'flee', name: 'Running away', note: 'Running for the Militsiya after a fight or a crime.', lines: ['Militsiya! Help!', 'Help! Robbery!', 'Somebody call the police!', 'Murderer!'] },
@@ -31,8 +34,8 @@ export const DIALOGUE = [
     { id: 'station', name: 'Freight clerk — hello', lines: ['The train is late. As always.', 'Freight? I can arrange it.'] },
     { id: 'smuggler', name: 'Smuggler — hello', lines: ['…You didn\'t see me.', 'Psst. Got something special.'] },
     { id: 'bye', name: 'Goodbye (any of them)', note: 'You walk away from a counter.', lines: ['Come again.', 'All the best.', 'Poka.', 'Goodbye.'] },
-    { id: 'robShop', name: 'Shopkeeper — being robbed', note: 'While you empty their till (hold F).', lines: ['Take it, take it! Just don\'t shoot!', 'Please, I have a family!', 'The Militsiya will hear of this!', 'Here — it\'s all there is!'] },
-    { id: 'robBank', name: 'Bank teller — being robbed', note: 'While you rob the bank (hold F).', lines: ['Don\'t hurt anyone!', 'The alarm is already ringing!', 'Take the money and go!', 'You won\'t get far.'] },
+    { id: 'robShop', name: 'Shopkeeper — being robbed', note: 'While you empty their till (F).', lines: ['Take it, take it! Just don\'t shoot!', 'Please, I have a family!', 'The Militsiya will hear of this!', 'Here — it\'s all there is!'] },
+    { id: 'robBank', name: 'Bank teller — being robbed', note: 'While you rob the bank (F).', lines: ['Don\'t hurt anyone!', 'The alarm is already ringing!', 'Take the money and go!', 'You won\'t get far.'] },
   ] },
   { group: 'Underground', kinds: [
     { id: 'miner', name: 'Old miner — muttering', note: 'The old miner in his cave underground, as you walk up and every so often while you stay near: mostly nonsense.', lines: [
@@ -95,7 +98,7 @@ export const DIALOGUE = [
       'We walk the same loop all day. Watch which way we face, then move.',
       'Past the wire the tower boys shoot anyone wanted. Run straight and don\'t stop.',
       'You\'re only free once the towers can\'t reach you. Fall before that and you\'re back here.',
-      'At night your cell door locks, but it can be picked. Hold F. Quietly.',
+      'At night your cell door locks, but it can be picked. Press F. Quietly.',
       'Run, and the warden keeps whatever he\'s holding for you. Gone for good.',
       'Got friends? At night they can pick a cell lock for you too.',
       'Or just dig your coal. Slower, but nobody shoots at you.',
@@ -129,11 +132,11 @@ export const DIALOGUE = [
 const KINDS = new Map(DIALOGUE.flatMap((g) => g.kinds).map((k) => [k.id, k]));
 
 /** Cleans what the editor sends: one line per entry, no control characters, trimmed, not too long or too many. */
-function clean(lines) {
+function clean(lines, most = MAX_CHARS) {
   if (!Array.isArray(lines)) return null;
   const out = lines
     .filter((l) => typeof l === 'string')
-    .map((l) => l.replace(/[\p{C}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS))
+    .map((l) => l.replace(/[\p{C}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, most))
     .filter(Boolean)
     .slice(0, MAX_LINES);
   return out.length ? out : null;
@@ -158,13 +161,13 @@ export class DialogueStore {
   /** What the client needs: the catalogue (with defaults) and the replacements. */
   list() {
     const custom = Object.fromEntries(Object.entries(this.custom).filter(([k]) => KINDS.has(k)));
-    return { groups: DIALOGUE, custom };
+    return { groups: DIALOGUE, custom, names: NAMES, people: PEOPLE };
   }
 
   /** Replace `kind`'s lines. Returns an error string, or null. */
   set(kind, lines) {
     if (!KINDS.has(kind)) return 'unknown kind of line';
-    const ok = clean(lines);
+    const ok = clean(lines, KINDS.get(kind).long ? LONG_CHARS : MAX_CHARS);
     if (!ok) return 'give it at least one line';
     this.custom[kind] = ok;
     this.#save();

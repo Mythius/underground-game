@@ -101,9 +101,9 @@ export function isSwimming(water, roads, x, y, frozen = false) {
   return waterDistance(frozen ? { rivers: water.rivers, lakes: [] } : water, x, y).d < 0 && !onRoad(roads, x, y);
 }
 
-/** On a frozen lake (only in winter). */
-export function onIce(water, x, y, frozen) {
-  return frozen && water.lakes.some((l) => Math.hypot(x - l.x, y - l.y) < l.r);
+/** On a frozen lake (only in winter), and not on a road that crosses it. */
+export function onIce(water, roads, x, y, frozen) {
+  return frozen && water.lakes.some((l) => Math.hypot(x - l.x, y - l.y) < l.r) && !onRoad(roads, x, y);
 }
 
 /** Pushes circle c ({x, y, r}) back onto land unless it's on a bridge. Returns true if it moved. */

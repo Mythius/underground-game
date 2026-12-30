@@ -11,6 +11,7 @@ import { World } from './game/World.js';
 import { createReadStream } from 'node:fs';
 import { config } from './config.js';
 import { RoomManager } from './game/RoomManager.js';
+import { depthMap } from './game/depths.js';
 import { createWorld } from './game/World.js';
 import { saveMap, validateMap } from './game/mapFile.js';
 import { Client } from './net/Client.js';
@@ -27,6 +28,7 @@ const accounts = new AccountStore();
 // Owned warehouses are saved too, in the first room (normally the only one).
 const rooms = new RoomManager({ onBankChange: (account) => !account.guest && accounts.setBank(account.id, account.bank), store: accounts });
 rooms.warm();
+for (const theme of config.depths.order) depthMap(theme); // (dug now, so nobody waits while someone goes down)
 const playingAccounts = new Map(); // account id -> client, so one account can't play twice at once
 const clients = new Set();
 const voice = new VoiceRelay(clients);
@@ -529,6 +531,8 @@ function handleMessage(client, msg) {
       client.room?.inventoryAction(client, msg);
       break;
     case ClientMsg.PICKPOCKET:
+    case ClientMsg.SKILL:
+    case ClientMsg.TALK:
     case ClientMsg.BRIBE:
       client.room?.crimeAction(client, msg);
       break;
@@ -591,6 +595,9 @@ function handleMessage(client, msg) {
       break;
     case ClientMsg.PAINT:
       client.room?.paint(client, msg);
+      break;
+    case ClientMsg.CASINO:
+      client.room?.casino(client, msg);
       break;
     case ClientMsg.CROWS:
       client.room?.crows(client);

@@ -358,6 +358,80 @@
     #crimebar .bar { height: 10px; border-radius: 5px; background: rgba(0, 0, 0, .6); overflow: hidden; margin-top: .3rem; border: 1px solid rgba(255, 255, 255, .3); }
     #crimebar .bar i { display: block; height: 100%; background: #f4c430; }
     #crimebar.arrest .bar i { background: #e6194b; }
+    /* The minigame for robbing and picking pockets and locks. */
+    #skill { position: fixed; left: calc(50% + 70px); top: 46%; transform: translateY(-50%); z-index: 4; width: 292px; padding: 0 0 .5rem; text-align: center; background: rgba(28, 21, 18, .94);
+      border: 2px solid #57453a; box-shadow: 6px 6px 0 rgba(0, 0, 0, .4); color: #f3e4c6; cursor: pointer; user-select: none; touch-action: none; }
+    #skill b { display: block; margin-bottom: .5rem; padding: .3rem; background: #b3261e; color: #f8edd4; font-size: .95rem; }
+    #skill canvas { display: block; width: 260px; margin: 0 auto; }
+    #skill .lamps { min-height: 1.5rem; font-size: 1.15rem; letter-spacing: .25em; }
+    #skill .good { color: #6fce74; }
+    #skill .bad { color: #ff6a55; margin-left: .4em; }
+    #skill small { display: block; padding: 0 .5rem; color: #c2ac95; }
+    #skill[data-flash="good"] { border-color: #6fce74; }
+    #skill[data-flash="bad"] { border-color: #ff6a55; }
+    body.touch #skill { left: 50%; top: 3.4rem; transform: translateX(-50%); }
+    /* The casino's tables. */
+    #casino { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; width: min(720px, calc(100vw - 1rem)); max-height: calc(100vh - 1rem); overflow-y: auto; box-sizing: border-box;
+      background: #241318; border: 2px solid #c9a24a; box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); color: #f3e4c6; user-select: none; }
+    #casino header { display: flex; align-items: center; gap: .8rem; padding: .45rem .9rem; background: #b3261e; color: #f8edd4; font-weight: 700; font-size: 1.1rem; }
+    #casino header span { flex: 1; font-weight: 400; font-size: .9rem; }
+    #casino header button { padding: .15rem .6rem; }
+    #casino .floor { padding: .8rem .9rem 1rem; }
+    #casino p { margin: 0 0 .7rem; color: #e9d9bb; max-width: 62ch; line-height: 1.4; text-align: left; }
+    #casino button { font: inherit; padding: .4rem .8rem; border: 1px solid #6e4a2f; border-radius: 0; background: #351d23; color: #f3e4c6; cursor: pointer; }
+    #casino button:hover:not(:disabled), #casino button:focus-visible { border-color: #f4c430; background: #4a2931; }
+    #casino button.on { background: #f4c430; border-color: #f4c430; color: #241318; font-weight: 700; }
+    #casino button.go { background: #b3261e; border-color: #e2574c; font-weight: 700; font-size: 1.05rem; padding: .5rem 1.4rem; }
+    #casino button:disabled { opacity: .45; cursor: default; }
+    #casino .row { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; margin: 0 0 .7rem; }
+    #casino .row > label { width: 6.2rem; color: #cdb38c; text-align: left; }
+    #casino .row small { opacity: .8; }
+    #casino .seats { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .6rem; }
+    #casino .seats div { padding: .25rem .7rem; border: 1px solid #6e4a2f; background: #351d23; }
+    #casino .seats div.turn { border-color: #f4c430; box-shadow: inset 0 -3px 0 #f4c430; }
+    #casino .seats div.out { opacity: .5; text-decoration: line-through; }
+    #casino .seats b { margin-left: .45rem; color: #f4c430; }
+    #casino .cards { display: grid; gap: .45rem; justify-content: center; }
+    #casino .cards button { width: clamp(3rem, 11vw, 5.1rem); aspect-ratio: 4 / 5; padding: 0; font-size: clamp(1.5rem, 5vw, 2.5rem); line-height: 1; border: 2px solid #c9a24a;
+      background: repeating-linear-gradient(45deg, #8b1a1a 0 7px, #a32626 7px 14px); }
+    #casino .cards button.up { background: #f6efdc; animation: cardflip .18s; }
+    #casino .cards button.found { background: #cfe3bd; border-color: #6fae5a; opacity: .65; }
+    @keyframes cardflip { from { transform: scaleX(.1); } }
+    #casino canvas { display: block; margin: 0 auto; max-width: 100%; touch-action: none; cursor: pointer; }
+    #casino .clock { height: 8px; margin: 0 0 .7rem; background: #0e0709; }
+    #casino .clock i { display: block; height: 100%; background: #f4c430; }
+    #casino .end { margin: .6rem 0 0; padding: .7rem .9rem; border-left: 5px solid #c9a24a; background: #351d23; text-align: left; }
+    #casino .end b { display: block; font-size: 1.15rem; }
+    #casino .end .row { margin: .6rem 0 0; }
+    #casino .wheelroom { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .8rem; margin: 0 0 .7rem; }
+    #casino .wheelroom canvas { margin: 0; cursor: default; }
+    #casino .cloth { display: grid; grid-template-columns: repeat(14, minmax(23px, 31px)); grid-auto-rows: 38px; gap: 2px; padding: 5px; background: #1f5a34; border: 2px solid #c9a24a; }
+    #casino .cloth button { position: relative; padding: 0; border: 1px solid rgba(243, 228, 198, .45); background: #1f5a34; color: #fff; font-size: .85rem; font-weight: 700; }
+    #casino .cloth button.r { background: #b3261e; }
+    #casino .cloth button.b { background: #1b1714; }
+    #casino .cloth button.hit { outline: 3px solid #f4c430; z-index: 1; }
+    #casino .cloth button:disabled { opacity: 1; }
+    #casino .cloth i { position: absolute; right: -3px; bottom: -4px; z-index: 2; min-width: 1.3rem; padding: 0 .2rem; border-radius: 1rem; background: #f4c430; color: #241318; font: 700 .68rem/1.25rem system-ui, sans-serif; }
+    #casino .cloth i.theirs { right: auto; left: -3px; bottom: auto; top: -4px; min-width: .7rem; height: .7rem; background: #7db2ee; }
+    #casino .past span { display: inline-block; min-width: 1.7rem; padding: .1rem 0; text-align: center; background: #1b1714; color: #fff; font-weight: 700; }
+    #casino .past span.r { background: #b3261e; } #casino .past span.z { background: #2f7d43; }
+    #casino .pays { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem .9rem; margin: .6rem 0 .8rem; color: #f4c430; font-weight: 700; }
+    #casino .raise { flex: 1 1 11rem; accent-color: #f4c430; }
+    #casino .big { min-height: 1.6rem; font-size: 1.1rem; font-weight: 700; color: #f4c430; }
+    #casino .say { min-height: 2.8rem; }
+    @media (max-width: 560px) { #casino .rules { display: none; } #casino .wheelroom { gap: .4rem; } #casino .wheelroom canvas { width: 165px !important; } #casino .row button { padding: .3rem .55rem; } #casino .cloth { grid-template-columns: repeat(14, 1fr); width: 100%; box-sizing: border-box; padding: 3px; gap: 1px; } #casino .cloth button { font-size: .75rem; } #casino .row > label { width: 100%; } #casino .floor { padding: .6rem .6rem .8rem; } }
+    @media (prefers-reduced-motion: reduce) { #casino .cards button.up { animation: none; } }
+    /* Talking to someone (E on a townsperson). */
+    #talk { position: fixed; left: 50%; bottom: 7.6rem; transform: translateX(-50%); z-index: 4; width: min(560px, calc(100vw - 1.5rem)); box-sizing: border-box; background: rgba(28, 21, 18, .95);
+      border: 2px solid #57453a; box-shadow: 6px 6px 0 rgba(0, 0, 0, .4); color: #f3e4c6; }
+    #talk header { padding: .35rem .8rem; background: #b3261e; color: #f8edd4; font-weight: 700; }
+    #talk header small { margin-left: .5rem; font-weight: 400; opacity: .85; }
+    #talk p { margin: 0; padding: .75rem .8rem .5rem; color: #fbf1da; text-align: left; max-width: none; min-height: 2.9em; font-size: 1.02rem; line-height: 1.45; }
+    #talk .say { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: 0 .8rem .7rem; }
+    #talk button { font: inherit; font-size: .9rem; text-align: left; padding: .4rem .6rem; border: 1px solid #57453a; border-radius: 0; background: #2b211c; color: #f3e4c6; cursor: pointer; }
+    #talk button:hover, #talk button:focus-visible { background: #43332a; border-color: #f4c430; }
+    #talk button b { color: #f4c430; margin-right: .5rem; }
+    body.touch #talk { bottom: auto; top: 3.2rem; }
     #prisonbar { position: fixed; top: 3.2rem; left: 50%; transform: translateX(-50%); z-index: 3; padding: .45rem .9rem; border-radius: 0;
       background: rgba(28, 21, 18, .82); color: #f3e4c6; font-size: .85rem; font-weight: 600; border: 1px solid #8a8f96; text-align: center;
       max-width: min(30rem, calc(100vw - 2rem)); pointer-events: none; }
@@ -719,10 +793,10 @@
     <span><b>Shift</b> sprint (in a car: drift)</span>
     <span><b>click</b> shoot</span>
     <span><b>R</b> reload</span>
-    <span><b>E</b> use</span>
+    <span><b>E</b> use, talk to people</span>
     <span><b>Q</b> drop</span>
     <span><b>click</b> to work (with a site's tool)</span>
-    <span><b>hold F</b> rob / tap F pickpocket</span>
+    <span><b>F</b> rob, pick a lock or a pocket</span>
     <span><b>E</b> loot body, F carry/dump</span>
     <span><b>E</b> hide in dumpster</span>
     <span><b>hold X</b> drop 500 ₽</span>
@@ -812,6 +886,9 @@
   <div id="storyhud" hidden><span></span><button type="button" id="storyskip" title="Leave the story and go straight to town">Skip tutorial ⏭</button></div>
   <div id="storyfade" hidden><p></p></div>
   <div id="wanted" hidden></div>
+  <section id="casino" aria-label="Casino" hidden><header><b></b><span></span><button type="button">Leave</button></header><div class="floor"></div></section>
+  <section id="talk" aria-label="Talking" hidden><header></header><p aria-live="polite"></p><div class="say"></div></section>
+  <div id="skill" hidden><b></b><canvas width="260" height="190"></canvas><div class="lamps"></div><small>Click or F: stop it in the green</small></div>
   <div id="crimebar" hidden><span></span><div class="bar"><i></i></div></div>
   <div id="prisonbar" hidden><span></span><div class="bar"><i></i></div><small>Dig coal at the coal face, tip it into the bunker by the boiler house · or pay the warden at the gatehouse · back in your cell at lights out · slop at the kitchen when the bell rings</small></div>
   <div id="jailscreen" hidden><div>🔒 In jail <span id="jail-time"></span><small>You couldn't make bail. You'll be let out when your time's up.</small></div></div>
@@ -1065,13 +1142,14 @@
         for (const at of b.prison?.cellDoors ?? []) if (b.doors.length) prisonCells.doors.add(b.doors.reduce((best, x) => (Math.hypot(x.x + x.w / 2 - at.x, x.y + x.h / 2 - at.y) < Math.hypot(best.x + best.w / 2 - at.x, best.y + best.h / 2 - at.y) ? x : best)).id);
       }
       prisonCells.locked = Boolean(msg.prisonLocked);
-      terrain = { ...terrain, ...msg.terrain };
+      terrain = { ...terrain, ...msg.terrain, trees: msg.terrain.trees.map(([x, y, canopy, seed]) => ({ x, y, canopy, seed, trunk: { x: x - 9, y: y - 9, w: 18, h: 18 } })) };
+      terrain.peaks = mountainRects(terrain.mountains);
       under = msg.underground ? prepUnderground(msg.underground) : null;
       storyWelcome(msg);
       floodCfg = msg.flood ?? floodCfg;
       flood = null;
       rats.list = []; // (the last world's rats)
-      solidGroups = [...buildings, ...[...terrain.trees.map((t) => t.trunk), ...(terrain.rails ?? []), ...(terrain.blocks ?? []), ...(under?.rocks ?? [])].map((rect) => ({ ...rect, walls: [rect] })), ...(under?.doors ?? []).map((d) => ({ x: d.x, y: d.y, w: d.w, h: d.h, walls: [], doors: [d] })),
+      solidGroups = [...buildings, ...[...terrain.peaks, ...terrain.trees.map((t) => t.trunk), ...(terrain.rails ?? []), ...(terrain.blocks ?? []), ...(under?.rocks ?? [])].map((rect) => ({ ...rect, walls: [rect] })), ...(under?.doors ?? []).map((d) => ({ x: d.x, y: d.y, w: d.w, h: d.h, walls: [], doors: [d] })),
         ...(under?.decor ?? []).filter((d) => d.k === 'tnt').map((d) => ({ x: d.x, y: d.y, w: d.w, h: d.h, walls: [], doors: [d] }))]; // (a crate of dynamite: solid till it goes off — d.open)
       doorReach = msg.doorReach ?? doorReach;
       if (msg.vehicles) ({ types: vehicleTypes, reach: vehicleReach, boost: carBoost = carBoost, knockDecay = knockDecay } = msg.vehicles);
@@ -1084,6 +1162,7 @@
       if (msg.furnish) Object.assign(furn, msg.furnish);
       if (msg.shop) shop = msg.shop;
       if (msg.bank) bankData = msg.bank;
+      if (msg.casino) { casinoCfg = msg.casino; casinoUse = msg.casino.inUse ?? []; cas = null; casinoEl.hidden = true; casUi.key = ''; }
       if (msg.goods) econ.goods = msg.goods;
       if (msg.cargo) econ.cargo = msg.cargo;
       if (msg.factories) econ.factories = msg.factories;
@@ -1233,6 +1312,9 @@
           explosions.push({ x: msg.x, y: msg.y, start: performance.now() });
           sfx('explosion', msg);
           break;
+        case 'casino':
+          casinoMessage(msg);
+          break;
         case 'paint':
           onPaint(msg);
           break;
@@ -1305,6 +1387,7 @@
           else if (msg.kind === 'cop_arrested') { sfx('busted'); toast(`🚔 Officer ${msg.by} arrested you — ${msg.jail}s in jail${msg.seized ? ` · ${msg.seized} illegal items seized` : ''}`); }
           if (msg.kind === 'cop_fired') { sfx('error'); toast('🚔 You broke the law — you\'ve been thrown out of the Militsiya. Badge and uniform gone.'); }
           if (msg.kind === 'newcomer_fined') { sfx('busted'); toast(`🚔 ${msg.by ? `Officer ${msg.by} caught you` : 'The Militsiya caught you'} — fined ${money(msg.amount)}`); }
+          if (msg.kind === 'paint_fined') { sfx('error'); toast(msg.amount > 0 ? `🎨 Someone saw you spraying: fined ${money(msg.amount)}` : "🎨 Someone saw you spraying. You've nothing to fine you", 3000); }
           if (msg.kind === 'cop_fined') { sfx('error'); toast(`🚔 Officer ${msg.by} fined you ${money(msg.amount)}`); }
           if (msg.kind === 'illegal_gun_seen') toast('🚨 A cop saw the unregistered gun in your hand!');
           if (msg.kind === 'holdup') { sfx('alarm'); toast(`🔫 A gangster's got you at gunpoint — stand still for ${msg.sec}s and he takes half your cash. You've ${msg.grace ?? 8}s to stop moving; shoot and he opens fire.`); }
@@ -1363,7 +1446,10 @@
           if (msg.kind === 'site_income') { sfx('coin'); toast(`🏞 Your land made ${money(msg.amount)} (into your bank)`); }
           if (msg.kind === 'picked') toast('🔓 Lock picked — the doors stay unlocked for a minute and a half');
           if (msg.kind === 'picked_car') toast('🔓 Car unlocked — E to get in');
-          if (msg.kind === 'rob_stopped') toast('Robbery abandoned — you have to keep holding F');
+          if (msg.kind === 'rob_stopped') toast('You gave up on it');
+          if (msg.kind === 'pick_failed') { sfx('skillMiss'); toast(`${msg.what === 'lockpick' || msg.what === 'carpick' ? '🔧 The pick slips and the lock jams' : '💥 You fumbled it'} — steady your hands for ${msg.sec} s before another go`, 4500); }
+          if (msg.kind === 'pocket_missed') { sfx('skillMiss'); toast(msg.who === 'katya' ? '👛 Katya slaps your hand away: "Too slow! Try again."' : '👛 They felt your hand in their pocket!'); }
+          if (msg.kind === 'pocket_felt') { sfx('skillMiss'); toast('👛 Someone just tried to pick your pocket!'); }
           if (msg.kind === 'robbed') { sfx('coin'); toast(`💰 Got away with ${money(msg.amount)}`); }
           if (msg.kind === 'stole') { sfx('pickpocket'); toast((msg.amount ? `👛 Lifted ${money(msg.amount)}` : msg.food ? '👛 No cash' : '👛 Their pockets were empty') + (msg.food ? ` · and a ${(shop.menu[msg.food]?.name ?? 'snack').toLowerCase()}` : '') + (msg.unnoticed ? ' — they never noticed' : '')); }
           if (msg.kind === 'pickpocketed') toast(`👛 Someone picked your pocket: −${money(msg.amount)}`);
@@ -2014,10 +2100,18 @@
     const vodkaCarried = () => inv.reduce((n, w) => n + (w?.[0] === 'goods' && w[1] === 'vodka' ? w[2] : 0), 0);
     /** The trader in reach (there's one in most bunkers), or null. */
     const nearTrader = (extra = 0) => (me && under?.traders?.find((t, i) => !flood?.gone.has(i) && Math.hypot(t.x - me.x, t.y - me.y) < 100 + radiusOf(me.mass) + extra)) || null; // (not one who's left for the flood)
+    /** What a trader in the deep worlds knows of the way on down (or of the beast at the bottom): roughly which way, how far. */
+    function wayHint() {
+      const t = nearTrader(60), to = under?.theme && (under.passages.find((p) => p.k === 'down') ?? under.lair);
+      if (!t || !to) return '';
+      const way = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][(Math.round(Math.atan2(to.y - t.y, to.x - t.x) / (Math.PI / 4)) + 8) % 8];
+      const d = Math.hypot(to.x - t.x, to.y - t.y), far = d < 4500 ? 'Not far.' : d < 11000 ? 'A good walk.' : 'A very long way.';
+      return `<br>"${under.lair ? 'The Master of the Ice? His lair is' : 'The way down? They say it is'} to the ${way}. ${far}"`;
+    }
     function renderTrader() {
       const vodka = traderVodka = vodkaCarried();
       shopEl.querySelector('h2').textContent = '🕴️ The trader';
-      shopEl.querySelector('.sub').innerHTML = `"Vodka only. No roubles." You have <b>${vodka}</b> bottle${vodka === 1 ? '' : 's'} of vodka.`;
+      shopEl.querySelector('.sub').innerHTML = `"Vodka only. No roubles." You have <b>${vodka}</b> bottle${vodka === 1 ? '' : 's'} of vodka.${wayHint()}`;
       shopEl.querySelector('.close').textContent = `E or Esc to close · 1–${Math.min(9, trades.length)} to trade`;
       document.getElementById('shop-fuel').replaceChildren();
       shopItems.replaceChildren(...trades.map(([id, price], i) => {
@@ -2361,7 +2455,7 @@
     };
     const placeEl = document.getElementById('place');
     const fuelEl = document.getElementById('fuel-gauge');
-    const RAW_NAMES = { station: '🚂 Freight station', logging: '🌲 Lumberyard', farm: '🌾 Farm', mine: '⛏️ Mine', oilwell: '🛢️ Oil field', scrapyard: '🔩 Scrapyard', quarry: '🏖️ Quarry', market: '🏪 Market', gas: '⛽ Gas station', gunstore: '🔫 Gun store', dealership: '🚗 Car dealer', bar: '🍺 Bar — hire goons, guards, hitmen', police: '🚔 Militsiya — join the force', prison: '⛓ Gulag — the warden (bail, sentences)', laundry: '🧺 Laundry' };
+    const RAW_NAMES = { station: '🚂 Freight station', logging: '🌲 Lumberyard', farm: '🌾 Farm', mine: '⛏️ Mine', oilwell: '🛢️ Oil field', scrapyard: '🔩 Scrapyard', quarry: '🏖️ Quarry', market: '🏪 Market', gas: '⛽ Gas station', gunstore: '🔫 Gun store', dealership: '🚗 Car dealer', bar: '🍺 Bar — hire goons, guards, hitmen', casino: '🎰 Casino — poker, roulette, slots, darts, Hnefatafl', police: '🚔 Militsiya — join the force', prison: '⛓ Gulag — the warden (bail, sentences)', laundry: '🧺 Laundry' };
     const PLACE_ROLES = new Set(['market', 'factory', 'gunshop', 'dealer', 'station', 'barman', 'police', 'warden', 'laundry']);
     let workNodes = new Map(); // rocks, trees and wheat at the work sites: id -> { kind, x, y, r, hp, max }
     const prisonCells = { doors: new Set(), locked: false }; // the cell doors' ids, and whether they're locked for the night
@@ -2440,6 +2534,18 @@
       missing_cargo: "You don't have all the job cargo with you",
       already_picked: 'Already loaded',
       need_gun: 'You need a gun in your hand for that',
+      no_money: 'You don\'t have that much, not even in the bank',
+      table_taken: 'That table\'s taken',
+      need_company: 'It takes at least two',
+      not_your_turn: 'It isn\'t your turn',
+      bad_move: 'That piece can\'t go there',
+      bad_bet: 'You can\'t bet that',
+      table_most: `That's the most the table takes on one spot`,
+      spun_already: 'You\'ve had your spin',
+      nobody_there: 'They\'ve gone',
+      no_talk: 'They\'re in no mood to talk',
+      talking_already: 'They\'re talking to someone else',
+      hands_shaking: 'Your hands are still shaking — wait a moment',
       recently_robbed: 'This place was robbed recently — come back later',
       nothing_to_rob: 'Nothing to rob here',
       nobody_to_rob: 'Nobody close enough to pickpocket',
@@ -2449,7 +2555,7 @@
       no_siren: 'Only Militsiya cars have a siren',
       no_fuel: 'Hold some fuel first',
       no_car_near: 'Walk up to a car first',
-      car_locked: "🔒 It's locked — hold F to pick the lock",
+      car_locked: "🔒 It's locked — F to pick the lock",
       licensed_only: 'Licensed guns are made for the gun stores only',
       car_in_use: 'Someone is in that car right now',
       no_home: "You don't have a home",
@@ -2489,7 +2595,7 @@
       have_key: 'You already have a key',
       prison_key_door: '🔒 Locked — it opens with a guard\'s key',
       prison_wall: '🧱 Solid concrete — dig through it with your pickaxe (where the guards can\'t see)',
-      prison_pick_door: '🔒 Locked — hold F to pick the lock',
+      prison_pick_door: '🔒 Locked — F to pick the lock',
     };
 
     const money = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₽`; // rubles
@@ -3082,23 +3188,802 @@
     const PRISONER_LOOK = { skin: '#e0ac69', shirt: '#2b2c2e', pants: '#232426', hat: 'zek' };
     const GUARD_LOOK = { skin: '#d9a066', shirt: '#4e5a3a', pants: '#3a4230', hat: 'ushanka' };
     const WARDEN_LOOK = { skin: '#e8b98a', shirt: '#4e5a3a', pants: '#2f3528', hat: 'furazhka' };
-    const CRIME_NAMES = { graffiti: 'spraying paint', illegal_gun: 'carrying an unregistered gun', mugging: 'mugging', fire: 'shots fired', steal_car: 'car theft', pickpocket: 'pickpocketing', assault: 'assault', rob_atm: 'ATM robbery', rob_shop: 'armed robbery', steal_police_car: 'stealing a Militsiya car', rob_bank: 'bank robbery', break_in: 'breaking in', carry_body: 'carrying a body', near_body: 'being seen with a body', sell_contraband: 'selling contraband', smuggling: 'smuggling', run_roadblock: 'running a checkpoint', murder: 'murder', attack_police: 'attacking the Militsiya', prison_escape: 'escaping from prison' };
-    const ROB_NAMES = { atm: 'Breaking into the ATM…', shop: 'Emptying the till…', bank: 'Robbing the bank…', lockpick: 'Picking the lock…', carpick: 'Picking the car lock…' };
+    const CRIME_NAMES = { illegal_gun: 'carrying an unregistered gun', mugging: 'mugging', fire: 'shots fired', steal_car: 'car theft', pickpocket: 'pickpocketing', assault: 'assault', rob_atm: 'ATM robbery', rob_shop: 'armed robbery', steal_police_car: 'stealing a Militsiya car', rob_bank: 'bank robbery', break_in: 'breaking in', carry_body: 'carrying a body', near_body: 'being seen with a body', sell_contraband: 'selling contraband', smuggling: 'smuggling', run_roadblock: 'running a checkpoint', murder: 'murder', attack_police: 'attacking the Militsiya', prison_escape: 'escaping from prison' };
+    const ROB_NAMES = { atm: 'Breaking into the ATM', shop: 'Emptying the till', bank: 'Robbing the bank', lockpick: 'Picking the lock', carpick: 'Picking the car lock', pickpocket: 'Picking a pocket' };
     let crimeState = { wanted: 0, jail: 0, rob: null, arrest: 0 };
     const wantedEl = document.getElementById('wanted');
     const crimeBar = document.getElementById('crimebar');
     const jailScreen = document.getElementById('jailscreen');
 
-    let robShown = null; // { kind, progress }: the bar only ever moves forward during one robbery
+    // ---- the minigame for robbing and picking pockets and locks: stop the marker in the green -----------
+    // The server deals each check ([kind, n, look, lap, from, wide, start, hits, need, misses, allowed]) and judges
+    // the click by how far in it came; here it's drawn and timed. (Keep in sync with src/game/skillchecks.js.)
+    const SKILL_READY = 0.4;
+    const skillEl = document.getElementById('skill'), skillCanvas = skillEl.querySelector('canvas');
+    let skill = null; // the check I'm on, with `t0` (when I got it) and `stop` (how far in I clicked)
+    let skillFlash = null; // { good, until }
 
-    /** Robbery progress for this frame: the server's figure run on to now, never going backwards. */
-    function robProgress(rob, at) {
-      const [kind, progress, sec] = rob;
-      const ahead = sec ? Math.min(0.25, (performance.now() - at) / 1000) / sec : 0; // (no further than a snapshot or so)
-      const p = Math.min(1, progress + ahead);
-      if (robShown?.kind !== kind || p < robShown.progress - 0.2) robShown = { kind, progress: p }; // a new robbery
-      else robShown.progress = Math.max(robShown.progress, p);
-      return robShown.progress;
+    function skillUpdate(rob) {
+      const now = performance.now();
+      if (!rob) { skill = null; return; }
+      const [kind, n, look, lap, from, wide, start, hits, need, misses, allowed] = rob;
+      if (skill?.kind === kind && skill.n === n) {
+        if (skill.stop !== null && now - skill.stopAt > 1600) skill.stop = null; // (the click got lost on the way)
+        return;
+      }
+      if (skill && hits + misses > skill.hits + skill.misses) {
+        const good = hits > skill.hits;
+        sfx(good ? 'skillHit' : 'skillMiss');
+        skillFlash = { good, until: now + 350 };
+      }
+      skill = { kind, n, look, lap, from, wide, start, hits, need, misses, allowed, t0: now, stop: null, stopAt: 0 };
+    }
+
+    const skillOn = () => playing && Boolean(skill);
+    function skillClick() {
+      const t = (performance.now() - skill.t0) / 1000;
+      if (skill.stop !== null || t < SKILL_READY) return;
+      skill.stop = t;
+      skill.stopAt = performance.now();
+      send({ t: 'skill', n: skill.n, at: t });
+    }
+    const skillQuit = () => { if (skill) send({ t: 'skill', n: skill.n }); };
+
+    // While it's on, a click anywhere stops the marker (and doesn't shoot).
+    addEventListener('mousedown', (e) => {
+      if (!skillOn() || touchMode || e.button !== 0 || (e.target !== canvas && !skillEl.contains(e.target))) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      skillClick();
+    }, true);
+    skillEl.addEventListener('touchstart', (e) => { e.preventDefault(); if (skillOn()) skillClick(); }, { passive: false });
+
+    /** Where the marker is t seconds in: 0 to 1, round the dial or along the bar. */
+    function skillMarker(c, t) {
+      const at = c.start + Math.max(0, t - SKILL_READY) / c.lap;
+      if (c.look === 'spin') return at % 1;
+      const k = (at % 1) * 2;
+      return k <= 1 ? k : 2 - k;
+    }
+
+    function drawSkill() {
+      const on = skillOn();
+      if (skillEl.hidden === on) skillEl.hidden = !on;
+      if (!on) return;
+      const now = performance.now(), c = skill, dpr = Math.min(2, devicePixelRatio || 1);
+      const W = 260, H = c.look === 'spin' ? 190 : 92;
+      if (skillCanvas.width !== W * dpr || skillCanvas.height !== H * dpr) { skillCanvas.width = W * dpr; skillCanvas.height = H * dpr; skillCanvas.style.height = `${H}px`; }
+      skillEl.querySelector('b').textContent = ROB_NAMES[c.kind] ?? '';
+      const lamps = '●'.repeat(c.hits) + '○'.repeat(c.need - c.hits), bad = '✕'.repeat(c.misses);
+      const row = skillEl.querySelector('.lamps');
+      if (row.dataset.is !== lamps + bad) { row.dataset.is = lamps + bad; row.innerHTML = `<span class="good">${lamps}</span><span class="bad">${bad}</span>`; }
+      const flash = skillFlash && skillFlash.until > now ? (skillFlash.good ? 'good' : 'bad') : '';
+      if (skillEl.dataset.flash !== flash) skillEl.dataset.flash = flash;
+      const g = skillCanvas.getContext('2d'), x = skillMarker(c, c.stop ?? (now - c.t0) / 1000);
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, W, H);
+      const INK = '#2a201a', FACE = '#eadfc4', GREEN = '#3f8f45', RED = '#c3271b';
+      if (c.look === 'spin') {
+        const cx = W / 2, cy = H / 2, R = 84, ang = (k) => k * Math.PI * 2 - Math.PI / 2;
+        g.fillStyle = '#6d6459'; g.beginPath(); g.arc(cx, cy, R + 7, 0, 7); g.fill(); // the steel rim
+        g.fillStyle = FACE; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.fill();
+        g.lineCap = 'butt'; g.strokeStyle = GREEN; g.lineWidth = 22; g.beginPath(); g.arc(cx, cy, R - 14, ang(c.from), ang(c.from + c.wide)); g.stroke();
+        g.strokeStyle = INK;
+        for (let i = 0; i < 40; i++) {
+          const a = ang(i / 40), long = i % 5 === 0;
+          g.lineWidth = long ? 2.5 : 1;
+          g.beginPath(); g.moveTo(cx + Math.cos(a) * (R - 2), cy + Math.sin(a) * (R - 2)); g.lineTo(cx + Math.cos(a) * (R - (long ? 12 : 7)), cy + Math.sin(a) * (R - (long ? 12 : 7))); g.stroke();
+        }
+        const a = ang(x);
+        g.strokeStyle = RED; g.lineWidth = 5; g.lineCap = 'round';
+        g.beginPath(); g.moveTo(cx - Math.cos(a) * 16, cy - Math.sin(a) * 16); g.lineTo(cx + Math.cos(a) * (R - 3), cy + Math.sin(a) * (R - 3)); g.stroke();
+        g.fillStyle = INK; g.beginPath(); g.arc(cx, cy, 9, 0, 7); g.fill();
+      } else {
+        const x0 = 16, w = W - 32, y = 22, h = 46;
+        g.fillStyle = '#6d6459'; g.fillRect(x0 - 7, y - 7, w + 14, h + 14);
+        g.fillStyle = FACE; g.fillRect(x0, y, w, h);
+        g.fillStyle = GREEN; g.fillRect(x0 + w * c.from, y, w * c.wide, h);
+        g.strokeStyle = INK;
+        for (let i = 0; i <= 40; i++) {
+          const tx = x0 + (w * i) / 40, long = i % 5 === 0;
+          g.lineWidth = long ? 2 : 1;
+          g.beginPath(); g.moveTo(tx, y + h); g.lineTo(tx, y + h - (long ? 16 : 8)); g.stroke();
+        }
+        const mx = x0 + w * x;
+        g.fillStyle = RED; g.fillRect(mx - 2.5, y - 9, 5, h + 18);
+        g.beginPath(); g.moveTo(mx - 9, y - 16); g.lineTo(mx + 9, y - 16); g.lineTo(mx, y - 4); g.fill();
+      }
+    }
+
+    // ---- the casino (E at a table) ----------------------------------------------------------------------
+    // The server plays (src/game/casino.js, tafl.js) and sends the table as I may see it whenever it changes.
+    const casinoEl = document.getElementById('casino'), casinoFloor = casinoEl.querySelector('.floor');
+    let casinoCfg = { tables: [], bets: [100], memory: [], darts: { pays: [], turns: 4 }, tafl: {}, seats: 6, reach: 60 }; // from the welcome message
+    let casinoUse = []; // tables in use: [[id, phase, bet, [[name, player, out], …]], …]
+    let cas = null; // the table I'm at, with `at` (when it came)
+    const casPick = { chip: 100, coin: 10, bet: 100, vs: 'house', level: 0, side: 1, seats: 3 }; // what I'd play
+    const casUi = { key: '', aim: { x: 0, y: -0.59 }, dart: 0, dartAt: 0, from: null, leave: 0 };
+    const CASINO_NAMES = { memory: 'Memory', darts: 'Darts', tafl: 'Hnefatafl', roulette: 'Russian roulette', poker: 'Texas hold\'em', wheel: 'Roulette', slots: 'One-armed bandits' };
+    const CASINO_RULES = {
+      memory: 'Turn the cards over two at a time and find all the pairs before the time is up. The more time you have left, the more it pays.',
+      darts: 'Three darts a turn, four turns each, most points wins. Your hand sways: throw when the cross passes over what you want. Vodka does not help.',
+      tafl: 'Pieces move like rooks. Take a man by standing on both sides of him. The king wins by reaching a corner; the attackers win by standing on all four sides of him, or by shutting everyone in.',
+      roulette: 'One bullet, six chambers, one after another. Whoever it finds is dead, for real, with everything they carry. The last one left takes all the bets. You may spin the cylinder once. You may also stand up and go, without your bet.',
+      poker: 'Two cards of your own, five on the table for everyone; the best five of the seven win. Your chips are roubles: sit down with some, and get up whenever you like with whatever is in front of you. What you have put in the pot stays there.',
+    };
+    const CARD_FACES = ['', '⭐', '🚀', '🐻', '🍄', '🐟', '🍞', '🍾', '📻', '🚂', '🎩', '🔨', '🌲'];
+    const casSend = (a, extra = {}) => send({ t: 'casino', table: cas?.table ?? 0, a, ...extra });
+    const casInPot = () => cas?.kind === 'poker' && cas.me >= 0 && Boolean(cas.seats?.[cas.me].cards) && !cas.seats[cas.me].folded && cas.stage !== 'done'; // (cards in hand)
+    const casPlaying = () => Boolean(cas) && cas.phase === 'playing' && cas.me >= 0 && !cas.seats[cas.me].out;
+    const casLeft = () => Math.max(0, (cas.left ?? 0) - (performance.now() - cas.at) / 1000);
+    const nearCasinoTable = () => {
+      let best = null;
+      for (const t of casinoCfg.tables) {
+        const d = Math.hypot(Math.max(Math.abs(me.x - t.x) - t.w / 2, 0), Math.max(Math.abs(me.y - t.y) - t.h / 2, 0)) - radiusOf(me.mass), waits = casinoUse.some((u) => u[0] === t.id && u[1] === 'waiting') ? 40 : 0; // (someone waiting to play comes first)
+        if (d < casinoCfg.reach - 4 && (!best || d - waits < best.by)) best = { ...t, d, by: d - waits };
+      }
+      return best;
+    };
+
+    function casinoMessage(msg) {
+      if (msg.bang) { sfx('pistol', { x: msg.bang[0], y: msg.bang[1] }); return; }
+      if (msg.tables) { casinoUse = msg.tables; return; }
+      const was = cas;
+      if (msg.table < 0) { cas = null; casinoEl.hidden = true; casUi.key = ''; return; }
+      cas = { ...msg, at: performance.now() };
+      if (!was) { keys.clear(); firing = false; casUi.leave = 0; }
+      casinoSounds(was?.table === cas.table ? was : null);
+      if (cas.serial !== was?.serial) casUi.from = null;
+      if (cas.dart !== casUi.dart) { casUi.dart = cas.dart; casUi.dartAt = performance.now(); casUi.thrown = false; }
+      casinoRender();
+    }
+    function casinoSounds(was) {
+      if (!was || cas.serial !== was.serial) return;
+      if (cas.kind === 'slots') { if (cas.spin && cas.spin.n !== was.spin?.n) sfx('reels'); else if (cas.spin?.done && !was.spin?.done && cas.spin.won) sfx('cashIn'); return; }
+      if (cas.kind === 'wheel') {
+        if (cas.phase === 'spin' && was.phase === 'bets') sfx('ball');
+        else if (cas.phase === 'done' && was.phase === 'spin' && cas.won !== null) sfx(cas.won ? 'cashIn' : 'skillMiss');
+        else if (cas.bets.length + cas.others.length && String([cas.bets, cas.others]) !== String([was.bets, was.others])) sfx('chip');
+        return;
+      }
+      if (cas.kind === 'poker' && cas.phase === 'playing' && was.phase === 'playing') {
+        if (cas.hand !== was.hand || cas.board.length > was.board.length) sfx('card');
+        else if (cas.pot > was.pot) sfx('chip');
+        if (cas.stage === 'done' && was.stage !== 'done' && cas.won?.some(([i]) => i === cas.me)) sfx('cashIn');
+        return;
+      }
+      if (cas.phase === 'over' && was.phase !== 'over') sfx(cas.result.won && cas.result.seat === cas.me ? 'cashIn' : 'skillMiss');
+      if (cas.kind === 'memory' && cas.cards && was.cards) {
+        if (cas.cards.filter((c) => c < 0).length > was.cards.filter((c) => c < 0).length) sfx('skillHit');
+        else if (cas.cards.some((c, i) => c > 0 && !was.cards[i])) sfx('card');
+      }
+      if (cas.kind === 'darts' && cas.last && cas.dart !== was.dart) sfx(cas.last[1] ? 'dart' : 'skillMiss');
+      if (cas.kind === 'tafl' && cas.board !== was.board) sfx(cas.last?.[2]?.length ? 'batHit' : 'piece');
+      if (cas.kind === 'roulette' && cas.said && String(cas.said) + cas.clicks !== String(was.said) + was.clicks) { if (cas.said[1] === 'click') sfx('dryClick'); if (cas.said[1] === 'spin') sfx('cylinder'); }
+    }
+
+    const casBtn = (label, onclick, cls = '', small = '') => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', className: cls, onclick: () => { b.blur(); onclick(); } });
+      b.append(label);
+      if (small) b.append(' ', Object.assign(document.createElement('small'), { textContent: small }));
+      return b;
+    };
+    const casRow = (label, ...items) => { const r = Object.assign(document.createElement('div'), { className: 'row' }); if (label) r.append(Object.assign(document.createElement('label'), { textContent: label })); r.append(...items); return r; };
+    const casText = (text, cls = '') => Object.assign(document.createElement('p'), { className: cls, textContent: text });
+
+    /** Choosing who to play and for how much. */
+    function casinoLobby() {
+      const kind = cas.kind, out = [casText(CASINO_RULES[kind])], again = () => casinoRender(true);
+      const choose = (key, list) => list.map(([value, label, small]) => casBtn(label, () => { casPick[key] = value; again(); }, casPick[key] === value ? 'on' : '', small));
+      out.push(casRow('Play', ...choose('vs', [['house', kind === 'memory' ? 'Alone, against the clock' : kind === 'roulette' || kind === 'poker' ? 'The regulars' : 'One of the house'], ['player', 'Someone you know']])));
+      if (kind === 'tafl') out.push(casRow('You are', ...choose('side', [[1, 'Attackers', '24 men, move first'], [2, 'Defenders', '12 men and the king']])));
+      const pays = (l) => (kind === 'memory' ? `pays ×${casinoCfg.memory[l].pays.join(' to ×')}` : `pays ×${kind === 'darts' ? casinoCfg.darts.pays[l] : casinoCfg.tafl[casPick.side === 1 ? 'attack' : 'defend']?.[l]}`);
+      if (kind === 'memory') out.push(casRow('Cards', ...choose('level', casinoCfg.memory.map((m, l) => [l, `${m.pairs * 2} in ${m.sec} s`, casPick.vs === 'house' ? pays(l) : '']))));
+      else if (kind !== 'roulette' && kind !== 'poker' && casPick.vs === 'house') out.push(casRow('Who plays', ...choose('level', [[0, 'A beginner', pays(0)], [1, 'A regular', pays(1)], [2, 'The champion', pays(2)]])));
+      if (kind === 'roulette' || kind === 'poker') out.push(casRow('Chairs', ...choose('seats', Array.from({ length: casinoCfg.seats - 1 }, (_, i) => [i + 2, String(i + 2)]))));
+      const purse = coins + Math.max(0, bankBalance);
+      out.push(casRow(kind === 'poker' ? 'Sit down with' : 'Your bet', ...casinoCfg.bets.map((b) => { const el = casBtn(money(b), () => { casPick.bet = b; again(); }, casPick.bet === b ? 'on' : ''); el.disabled = b > purse; return el; })));
+      if (kind === 'roulette') out.push(casText(`You and ${casPick.seats - 1} other${casPick.seats > 2 ? 's' : ''}: one lives. You win ${money(casPick.bet * casPick.seats)} or lose everything you carry.`));
+      if (kind === 'poker') out.push(casText(`Blinds of ${Math.max(2, Math.round(casPick.bet / 50) * 2) / 2} and ${money(Math.max(2, Math.round(casPick.bet / 50) * 2))}. Friends can sit down between hands.`));
+      const go = casBtn(kind === 'poker' && casPick.vs === 'house' ? `Sit down with ${money(casPick.bet)}` : casPick.vs === 'player' ? `Put ${money(casPick.bet)} down and wait` : `Play for ${money(casPick.bet)}`, () => casSend('sit', { bet: casPick.bet, vs: casPick.vs, level: casPick.level, side: casPick.side, seats: casPick.seats }), 'go');
+      go.disabled = casPick.bet > purse;
+      out.push(casRow('', go));
+      return out;
+    }
+
+    function casinoWaiting() {
+      const host = cas.seats[0].name, left = cas.size - cas.seats.length;
+      const what = cas.kind === 'memory' ? `${casinoCfg.memory[cas.level].pairs * 2} cards, the same for both of you. ` : cas.kind === 'tafl' ? `${host} ${cas.seats[0].side === 1 ? 'attacks' : 'defends the king'}. ` : '';
+      if (cas.me < 0) return [casText(CASINO_RULES[cas.kind]), casText(`${host} is waiting for someone to play for ${money(cas.bet)} each. ${what}`), casRow('', casBtn(`Sit down for ${money(cas.bet)}`, () => casSend('join'), 'go'))];
+      const out = [casText(`Your ${money(cas.bet)} ${cas.bet === 1 ? 'is' : 'are'} on the table. Waiting for ${left > 1 ? `${left} more` : 'someone'} to walk up and press E. ${what}`)];
+      const row = casRow('', casBtn('Take it back', () => casSend('leave')));
+      if (['roulette', 'poker'].includes(cas.kind) && cas.me === 0 && cas.seats.length > 1) row.prepend(casBtn(`Start with ${cas.seats.length}`, () => casSend('begin'), 'go'));
+      return [...out, row];
+    }
+
+    function casinoSeats() {
+      const box = Object.assign(document.createElement('div'), { className: 'seats' });
+      cas.seats.forEach((s, i) => {
+        const d = document.createElement('div');
+        d.className = `${cas.phase === 'playing' && cas.kind !== 'memory' && cas.turn === i ? 'turn' : ''} ${s.out ? 'out' : ''}`;
+        d.append(i === cas.me ? 'You' : s.name);
+        const extra = cas.kind === 'memory' ? `${s.pairs} pair${s.pairs === 1 ? '' : 's'}` : cas.kind === 'darts' ? s.score : cas.kind === 'tafl' ? (s.side === 1 ? 'attack' : 'defend') : s.out === 'dead' ? '☠' : s.out ? 'left' : '';
+        if (extra !== '') d.append(Object.assign(document.createElement('b'), { textContent: extra }));
+        box.append(d);
+      });
+      return box;
+    }
+
+    const CASINO_ENDS = {
+      all: (w) => `${w} found every pair`, time: (w) => (w ? `Time. ${w} found more pairs` : 'Out of time'), left: (w) => `${w ?? 'The house'} wins: the other side got up and left`, score: (w) => `${w} scored more`,
+      corner: (w) => `${w} brought the king to a corner`, taken: (w) => `${w} took every attacker`, king: (w) => `${w} took the king`, shut: (w) => `${w} shut the king in`, stuck: (w) => `${w} wins: the other side cannot move`, slow: (w) => `${w} wins: the other side took too long`, repeat: () => 'The same position three times',
+      alive: (w) => `${w} is the last one alive`, nerve: (w) => `${w} is the last one at the table`,
+    };
+    function casinoEnd() {
+      const r = cas.result, won = r.seat === cas.me && cas.me >= 0, box = Object.assign(document.createElement('div'), { className: 'end' });
+      const who = won ? 'You' : r.winner;
+      let line = CASINO_ENDS[r.how]?.(who) ?? 'It is over';
+      if (won) line = line.replace('You is', 'You are').replace('You wins', 'You win');
+      box.append(Object.assign(document.createElement('b'), { textContent: `${line}.` }), cas.me < 0 ? '' : r.draw ? `A draw: you get your ${money(cas.bet)} back.` : won ? `${money(r.won)} in your hand.` : `Your ${money(cas.bet)} ${cas.bet === 1 ? 'is' : 'are'} gone.`);
+      box.append(casRow('', casBtn('Play again', () => { cas = { ...cas, phase: undefined }; casinoRender(true); }, 'go')));
+      return box;
+    }
+
+    const casOnce = (key, build) => { if (casUi.key === key) return; casUi.key = key; casinoFloor.replaceChildren(...build()); }; // (keep what's there while it's the same table)
+    const casCanvas = (w, h) => { const el = document.createElement('canvas'), dpr = Math.min(2, devicePixelRatio || 1); Object.assign(el, { width: w * dpr, height: h * dpr }); el.style.width = `min(${w}px, 100%)`; el.style.cursor = 'default'; return el; };
+    const casChips = (list, key, again) => list.map((b) => { const el = casBtn(money(b), () => { casPick[key] = b; again(); }, casPick[key] === b ? 'on' : ''); return el; });
+    const shortMoney = (n) => (n >= 1000 ? `${n / 1000}k` : String(n));
+
+    // ---- the roulette wheel: the cloth is buttons, the wheel's drawn (see src/game/chance.js for the order and what's red)
+    const WHEEL_ORDER = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+    const WHEEL_RED = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+    const wheelClass = (n) => (n === 0 ? 'z' : WHEEL_RED.has(n) ? 'r' : 'b');
+    const CLOTH = [[0, '0', 1, 1, 1, 3], ...Array.from({ length: 36 }, (_, i) => [i + 1, String(i + 1), 2 + Math.floor(i / 3), 3 - (i % 3), 1, 1]), // [spot, label, column, row, columns, rows]
+      ...[46, 47, 48].map((s, i) => [s, '2:1', 14, 3 - i, 1, 1]), ...[43, 44, 45].map((s, i) => [s, ['1st 12', '2nd 12', '3rd 12'][i], 2 + i * 4, 4, 4, 1]),
+      ...[[41, '1–18'], [40, 'Even'], [37, 'Red'], [38, 'Black'], [39, 'Odd'], [42, '19–36']].map(([s, l], i) => [s, l, 2 + i * 2, 5, 2, 1])];
+    const clothWins = (s, n) => (s < 37 ? s === n : n > 0 && (s === 37 ? WHEEL_RED.has(n) : s === 38 ? !WHEEL_RED.has(n) : s === 39 ? n % 2 === 1 : s === 40 ? n % 2 === 0 : s === 41 ? n < 19 : s === 42 ? n > 18 : s < 46 ? Math.ceil(n / 12) === s - 42 : (n - 1) % 3 === s - 46));
+    function wheelRender() {
+      casOnce(`wheel${cas.table}`, () => {
+        const room = Object.assign(document.createElement('div'), { className: 'wheelroom' }), cloth = Object.assign(document.createElement('div'), { className: 'cloth' });
+        for (const [s, label, col, row, cols, rows] of CLOTH) {
+          const b = casBtn(label, () => casSend('bet', { i: s, bet: casPick.chip }), s === 37 ? 'r' : s === 38 ? 'b' : s > 0 && s < 37 ? wheelClass(s) : '');
+          b.dataset.spot = s;
+          b.style.gridArea = `${row} / ${col} / span ${rows} / span ${cols}`;
+          cloth.append(b);
+        }
+        room.append(casCanvas(232, 232), cloth);
+        return [casText('Pick a chip and put it down on the cloth. A number pays 35 to 1, a dozen or a column 2 to 1, the rest 1 to 1. On zero, only zero wins.', 'rules'), room, casText('', 'big'), document.createElement('div'), Object.assign(document.createElement('div'), { className: 'row past' })];
+      });
+      const [, room, say, act, past] = casinoFloor.children, open = cas.phase === 'bets', n = cas.phase === 'done' ? cas.number : null;
+      const mine = new Map(cas.bets), others = new Map();
+      for (const [name, s] of cas.others) others.set(s, [...new Set([...(others.get(s) ?? []), name])]);
+      for (const b of room.lastChild.children) {
+        const s = Number(b.dataset.spot);
+        b.disabled = !open;
+        b.classList.toggle('hit', n !== null && clothWins(s, n));
+        b.querySelectorAll('i').forEach((e) => e.remove());
+        if (mine.has(s)) b.append(Object.assign(document.createElement('i'), { textContent: shortMoney(mine.get(s)) }));
+        if (others.has(s)) b.append(Object.assign(document.createElement('i'), { className: 'theirs', title: others.get(s).join(', ') }));
+      }
+      const staked = cas.bets.reduce((sum, [, a]) => sum + a, 0);
+      say.textContent = cas.phase === 'spin' ? 'No more bets.' : n !== null ? `${n}${n ? `, ${WHEEL_RED.has(n) ? 'red' : 'black'}` : ''}. ${cas.won === null ? '' : cas.won ? `${money(cas.won)} for you.` : 'Nothing for you.'}` : staked ? `${money(staked)} on the table.${cas.ready ? ` Waiting for ${cas.waiting} more.` : ''}` : '';
+      const spin = casBtn('Spin', () => casSend('spin'), 'go'), clear = casBtn('Take it all back', () => casSend('clear'));
+      spin.disabled = !open || !staked || cas.ready;
+      clear.disabled = !open || !staked;
+      act.replaceChildren(casRow('', spin, clear), casRow('Your chip', ...casChips(casinoCfg.bets, 'chip', wheelRender)));
+      past.replaceChildren(...(cas.past.length ? [Object.assign(document.createElement('label'), { textContent: 'Last ones' }), ...cas.past.map((p) => Object.assign(document.createElement('span'), { className: wheelClass(p), textContent: p }))] : []));
+    }
+    function drawWheel(now) {
+      const el = casinoFloor.querySelector('canvas'), g = el.getContext('2d'), R = 112, step = (Math.PI * 2) / 37, turn = now / 2600;
+      g.setTransform(el.width / 232, 0, 0, el.height / 232, 0, 0);
+      g.clearRect(0, 0, 232, 232);
+      g.translate(116, 116);
+      const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); };
+      disc(R, '#5a3418'); disc(R * 0.93, '#7a4a24');
+      g.save(); g.rotate(turn);
+      WHEEL_ORDER.forEach((n, i) => {
+        const a = (i - 0.5) * step;
+        g.fillStyle = n === 0 ? '#2f7d43' : WHEEL_RED.has(n) ? '#b3261e' : '#1b1714';
+        g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, R * 0.85, a, a + step); g.fill();
+        g.save(); g.rotate(i * step); g.translate(R * 0.76, 0); g.rotate(Math.PI / 2); g.fillStyle = '#fff'; g.font = '700 10px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 0, 0); g.restore();
+      });
+      disc(R * 0.5, '#7a4a24'); disc(R * 0.42, '#5a3418');
+      g.strokeStyle = '#c9a24a'; g.lineWidth = 5; for (let k = 0; k < 4; k++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(0, 0); g.lineTo(R * 0.34, 0); g.stroke(); }
+      disc(R * 0.1, '#f4c430');
+      // The ball: round the rim against the wheel, slower and slower, then down into its pocket.
+      const n = cas.phase === 'bets' ? cas.past[0] : cas.number;
+      if (n !== undefined && n !== null) {
+        const u = cas.phase === 'spin' ? Math.min(1, Math.max(0, (6 - casLeft()) / 5.5)) : 1, drop = Math.max(0, (u - 0.72) / 0.28);
+        const a = WHEEL_ORDER.indexOf(n) * step - (1 - u) ** 2.2 * Math.PI * 16, r = R * (0.9 - 0.31 * Math.min(1, drop * 1.3) + (drop > 0 && drop < 1 ? Math.abs(Math.sin(drop * 9)) * 0.07 * (1 - drop) : 0));
+        g.fillStyle = '#fff'; g.shadowColor = '#000'; g.shadowBlur = 5; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, 5.5, 0, 7); g.fill(); g.shadowBlur = 0;
+      }
+      g.restore();
+    }
+
+    // ---- the slot machines
+    function slotsRender() {
+      const pull = () => { if (cas?.kind === 'slots' && !(cas.spin && !cas.spin.done)) casSend('pull', { bet: casPick.coin }); };
+      casUi.pull = pull;
+      casOnce(`slots${cas.table}`, () => {
+        const pays = Object.assign(document.createElement('div'), { className: 'pays' });
+        for (const [face, times] of casinoCfg.slots.reel) pays.append(Object.assign(document.createElement('span'), { textContent: `${face}${face}${face} ×${times}` }));
+        pays.append(Object.assign(document.createElement('span'), { textContent: `🍒🍒 ×${casinoCfg.slots.cherries}` }));
+        return [casCanvas(420, 172), casText('', 'big'), document.createElement('div'), pays];
+      });
+      const [, say, act] = casinoFloor.children, s = cas.spin;
+      say.style.textAlign = 'center';
+      say.textContent = !s ? 'Three the same, or two cherries.' : !s.done ? '' : s.won ? `${money(s.won)}!` : 'Nothing.';
+      const go = casBtn('Pull', pull, 'go', 'Space');
+      go.disabled = Boolean(s && !s.done);
+      act.replaceChildren(casRow('Your bet', ...casChips(casinoCfg.slots.bets, 'coin', slotsRender)), casRow('', go));
+    }
+    function drawSlots(now) {
+      const el = casinoFloor.querySelector('canvas'), g = el.getContext('2d'), s = cas.spin, faces = casinoCfg.slots.reel.map((r) => r[0]), H = 74;
+      const t = !s ? 99 : s.done ? 99 : (now - cas.at) / 1000;
+      g.setTransform(el.width / 420, 0, 0, el.height / 172, 0, 0);
+      g.fillStyle = '#8b1a1a'; g.fillRect(0, 0, 420, 172);
+      for (let i = 0; i < 20; i++) { g.fillStyle = (i + Math.floor(now / (s?.done && s.won ? 90 : 420))) % 2 ? '#ffe27a' : '#8a5a20'; for (const y of [8, 164]) { g.beginPath(); g.arc(12 + i * 20.8, y, 3.5, 0, 7); g.fill(); } }
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '54px system-ui, "Segoe UI Emoji", sans-serif';
+      for (let k = 0; k < 3; k++) {
+        const x = 24 + k * 128, d = Math.max(0, 1 + k * 0.6 - t), end = (s?.n ?? 0) * 60 + 30, pos = end - (16 * d * d) / (d + 0.12); // where the reel is: it runs up to `end`, where its picture is
+        g.save(); g.beginPath(); g.rect(x, 20, 116, 132); g.clip();
+        g.fillStyle = '#f6efdc'; g.fillRect(x, 20, 116, 132);
+        for (let i = Math.floor(pos) - 1; i <= Math.floor(pos) + 2; i++) {
+          const f = i === end ? s?.reels[k] ?? [3, 4, 5][k] : Math.floor(Math.abs(Math.sin(i * 12.9898 + k * 78.233) * 43758.5453)) % faces.length;
+          g.fillStyle = '#000'; g.fillText(faces[f], x + 58, 88 + (pos - i) * H);
+        }
+        const shade = g.createLinearGradient(0, 20, 0, 152); shade.addColorStop(0, 'rgba(40, 10, 10, .75)'); shade.addColorStop(0.28, 'rgba(40, 10, 10, 0)'); shade.addColorStop(0.72, 'rgba(40, 10, 10, 0)'); shade.addColorStop(1, 'rgba(40, 10, 10, .75)');
+        g.fillStyle = shade; g.fillRect(x, 20, 116, 132);
+        g.restore();
+        g.strokeStyle = '#c9a24a'; g.lineWidth = 3; g.strokeRect(x, 20, 116, 132);
+      }
+      g.strokeStyle = 'rgba(179, 38, 30, .8)'; g.lineWidth = 2; g.beginPath(); g.moveTo(20, 86); g.lineTo(400, 86); g.stroke();
+    }
+
+    // ---- Texas hold'em
+    function pokerRender() {
+      const watching = cas.me < 0, me = cas.seats[cas.me];
+      casOnce(`poker${cas.table}:${cas.serial}`, () => [Object.assign(document.createElement('div'), { className: 'clock', innerHTML: '<i></i>' }), casCanvas(...CASINO_SIZE.poker), casText('', 'say'), document.createElement('div')]);
+      const [, , say, act] = casinoFloor.children, at = (i) => (i === cas.me ? 'You' : cas.seats[i].name);
+      say.textContent = cas.stage === 'done' ? cas.won.map(([i, n]) => `${at(i)} ${i === cas.me ? 'win' : 'wins'} ${money(n)}${cas.seats[i].hand ? ` with ${cas.seats[i].hand.toLowerCase().replace(/^(pair|flush|straight|full house|royal)/, 'a $1')}` : ''}.`).join(' ')
+        : cas.stage === 'idle' ? (me && !me.chips ? 'You are out of chips.' : 'Waiting for someone with chips to sit down.')
+        : cas.stage === 'runout' ? 'All in. The cards go face up.' : cas.queued ? 'You are in at the next hand.' : cas.may ? `Your turn.${cas.best ? ` You have: ${cas.best.toLowerCase()}.` : ''}` : `${at(cas.turn)} to speak.${cas.best && casInPot() ? ` You have: ${cas.best.toLowerCase()}.` : ''}`;
+      const rows = [];
+      if (watching) rows.push(cas.queued ? casRow('', casBtn('Take your chips back', () => casSend('leave'))) : cas.room ? casRow('', casBtn(`Sit down with ${money(cas.bet)}`, () => casSend('join'), 'go')) : casText('Every chair is taken.'));
+      else if (!me.chips && (!me.cards || cas.stage === 'done')) rows.push(casRow('', casBtn(`Buy in again for ${money(cas.bet)}`, () => casSend('rebuy'), 'go')));
+      else {
+        const may = cas.may, turnKey = `${cas.hand}:${cas.board.length}:${may?.min}`, step = cas.blinds[0];
+        if (casUi.turnKey !== turnKey) { casUi.turnKey = turnKey; casUi.raise = may?.min ?? 0; }
+        const call = casBtn(may?.need ? `Call ${money(may.need)}` : 'Check', () => casSend(may.need ? 'call' : 'check'), may ? 'go' : ''), fold = casBtn('Fold', () => casSend('fold'));
+        const raise = casBtn('', () => casSend('raise', { to: casUi.raise }));
+        const label = () => { raise.textContent = !may?.max ? 'Raise' : casUi.raise >= may.max ? `All in: ${money(may.max)}` : `${may?.need || cas.seats.some((s) => s.bet) ? 'Raise to' : 'Bet'} ${money(casUi.raise)}`; };
+        const slide = Object.assign(document.createElement('input'), { type: 'range', className: 'raise' });
+        slide.setAttribute('aria-label', 'How much to raise to');
+        if (may?.max) { Object.assign(slide, { min: may.min, max: may.max, step: 1 }); slide.value = casUi.raise; }
+        const set = (v) => { casUi.raise = v >= may.max ? may.max : Math.max(may.min, Math.min(may.max, Math.round(v / step) * step)); slide.value = casUi.raise; label(); };
+        slide.oninput = () => set(Number(slide.value));
+        slide.onchange = () => slide.blur();
+        label();
+        const top = Math.max(0, ...cas.seats.map((s) => s.bet)), part = (k) => () => set(top + (cas.pot + (may?.need ?? 0)) * k);
+        const quick = [casBtn('Half the pot', part(0.5)), casBtn('The pot', part(1)), casBtn('All in', () => set(may.max))];
+        fold.disabled = call.disabled = !may;
+        for (const e of [raise, slide, ...quick]) e.disabled = !may?.max;
+        rows.push(casRow('', call, fold, raise), casRow('', slide, ...quick));
+      }
+      act.replaceChildren(...rows);
+    }
+    const CARD_RANKS = ['2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A'];
+    function drawCard(g, x, y, w, c) {
+      const h = w * 1.4;
+      g.fillStyle = 'rgba(0, 0, 0, .4)'; g.beginPath(); g.roundRect(x + 2, y + 3, w, h, w * 0.12); g.fill();
+      g.fillStyle = c < 0 ? '#a32626' : '#fbf6e8'; g.beginPath(); g.roundRect(x, y, w, h, w * 0.12); g.fill();
+      if (c < 0) { g.strokeStyle = '#f2e6c8'; g.lineWidth = w * 0.06; g.beginPath(); g.roundRect(x + w * 0.12, y + w * 0.12, w * 0.76, h - w * 0.24, w * 0.08); g.stroke(); return; }
+      g.fillStyle = [1, 2].includes(Math.floor(c / 13)) ? '#c0231b' : '#1b1714'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = `800 ${w * 0.56}px system-ui, sans-serif`; g.fillText(CARD_RANKS[c % 13], x + w / 2, y + h * 0.31);
+      g.font = `${w * 0.6}px system-ui, sans-serif`; g.fillText('♠♥♦♣'[Math.floor(c / 13)] + '\ufe0e', x + w / 2, y + h * 0.73);
+    }
+    function drawPokerGame(g, w, h, now) {
+      const cx = w / 2, cy = h / 2, n = cas.seats.length, text = (s, x, y, size, c, weight = 600) => { g.fillStyle = c; g.font = `${weight} ${size}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, x, y); };
+      g.fillStyle = '#3b2414'; g.beginPath(); g.ellipse(cx, cy, 236, 138, 0, 0, 7); g.fill();
+      const felt = g.createRadialGradient(cx, cy, 10, cx, cy, 230); felt.addColorStop(0, '#2c7a48'); felt.addColorStop(1, '#174628'); g.fillStyle = felt; g.beginPath(); g.ellipse(cx, cy, 224, 126, 0, 0, 7); g.fill();
+      if (cas.pot) text(`Pot ${money(cas.pot)}`, cx, cy - 46, 16, '#f4e7c3', 700);
+      for (let k = 0; k < 5; k++) {
+        const x = cx - 108 + k * 44;
+        if (k < cas.board.length) drawCard(g, x, cy - 30, 40, cas.board[k]);
+        else { g.strokeStyle = 'rgba(244, 231, 195, .22)'; g.lineWidth = 1.5; g.beginPath(); g.roundRect(x, cy - 30, 40, 56, 5); g.stroke(); }
+      }
+      cas.seats.forEach((s, i) => { // everyone round the table, me at the bottom
+        const a = (((i - Math.max(0, cas.me) + n) % n) / n) * Math.PI * 2 + Math.PI / 2, x = cx + Math.cos(a) * 218, y = cy + Math.sin(a) * 140, mine = i === cas.me, won = cas.won?.some(([j]) => j === i);
+        g.globalAlpha = s.out || s.folded || !s.cards ? 0.5 : 1;
+        const big = mine ? 40 : 30, up = y - 17 - big * 1.4;
+        if (s.cards && !s.folded) s.cards.forEach((c, k) => drawCard(g, x - big - 1 + k * (big + 2), up, big, c));
+        g.fillStyle = won ? '#6b4a12' : '#241318'; g.strokeStyle = cas.turn === i ? '#f4c430' : won ? '#f4c430' : '#6e4a2f'; g.lineWidth = cas.turn === i ? 3 : 1.5;
+        g.beginPath(); g.rect(x - 56, y - 14, 112, 38); g.fill(); g.stroke();
+        text(mine ? 'You' : s.name, x, y - 4, 13, '#f3e4c6'); text(s.out ? 'left' : money(s.chips), x, y + 12, 13, '#f4c430', 700);
+        const inx = cx + Math.cos(a) * 150, iny = cy + Math.sin(a) * (Math.sin(a) > 0.5 ? 62 : 74);
+        g.globalAlpha = 1;
+        if (s.bet) { g.fillStyle = '#c9a24a'; g.beginPath(); g.arc(mine ? x + 66 : inx, mine ? y - 42 : iny + 14, 6, 0, 7); g.fill(); text(shortMoney(s.bet), mine ? x + 88 : inx + 21, mine ? y - 42 : iny + 14, 13, '#fff', 700); }
+        if (s.did && !(cas.stage === 'done' && cas.shown)) text(s.did, x, y + 33, 12, '#e9d9bb');
+        if (cas.button === i) { g.fillStyle = '#f6efdc'; g.beginPath(); g.arc(x - 64, y - 14, 9, 0, 7); g.fill(); text('D', x - 64, y - 13.5, 11, '#241318', 800); }
+      });
+    }
+
+    /** Builds the panel; the boards themselves are drawn each frame by drawCasino. */
+    function casinoRender(force = false) {
+      casinoEl.hidden = false;
+      casinoEl.querySelector('header b').textContent = CASINO_NAMES[cas.kind];
+      if (cas.kind === 'wheel') return void wheelRender();
+      if (cas.kind === 'slots') return void slotsRender();
+      if (cas.kind === 'poker' && cas.phase === 'playing') return void pokerRender();
+      casinoEl.querySelector('header span').textContent = cas.phase ? `${money(cas.bet)}${cas.phase === 'playing' && cas.seats.length > 1 ? ' each' : ''}` : '';
+      const scroll = casinoEl.scrollTop, inGame = cas.phase === 'playing' || cas.phase === 'over';
+      if (!inGame) { casinoFloor.replaceChildren(...(cas.phase === 'waiting' ? casinoWaiting() : casinoLobby())); casUi.key = ''; casinoEl.scrollTop = scroll; return; }
+      const key = `${cas.kind}${cas.serial}`;
+      if (casUi.key !== key || force) { // a new game: its board
+        casUi.key = key;
+        const board = cas.kind === 'memory' ? Object.assign(document.createElement('div'), { className: 'cards' }) : document.createElement('canvas');
+        const clock = Object.assign(document.createElement('div'), { className: 'clock', innerHTML: '<i></i>' });
+        casinoFloor.replaceChildren(document.createElement('div'), clock, board, document.createElement('div'), document.createElement('div'));
+        if (cas.kind === 'memory') {
+          board.style.gridTemplateColumns = `repeat(${{ 16: 4, 20: 5, 24: 6 }[cas.cards.length] ?? 6}, max-content)`;
+          cas.cards.forEach((_, i) => { const b = casBtn('', () => casSend('flip', { i })); b.setAttribute('aria-label', `Card ${i + 1}`); board.append(b); });
+        } else casinoBoard(board);
+      }
+      const [seats, , board, act, end] = casinoFloor.children;
+      seats.replaceChildren(casinoSeats());
+      if (cas.kind === 'memory') cas.cards.forEach((c, i) => { const b = board.children[i], text = CARD_FACES[Math.abs(c)]; if (b.textContent !== text) b.textContent = text; b.className = c > 0 ? 'up' : c < 0 ? 'found' : ''; });
+      act.replaceChildren(...(cas.kind === 'roulette' && casPlaying() ? [casinoTrigger()] : cas.kind === 'roulette' || cas.kind === 'darts' || cas.kind === 'tafl' ? [casText(casinoStory())] : []));
+      if (cas.kind === 'roulette' && casPlaying()) act.append(casText(casinoStory()));
+      end.replaceChildren(...(cas.phase === 'over' ? [casinoEnd()] : []));
+      casinoEl.scrollTop = scroll;
+    }
+
+    /** What just happened, in words. */
+    function casinoStory() {
+      const at = (i) => (i === cas.me ? 'You' : cas.seats[i]?.name), mine = cas.phase === 'playing' && cas.turn === cas.me;
+      const says = (i, you, they) => `${at(i)} ${i === cas.me ? you : they}`;
+      if (cas.kind === 'darts') return `${cas.last ? `${says(cas.last[0], 'throw', 'throws')}: ${cas.last[2]}${/ |Miss|Bull/.test(cas.last[2]) && cas.last[1] && cas.last[2] !== 'Miss' ? `, ${cas.last[1]}` : ''}. ` : ''}${cas.phase === 'over' ? '' : mine ? 'Your throw.' : `${at(cas.turn)} to throw.`}`;
+      if (cas.kind === 'tafl') return cas.phase === 'over' ? '' : mine ? (cas.seats[cas.me].side === 1 ? 'Your move. You have the dark men.' : 'Your move. You have the light men and the king.') : `${at(cas.turn)} is thinking…`;
+      const said = cas.said ? { click: () => `Click. ${says(cas.said[0], 'are', 'is')} still alive.`, spin: () => `${says(cas.said[0], 'spin', 'spins')} the cylinder.`, bang: () => `${says(cas.said[0], 'are', 'is')} dead.${cas.phase === 'over' ? '' : ' One more round goes in.'}`, fold: () => `${says(cas.said[0], 'get up and go', 'gets up and goes')}.` }[cas.said[1]]() : 'The cylinder spins and stops.';
+      return cas.phase === 'over' ? said : `${said} ${mine ? `The revolver is in your hand: 1 in ${6 - cas.clicks}.` : `${at(cas.turn)} ${cas.turn === cas.me ? 'have' : 'has'} the revolver: 1 in ${6 - cas.clicks}.`}`;
+    }
+    function casinoTrigger() {
+      const mine = cas.turn === cas.me, row = casRow('', casBtn('Pull the trigger', () => casSend('pull'), 'go', `1 in ${6 - cas.clicks}`), casBtn('Spin it first', () => casSend('spin'), '', 'once'), casBtn('Get up and go', () => casSend('fold'), '', `lose ${money(cas.bet)}`));
+      for (const b of row.children) if (!mine) b.disabled = true;
+      if (cas.seats[cas.me].spun) row.children[1].disabled = true;
+      return row;
+    }
+
+    const CASINO_SIZE = { poker: [580, 400], darts: [430, 430], tafl: [462, 462], roulette: [460, 330] };
+    /** The board's canvas, and what clicking on it does. */
+    function casinoBoard(el) {
+      const [w, h] = CASINO_SIZE[cas.kind], dpr = Math.min(2, devicePixelRatio || 1);
+      Object.assign(el, { width: w * dpr, height: h * dpr });
+      el.style.width = `min(${w}px, 100%, calc(100vh - 15rem))`;
+      if (cas.kind === 'roulette') { el.style.cursor = 'default'; el.style.width = `min(${w}px, 100%)`; }
+      const at = (e) => { const r = el.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * w, ((e.clientY - r.top) / r.height) * h]; };
+      if (cas.kind === 'darts') {
+        const aim = (e) => { const [x, y] = at(e); casUi.aim = { x: Math.max(-1.2, Math.min(1.2, (x - w / 2) / DART_R)), y: Math.max(-1.2, Math.min(1.2, (y - h / 2) / DART_R)) }; };
+        const go = () => {
+          const t = (performance.now() - casUi.dartAt) / 1000;
+          if (!casPlaying() || cas.turn !== cas.me || !cas.sway || casUi.thrown || t < 0.25) return;
+          casUi.thrown = true;
+          casSend('throw', { ...casUi.aim, at: t, n: cas.dart });
+        };
+        el.onpointermove = aim;
+        el.onpointerdown = (e) => { aim(e); if (e.pointerType === 'mouse') go(); else el.setPointerCapture(e.pointerId); };
+        el.onpointerup = (e) => { if (e.pointerType !== 'mouse') go(); }; // (a finger: drag to aim, let go to throw)
+      }
+      if (cas.kind === 'tafl') el.onpointerdown = (e) => {
+        if (!casPlaying() || cas.turn !== cas.me) return;
+        const [x, y] = at(e), c = Math.floor((x - 11) / 40), r = Math.floor((y - 11) / 40);
+        if (c < 0 || r < 0 || c > 10 || r > 10) return;
+        const i = r * 11 + c, p = Number(cas.board[i]), side = cas.seats[cas.me].side;
+        if (p && (p === 1 ? 1 : 2) === side) casUi.from = casUi.from === i ? null : i;
+        else if (casUi.from !== null && taflMoves(cas.board, casUi.from).includes(i)) { casSend('move', { from: casUi.from, to: i }); casUi.from = null; }
+      };
+    }
+
+    /** Where a piece may go (the same rule as src/game/tafl.js). */
+    function taflMoves(b, from) {
+      const king = b[from] === '3', out = [];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        for (let x = (from % 11) + dx, y = Math.floor(from / 11) + dy; x >= 0 && y >= 0 && x < 11 && y < 11; x += dx, y += dy) {
+          const to = y * 11 + x;
+          if (b[to] !== '0') break;
+          const special = to === 60 || [0, 10, 110, 120].includes(to);
+          if (!special || king) out.push(to);
+          else if (to !== 60) break;
+        }
+      }
+      return out;
+    }
+
+    const DART_R = 165, DART_RING = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+    /** How far off my aim my hand is, t seconds after picking the dart up (keep in sync with swayAt in src/game/casino.js). */
+    const dartSway = ([ax, fx, px, ay, fy, py], t) => [ax * (0.7 * Math.sin(fx * t + px) + 0.3 * Math.sin(fx * 2.3 * t + py)), ay * (0.7 * Math.sin(fy * t + py) + 0.3 * Math.sin(fy * 1.9 * t + px))];
+
+    function drawCasino(now) {
+      if (!cas) return;
+      if (!playing) { cas = null; casinoEl.hidden = true; return; }
+      if (cas.kind === 'wheel' || cas.kind === 'slots' || (cas.kind === 'poker' && cas.phase === 'playing')) { // what I've on me, as it changes
+        const purse = `${money(coins)} on you${cas.kind === 'wheel' && cas.phase === 'bets' && cas.left ? `, spins in ${Math.ceil(casLeft())} s` : ''}`, span = casinoEl.querySelector('header span');
+        if (span.textContent !== purse) span.textContent = purse;
+        if (cas.kind === 'wheel') return void drawWheel(now);
+        if (cas.kind === 'slots') return void drawSlots(now);
+      }
+      if (cas.phase !== 'playing' && cas.phase !== 'over') return;
+      const bar = casinoFloor.querySelector('.clock i'), of = { memory: cas.sec, darts: 20, tafl: 90, roulette: 20, poker: 30 }[cas.kind], left = casLeft();
+      if (bar) { bar.style.width = `${cas.phase === 'over' ? 0 : Math.min(100, (left / of) * 100)}%`; bar.style.background = left < of * 0.2 ? '#ff6a55' : '#f4c430'; bar.parentElement.style.visibility = cas.kind === 'memory' || (cas.turn === cas.me && cas.phase === 'playing') ? '' : 'hidden'; }
+      const el = casinoFloor.querySelector('canvas');
+      if (!el) return;
+      const [w, h] = CASINO_SIZE[cas.kind], g = el.getContext('2d');
+      g.setTransform(el.width / w, 0, 0, el.height / h, 0, 0);
+      g.clearRect(0, 0, w, h);
+      if (cas.kind === 'poker') drawPokerGame(g, w, h, now);
+      else if (cas.kind === 'darts') drawDartGame(g, w, h, now);
+      else if (cas.kind === 'tafl') drawTaflGame(g);
+      else drawRouletteGame(g, w, h, now);
+    }
+
+    function drawDartboard(g, cx, cy, R) {
+      const disc = (r, c) => { g.fillStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fill(); };
+      disc(R * 1.24, '#16110f');
+      for (let i = 0; i < 20; i++) {
+        const a = ((i - 0.5) / 20) * Math.PI * 2 - Math.PI / 2, b = a + Math.PI / 10, dark = i % 2 === 0;
+        const ring = (r, c) => { g.fillStyle = c; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, R * r, a, b); g.fill(); };
+        ring(1, dark ? '#b3261e' : '#2f7d43'); ring(0.91, dark ? '#1f1a17' : '#ead9b0'); ring(0.635, dark ? '#b3261e' : '#2f7d43'); ring(0.55, dark ? '#1f1a17' : '#ead9b0');
+      }
+      disc(R * 0.12, '#2f7d43'); disc(R * 0.055, '#b3261e');
+      g.fillStyle = '#ead9b0'; g.font = `700 ${R * 0.12}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      DART_RING.forEach((n, i) => { const a = (i / 20) * Math.PI * 2 - Math.PI / 2; g.fillText(n, cx + Math.cos(a) * R * 1.12, cy + Math.sin(a) * R * 1.12); });
+    }
+    function drawDartGame(g, w, h, now) {
+      const cx = w / 2, cy = h / 2, R = DART_R;
+      drawDartboard(g, cx, cy, R);
+      // The darts in the board: this turn's, or (before the first) the last ones thrown.
+      const whose = cas.seats[cas.turn]?.darts?.length ? cas.turn : cas.last?.[0] ?? cas.turn;
+      for (const [x, y] of cas.seats[whose]?.darts || []) {
+        if (Math.hypot(x, y) > 1.3) continue;
+        const px = cx + x * R, py = cy + y * R;
+        g.strokeStyle = 'rgba(0, 0, 0, .4)'; g.lineWidth = 4; g.beginPath(); g.moveTo(px + 2, py + 3); g.lineTo(px + 18, py + 24); g.stroke();
+        g.strokeStyle = '#d9d4c8'; g.lineWidth = 3; g.beginPath(); g.moveTo(px, py); g.lineTo(px + 13, py + 17); g.stroke();
+        g.fillStyle = whose === cas.me ? '#f4c430' : '#5b8fd0'; g.beginPath(); g.moveTo(px + 9, py + 13); g.lineTo(px + 23, py + 18); g.lineTo(px + 24, py + 28); g.lineTo(px + 13, py + 25); g.fill();
+      }
+      if (casPlaying() && cas.turn === cas.me && cas.sway && !casUi.thrown) {
+        const [dx, dy] = dartSway(cas.sway, (now - casUi.dartAt) / 1000), x = cx + (casUi.aim.x + dx) * R, y = cy + (casUi.aim.y + dy) * R;
+        for (const [c, lw] of [['#000', 5], ['#fff', 2]]) {
+          g.strokeStyle = c; g.lineWidth = lw; g.beginPath();
+          for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.moveTo(x + ax * 5, y + ay * 5); g.lineTo(x + ax * 16, y + ay * 16); }
+          g.stroke();
+        }
+      }
+    }
+
+    function drawTaflGame(g) {
+      const S = 40, O = 11, b = cas.board, xy = (i) => [O + (i % 11) * S, O + Math.floor(i / 11) * S];
+      g.fillStyle = '#3b2414'; g.fillRect(0, 0, 462, 462);
+      for (let i = 0; i < 121; i++) {
+        const [x, y] = xy(i), special = i === 60 || [0, 10, 110, 120].includes(i);
+        g.fillStyle = special ? '#8b5a2b' : (i % 2 ? '#d3ac74' : '#c89d62'); g.fillRect(x + 1, y + 1, S - 2, S - 2);
+        if (special) { g.strokeStyle = '#f4c430'; g.lineWidth = 2; g.beginPath(); g.moveTo(x + 9, y + 9); g.lineTo(x + S - 9, y + S - 9); g.moveTo(x + S - 9, y + 9); g.lineTo(x + 9, y + S - 9); g.stroke(); }
+      }
+      if (cas.last) for (const i of cas.last.slice(0, 2)) { const [x, y] = xy(i); g.fillStyle = 'rgba(244, 196, 48, .42)'; g.fillRect(x + 1, y + 1, S - 2, S - 2); }
+      const mine = casPlaying() && cas.turn === cas.me, from = mine ? casUi.from : null;
+      if (from !== null) {
+        const [x, y] = xy(from); g.fillStyle = 'rgba(63, 143, 69, .6)'; g.fillRect(x + 1, y + 1, S - 2, S - 2);
+        for (const to of taflMoves(b, from)) { const [tx, ty] = xy(to); g.fillStyle = 'rgba(47, 110, 55, .85)'; g.beginPath(); g.arc(tx + S / 2, ty + S / 2, 6, 0, 7); g.fill(); }
+      }
+      for (let i = 0; i < 121; i++) {
+        if (b[i] === '0') continue;
+        const [x, y] = xy(i), cx = x + S / 2, cy = y + S / 2, king = b[i] === '3';
+        g.fillStyle = 'rgba(0, 0, 0, .35)'; g.beginPath(); g.arc(cx + 2, cy + 3, 14, 0, 7); g.fill();
+        g.fillStyle = b[i] === '1' ? '#2b1d18' : '#f3ead2'; g.beginPath(); g.arc(cx, cy, king ? 16 : 14, 0, 7); g.fill();
+        g.strokeStyle = b[i] === '1' ? '#6e4a3a' : '#a88f5e'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, king ? 11 : 9, 0, 7); g.stroke();
+        if (king) { g.fillStyle = '#b3261e'; g.beginPath(); for (const [px, py] of [[-8, 5], [-9, -5], [-4, 0], [0, -8], [4, 0], [9, -5], [8, 5]]) g.lineTo(cx + px, cy + py); g.fill(); } // his crown
+      }
+    }
+
+    function drawRouletteGame(g, w, h, now) {
+      const cx = w / 2, cy = h / 2, n = cas.seats.length;
+      g.fillStyle = '#16090c'; g.fillRect(0, 0, w, h);
+      const lamp = g.createRadialGradient(cx, cy, 20, cx, cy, 230); lamp.addColorStop(0, 'rgba(255, 220, 140, .34)'); lamp.addColorStop(1, 'rgba(255, 220, 140, 0)'); g.fillStyle = lamp; g.fillRect(0, 0, w, h);
+      g.fillStyle = '#3b2414'; g.beginPath(); g.ellipse(cx, cy, 132, 92, 0, 0, 7); g.fill();
+      g.fillStyle = '#5b1f28'; g.beginPath(); g.ellipse(cx, cy, 122, 82, 0, 0, 7); g.fill();
+      const spot = (i) => { const a = (i / n) * Math.PI * 2 + Math.PI / 2; return [cx + Math.cos(a) * 172, cy + Math.sin(a) * 124, a]; };
+      cas.seats.forEach((s, i) => { // everyone round the table, me at the bottom
+        const [x, y] = spot((i - Math.max(0, cas.me) + n) % n), turn = cas.phase === 'playing' && cas.turn === i;
+        g.globalAlpha = s.out === 'folded' ? 0.28 : 1;
+        if (s.out === 'dead') { g.fillStyle = '#7a0f0f'; g.beginPath(); g.ellipse(x + 8, y + 5, 27, 18, 0.3, 0, 7); g.fill(); }
+        g.fillStyle = i === cas.me ? '#c9a227' : ['#3d5a80', '#5a7d4a', '#7d4a6b', '#80603d', '#4a7d78', '#6b6b6b'][i]; g.beginPath(); g.ellipse(x, y, 25, 17, 0, 0, 7); g.fill();
+        g.fillStyle = '#e0ac69'; g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill();
+        if (turn) { g.strokeStyle = '#f4c430'; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, 31, 23, 0, 0, 7); g.stroke(); }
+        g.fillStyle = '#f3e4c6'; g.font = '600 13px system-ui, sans-serif'; g.textAlign = 'center'; g.fillText(i === cas.me ? 'You' : s.name, x, y > cy + 40 ? y - 30 : y + 34);
+        g.globalAlpha = 1;
+      });
+      // The revolver, pointing at whoever has it, with its cylinder: the chambers tried so far are dark.
+      const [tx, ty] = spot((cas.turn - Math.max(0, cas.me) + n) % n), aim = Math.atan2(ty - cy, tx - cx), spin = cas.said?.[1] === 'spin' || cas.said?.[1] === 'bang' || !cas.said ? Math.max(0, 1 - (now - cas.at) / 900) ** 2 * 14 : 0;
+      g.save(); g.translate(cx, cy); g.rotate(cas.phase === 'over' ? 0.4 : aim);
+      g.fillStyle = 'rgba(0, 0, 0, .4)'; g.fillRect(-26, 4, 92, 12);
+      g.fillStyle = '#5a3a22'; g.beginPath(); g.moveTo(-24, -5); g.lineTo(-56, 15); g.lineTo(-46, 27); g.lineTo(-14, 9); g.fill();
+      g.fillStyle = '#8d949c'; g.fillRect(18, -6, 48, 11); g.fillStyle = '#6b7078'; g.fillRect(-26, -9, 48, 19); g.fillRect(60, -9, 4, 4);
+      g.fillStyle = '#a5acb4'; g.beginPath(); g.arc(0, 0, 21, 0, 7); g.fill();
+      for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2 + spin; g.fillStyle = k < cas.clicks ? '#1b1b1e' : '#c9a24a'; g.beginPath(); g.arc(Math.cos(a) * 12.5, Math.sin(a) * 12.5, 4.4, 0, 7); g.fill(); }
+      g.restore();
+    }
+
+    function casinoLeave() {
+      if (casInPot() && performance.now() - casUi.leave > 2500) { casUi.leave = performance.now(); toast('Get up now and what you\'ve put in the pot is lost. Again to leave.'); return; }
+      if (cas.kind !== 'poker' && casPlaying() && performance.now() - casUi.leave > 2500) { casUi.leave = performance.now(); toast(`Get up now and your ${money(cas.bet)} ${cas.bet === 1 ? 'is' : 'are'} lost. Again to leave.`); return; }
+      casSend('close');
+      cas = null;
+      casinoEl.hidden = true;
+      casUi.key = '';
+    }
+    casinoEl.querySelector('header button').onclick = casinoLeave;
+
+    /** The people in the casino: who works there, the regulars at the machines, and whoever the house has at a table. */
+    const CASINO_LOOKS = [{ skin: '#e0ac69', shirt: '#7a1e2e', pants: '#222222', hat: 'none' }, { skin: '#f1c27d', shirt: '#3d5a80', pants: '#3b3b3b', hat: 'cap' }, { skin: '#c68642', shirt: '#5a7d4a', pants: '#2c3e50', hat: 'none' }, { skin: '#ffdbac', shirt: '#7d4a6b', pants: '#3b3b3b', hat: 'none' }, { skin: '#e0ac69', shirt: '#80603d', pants: '#222222', hat: 'ushanka' }, { skin: '#f1c27d', shirt: '#4a7d78', pants: '#3b3b3b', hat: 'cap' }];
+    function drawCasinoPeople(now) {
+      const b = casinoCfg.building && buildings.find((o) => o.id === casinoCfg.building);
+      if (!b || b.x > viewBox.r || b.x + b.w < viewBox.l || b.y > viewBox.b || b.y + b.h < viewBox.t) return;
+      const by = (o, look) => drawPerson({ r: 20, weapon: null, ...o }, look);
+      for (const w of b.walls) {
+        const nx = w.nx ?? 0, ny = w.ny ?? 1, cx = w.x + w.w / 2, cy = w.y + w.h / 2, long = Math.max(w.w, w.h);
+        if (w.prop === 'slots') for (const [i, k] of (long > 160 ? [-0.38, 0.22] : [0.3]).entries()) by({ x: cx + nx * 34 - ny * long * k, y: cy + ny * 34 + nx * long * k, aim: Math.atan2(-ny, -nx) + Math.sin(now / 900 + i * 2) * 0.12 }, CASINO_LOOKS[i + (long > 160 ? 1 : 4)]);
+        if (w.prop === 'wheeltable') by({ x: cx - nx * 53, y: cy - ny * 53, aim: Math.atan2(ny, nx) }, CASINO_LOOKS[0]); // the croupier
+        if (w.prop === 'bar') by({ x: cx - nx * 34, y: cy - ny * 34, aim: Math.atan2(ny, nx) }, CASINO_LOOKS[0]);
+      }
+      for (const [id, phase, bet, seats] of casinoUse) {
+        const t = casinoCfg.tables[id];
+        if (!t) continue;
+        const npcs = seats.filter((s) => !s[1]), { nx = 0, ny = 1 } = (b.decor ?? []).find((w) => w.prop === 'dartboard' && Math.abs(w.x + w.w / 2 - t.x) < 2 && Math.abs(w.y + w.h / 2 - t.y) < 2) ?? {}; // (which way its board faces)
+        npcs.forEach(([, , out], i) => {
+          const round = t.kind === 'roulette' || t.kind === 'poker';
+          if (out && round) return;
+          const a = (i / Math.max(1, npcs.length)) * Math.PI * 2 - Math.PI / 2;
+          const x = round ? t.x + Math.cos(a) * (t.w / 2 + 24) : t.kind === 'darts' ? t.x + nx * 96 - ny * 24 : t.x;
+          const y = round ? t.y + Math.sin(a) * (t.h / 2 + 24) : t.kind === 'darts' ? t.y + ny * 96 + nx * 24 : t.y - (t.h / 2 + 24);
+          by({ x, y, aim: Math.atan2(t.y - y, t.x - x) }, CASINO_LOOKS[(id + i) % CASINO_LOOKS.length]);
+        });
+      }
+    }
+    /** Over a table where someone's waiting: who, and for how much. */
+    function drawCasinoLabels() {
+      for (const [id, phase, bet, seats] of casinoUse) {
+        const t = casinoCfg.tables[id];
+        if (phase === 'waiting' && t && !hiddenUnderRoof(t.x, t.y)) bubble(`${seats[0][0]} waits to play: ${money(bet)}`, t.x, t.y - t.h / 2 - 26, 1);
+      }
+    }
+    /** Bulbs chasing each other round the casino's roof after dark. */
+    function drawCasinoLights(now) {
+      const night = 1 - daylight(clockNow(now)), b = casinoCfg.building && buildings.find((o) => o.id === casinoCfg.building);
+      if (!b || night < 0.25 || b.x > viewBox.r || b.x + b.w < viewBox.l || b.y > viewBox.b || b.y + b.h < viewBox.t || (roofAlpha.get(b.id) ?? 1) < 0.5) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const n = Math.round((b.w + b.h) / 21), step = Math.floor(now / 160);
+      for (let i = 0; i < n * 2; i++) {
+        let s = (i / (n * 2)) * (b.w + b.h) * 2;
+        const [x, y] = s < b.w ? [b.x + s, b.y] : (s -= b.w) < b.h ? [b.x + b.w, b.y + s] : (s -= b.h) < b.w ? [b.x + b.w - s, b.y + b.h] : [b.x, b.y + b.h - (s - b.w)];
+        const on = (i + step) % 4 < 2;
+        ctx.globalAlpha = night * (on ? 0.95 : 0.25);
+        const g = ctx.createRadialGradient(x, y, 0, x, y, on ? 17 : 8);
+        g.addColorStop(0, '#fff1c0'); g.addColorStop(0.25, i % 2 ? '#ff5a3c' : '#ffc23c'); g.addColorStop(1, 'rgba(255, 90, 40, 0)');
+        ctx.fillStyle = g; ctx.fillRect(x - 17, y - 17, 34, 34);
+      }
+      ctx.restore();
+    }
+
+    // ---- talking to people (E on a townsperson) ---------------------------------------------------------
+    // The server only stops them and turns them to face me (`you.talk`: who). Who they are goes by their number, and
+    // what they say comes from the lines everyone can edit (src/smalltalk.js; GET /dialogue).
+    const talkEl = document.getElementById('talk');
+    const talk = { id: 0, who: null, text: '', from: 0, blip: 0, menu: null };
+    const talkAsked = new Map(); // person -> { at, news, money, life }: what I've had out of them already
+    const talkBags = new Map(); // kind of line -> the ones I haven't heard yet
+    const lineKinds = (id) => SPEECH[id]?.length ? SPEECH[id] : ['…'];
+    /** A line of this kind, not one I've heard before until I've heard them all. */
+    function freshLine(id) {
+      const all = lineKinds(id);
+      let bag = talkBags.get(id)?.filter((l) => all.includes(l)) ?? [];
+      if (!bag.length) bag = [...all].sort(() => Math.random() - 0.5);
+      const line = bag.pop();
+      talkBags.set(id, bag);
+      return line;
+    }
+    const personNo = (id, salt) => { let h = Math.imul(id + 7, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
+    /** Who somebody is: { name, job, life, tip (what they have to tell), hello }. */
+    function personOf(id, job) {
+      const name = lines.names?.[personNo(id, 1) % lines.names.length] ?? 'Someone';
+      if (job === 4) return { name, job: 'convict', life: 'lifeConvict', tip: 'convictTip', hello: 'talkConvict' };
+      if (job) return { name, job: ['', 'farm hand', 'lumberjack', 'miner'][job], life: 'lifeWorker', tip: 'workerTip', hello: 'talkWorker' };
+      const does = lines.people?.[personNo(id, 2) % lines.people.length] ?? { id: 'Pensioner', job: '' };
+      return { name, job: does.job, life: `life${does.id}`, tip: personNo(id, 3) % 100 < 65 ? 'talkTip' : 'talkGossip', hello: null };
+    }
+
+    const TALK_PLACES = [['market', 'The market'], ['bank', 'The bank'], ['shop', 'A shop'], ['bar', 'The bar'], ['gunstore', 'The gun store'], ['dealership', 'The car dealer'], ['casino', 'The casino'], ['station', 'The train station']];
+    /** Directions to the nearest one, as people give them. */
+    function wayTo(type, place) {
+      let best = null;
+      for (const b of buildings) if (b.type === type) { const dx = b.x + b.w / 2 - me.x, dy = b.y + b.h / 2 - me.y, d = Math.hypot(dx, dy); if (!best || d < best.d) best = { dx, dy, d, near: Math.max(b.w, b.h) / 2 + 160 }; }
+      const fill = (kind, to = {}) => pick(lineKinds(kind)).replace(/\{(\w+)\}/g, (m, k) => ({ place, ...to })[k] ?? m).replace(/(^|[.?!…] )([a-z])/g, (m, a, b) => a + b.toUpperCase());
+      if (!best) return fill('talkNoWay');
+      if (best.d < best.near) return fill('talkHere');
+      const way = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'][Math.round(Math.atan2(best.dy, best.dx) / (Math.PI / 4) + 8) % 8];
+      const far = best.d < 700 ? 'just round the corner' : best.d < 1800 ? 'a few minutes on foot' : best.d < 4000 ? 'a good walk' : best.d < 9000 ? 'a long way, take a car' : 'the other end of the district';
+      return fill('talkWay', { way, far });
+    }
+
+    function talkSay(text) {
+      Object.assign(talk, { text, from: performance.now(), blip: 0 });
+      const p = talkEl.querySelector('p');
+      p.textContent = '';
+      p.setAttribute('aria-label', text);
+    }
+    function talkMenu(menu) {
+      talk.menu = menu;
+      talkEl.querySelector('.say').replaceChildren(...menu.map(([label, act], i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.append(Object.assign(document.createElement('b'), { textContent: i + 1 }), label);
+        b.onclick = () => { b.blur(); act(); };
+        return b;
+      }));
+    }
+    /** Ask them something; after a couple of goes they've nothing more to tell. */
+    function talkAsk(topic, most, kind) {
+      const had = talkAsked.get(talk.id);
+      had[topic]++;
+      talkSay(had[topic] > most ? freshLine('talkDone') : freshLine(kind()));
+    }
+    function talkMain() {
+      const { who } = talk, wanted = crimeState.wanted > 0, camp = who.life === 'lifeConvict';
+      const season4 = { winter: 'talkWinter', spring: 'talkSpring', summer: 'talkSummer', autumn: 'talkAutumn' }[season.main];
+      talkMenu([
+        ['How is life?', () => talkAsk('life', 3, () => (!who.hello && Math.random() < 0.35 ? season4 : who.life))],
+        ['Heard anything lately?', () => talkAsk('news', 2, () => who.tip)],
+        ...(camp ? [] : [wanted ? ['How do I shake off the Militsiya?', () => talkAsk('money', 2, () => 'talkHide')] : ['Where can I earn some money?', () => talkAsk('money', 2, () => 'talkMoney')],
+          ['How do I get to…', () => talkMenu([...TALK_PLACES.map(([type, place]) => [place, () => { talkSay(wayTo(type, place)); talkMain(); }]), ['Never mind', talkMain]])]]),
+        ['Goodbye', () => talkBye()],
+      ]);
+    }
+    function talkOpen(id) {
+      const n = snapshots.at(-1)?.npcs?.get(id), t = performance.now() / 1000;
+      Object.assign(talk, { id, who: personOf(id, n?.job ?? 0) });
+      const had = talkAsked.get(id), again = had && t - had.at < 120;
+      if (!had || t - had.at > 900) talkAsked.set(id, { at: t, news: 0, money: 0, life: 0 }); // (a quarter of an hour on, they've something new)
+      else had.at = t;
+      const head = talkEl.querySelector('header');
+      head.replaceChildren(talk.who.name, Object.assign(document.createElement('small'), { textContent: talk.who.job }));
+      talkEl.hidden = false;
+      talkSay(freshLine(crimeState.wanted > 0 && !talk.who.hello ? 'talkHelloWanted' : again ? 'talkHelloAgain' : talk.who.hello ?? (clockNow() >= env.daySec ? 'talkHelloNight' : 'talkHello')));
+      talkMain();
+    }
+    function talkBye() {
+      if (!talk.id) return;
+      const t = performance.now() / 1000, s = speech.get(`n${talk.id}`);
+      if (s) Object.assign(s, { text: pick(lineKinds('talkBye')), until: t + SAY_SEC });
+      send({ t: 'talk', id: 0 });
+      talkClose();
+    }
+    function talkClose() {
+      Object.assign(talk, { id: 0, who: null, closedAt: performance.now() });
+      talkEl.hidden = true;
+    }
+    /** From each snapshot: who the server says I'm talking to. */
+    function talkUpdate(id) {
+      if (id === talk.id) return;
+      if (!id) talkClose();
+      else if (performance.now() - (talk.closedAt ?? 0) > 400) talkOpen(id); // (a snapshot from before I said goodbye)
+    }
+    /** The words come out one after another, with a murmur. */
+    function drawTalk(now) {
+      if (!talk.id) return;
+      if (!playing) return talkClose();
+      const p = talkEl.querySelector('p'), n = Math.min(talk.text.length, Math.floor((now - talk.from) / 20));
+      if (p.textContent.length === n) return;
+      p.textContent = talk.text.slice(0, n);
+      if (n > talk.blip && /\S/.test(talk.text[n - 1])) { talk.blip = n + 4; sfx('murmur'); }
     }
 
     let prisonState = null; // [coal in, quota, bail] while I'm in the prison
@@ -3114,14 +3999,13 @@
 
     function updateCrimeHud() {
       updatePrisonHud();
-      const { wanted, jail, rob, arrest, at } = playing ? crimeState : { wanted: 0, jail: 0, rob: null, arrest: 0 };
-      if (!rob) robShown = null;
+      const { wanted, jail, arrest } = playing ? crimeState : { wanted: 0, jail: 0, arrest: 0 };
       wantedEl.hidden = true; // no stars on screen: you only know from the sirens (the system still runs)
       if (wanted) wantedEl.innerHTML = `<span class="on">${'★'.repeat(wanted)}</span><span class="off">${'★'.repeat(5 - wanted)}</span>`;
       jailScreen.hidden = !jail;
       if (jail) document.getElementById('jail-time').textContent = `— ${jail}s`;
       const holdup = playing ? crimeState.holdup : null;
-      const [label, progress, arresting] = holdup ? [`🔫 HANDS UP — stand still (${Math.ceil(holdup[0])}s)${holdup[2] > 0 ? ` · ${holdup[2]}s to stop moving` : ' — move and he shoots'}`, 1 - holdup[0] / holdup[1], true] : arrest > 0 ? ['🚨 Being arrested — get away!', arrest, true] : rob ? [ROB_NAMES[rob[0]], robProgress(rob, at), false] : [null, 0, false];
+      const [label, progress, arresting] = holdup ? [`🔫 HANDS UP — stand still (${Math.ceil(holdup[0])}s)${holdup[2] > 0 ? ` · ${holdup[2]}s to stop moving` : ' — move and he shoots'}`, 1 - holdup[0] / holdup[1], true] : arrest > 0 ? ['🚨 Being arrested — get away!', arrest, true] : [null, 0, false];
       crimeBar.hidden = !label;
       if (label) {
         crimeBar.classList.toggle('arrest', arresting);
@@ -3130,10 +4014,11 @@
       }
     }
 
-    // F: held at an ATM, till or bank teller robs it; tapped anywhere else, pickpockets.
+    // F: at an ATM, till, bank teller or lock starts on it; anywhere else, pickpockets.
     let robHeld = false;
+    let robTapped = 0; // (a quick tap still reaches the server)
 
-    /** What hold-F would rob from here (same reaches as the server), or null. */
+    /** What F would rob from here (same reaches as the server), or null. */
     function robTarget() {
       if (!me) return null;
       const r = radiusOf(me.mass);
@@ -3168,7 +4053,7 @@
       not_owner: "That's not your warehouse",
       wrong_input: "This machine's recipe doesn't use that",
       machine_full: "That machine's input slot is full",
-      locked: '🔒 Locked — hold F at a door to pick the lock',
+      locked: '🔒 Locked — F at a door to pick the lock',
       go_inside: 'Go inside your warehouse to build',
       blocked: "There's something in the way",
       cant_remove_dock: "The pallets can't be moved",
@@ -3323,7 +4208,7 @@
       } else if (!mine) {
         sub.textContent = `🔒 Owned by ${l.owner}`;
         const s = section();
-        s.append('Locked. Hold F at a door to pick the lock — if anyone sees you, the Militsiya will come. Once inside you can take what is waiting on the OUT pallet.');
+        s.append('Locked. Press F at a door to pick the lock — if anyone sees you, the Militsiya will come. Once inside you can take what is waiting on the OUT pallet.');
         whEl.append(button('🫳 Steal from the OUT pallet', () => whSend('take')));
       } else {
         sub.textContent = live?.unpaid
@@ -4154,7 +5039,7 @@
       }
       if (STORAGE.has(f[1])) {
         const slots = cabinetView?.[0] === f[0] ? cabinetView[1] : null;
-        if (!slots) furnEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: mineFurn(f) ? 'Opening…' : '🔒 Locked — it only opens after a break-in (pick the door lock, hold F)' }));
+        if (!slots) furnEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: mineFurn(f) ? 'Opening…' : '🔒 Locked — it only opens after a break-in (pick the door lock, F)' }));
         else if (f[1] === 'oven') { // like a factory furnace: flour in, a loaf out every few seconds
           const row = document.createElement('div');
           row.className = 'ovenrow';
@@ -5025,6 +5910,7 @@
         const x1 = c ? Math.min(r.x + r.w, c.x + c.w) : r.x + r.w, y1 = c ? Math.min(r.y + r.h, c.y + c.h) : r.y + r.h;
         if (x1 > x0 && y1 > y0) g.fillRect(x0, y0, x1 - x0, y1 - y0);
       }
+      mapMountains(g);
       g.fillStyle = '#6a6c70';
       for (const r of terrain.lots ?? []) g.fillRect(r.x, r.y, r.w, r.h);
       for (const b of buildings) { if (b.type === 'logging' || b.type === 'farm') continue; g.fillStyle = b.roof; g.fillRect(b.x, b.y, b.w, b.h); } // (the lumberyard is just ground and trees)
@@ -5045,7 +5931,7 @@
 
     // Minimap icons by building type. Factories (any type in econ.factories) get 🏭.
     const MAP_ICONS = {
-      police: '🚓', bank: '🏦', shop: '🛒', kiosk: '🛒', gas: '⛽', market: '🏪', gunstore: '🔫', dealership: '🚗', bar: '🍺',
+      police: '🚓', bank: '🏦', shop: '🛒', kiosk: '🛒', gas: '⛽', market: '🏪', gunstore: '🔫', dealership: '🚗', bar: '🍺', casino: '🎰',
       farm: '🌾', logging: '🪵', mine: '⛏️', oilwell: '🛢️', quarry: '🏖️', scrapyard: '🔩', station: '🚂', church: '⛪', powerplant: '⚡', prison: '⛓',
     };
     const MAP_NAMES = {
@@ -5459,6 +6345,7 @@
         if (lamps.some((l) => Math.hypot(l.x - x, l.y - y) < 900)) continue;
         if (terrain.roads.some((r) => x > r.x - 60 && x < r.x + r.w + 60 && y > r.y - 60 && y < r.y + r.h + 60)) continue;
         if (waterDistance(x, y).d < 60 || buildings.some((b) => x > b.x - 80 && x < b.x + b.w + 80 && y > b.y - 80 && y < b.y + b.h + 80)) continue;
+        if ((terrain.peaks ?? []).some((o) => x > o.x - 60 && x < o.x + o.w + 60 && y > o.y - 60 && y < o.y + o.h + 60)) continue;
         if (terrain.trees.some((t) => Math.hypot(t.x - x, t.y - y) < t.canopy + 40)) continue;
         if (crows.flocks.some((f) => Math.hypot(f.x - x, f.y - y) < 700)) continue;
         crows.flocks.push({ x, y, n: 4 + Math.floor(rnd() * 6), birds: null, state: 'ground', back: 0, nextCaw: 0 });
@@ -5660,6 +6547,10 @@
           const head = lampHead(l);
           const x = head.x + ox, y = head.y + oy;
           if (onSky(x, y, w, h, 250)) lightHole(x, y, 20, 230, 0.9);
+        }
+        for (const b of terrain.billboards ?? []) for (const k of [0.27, 0.73]) { // the floodlights on the billboards
+          const x = b.x + b.w * k + ox, y = b.y + b.h * 0.55 + oy;
+          if (!editing && onSky(x, y, w, h, b.w)) lightHole(x, y, b.w * 0.1, b.w * 0.5, 0.85);
         }
         for (const f of fireplaces) { // a fire going in every home: a warm patch in the dark
           const x = f.x + f.w / 2 + (f.nx ?? 0) * 20 + ox, y = f.y + f.h / 2 + (f.ny ?? 0) * 20 + oy;
@@ -6267,6 +7158,18 @@
       drink: (o) => { for (let i = 0; i < 3; i++) tone(o, { at: i * 0.2, dur: 0.12, type: 'sine', freq: 220 + i * 30, endFreq: 160, vol: 0.18 }); },
       furnish: (o) => { tone(o, { dur: 0.14, freq: 110, endFreq: 70, vol: 0.5 }); noiseBurst(o, { dur: 0.15, filter: 'lowpass', freq: 600, vol: 0.4 }); },
       cabinet: (o) => { noiseBurst(o, { dur: 0.3, freq: 700, endFreq: 1100, q: 3, vol: 0.15 }); tone(o, { at: 0.28, dur: 0.06, freq: 220, vol: 0.2 }); },
+      card: (o) => { noiseBurst(o, { dur: 0.05, freq: 4200, q: 1, vol: 0.3 }); },
+      chip: (o) => { for (const d of [0, 0.04]) tone(o, { at: d, dur: 0.03, type: 'triangle', freq: 2600 - d * 9000, vol: 0.22 }); },
+      reels: (o) => { for (let i = 0; i < 22; i++) tone(o, { at: i * 0.09 + (i > 10 ? 0.02 * (i - 10) : 0), dur: 0.03, type: 'square', freq: 480 + (i % 3) * 90, vol: 0.07 }); for (const at of [1, 1.6, 2.2]) noiseBurst(o, { at, dur: 0.06, freq: 900, q: 1, vol: 0.4 }); },
+      ball: (o) => { for (let i = 0; i < 8; i++) noiseBurst(o, { at: i * 0.5, dur: 0.7, freq: 1700 - i * 90, q: 3, vol: 0.12 }); for (let i = 0; i < 9; i++) tone(o, { at: 4 + i * 0.05 + i * i * 0.014, dur: 0.02, type: 'triangle', freq: 2100, vol: 0.2 }); },
+      piece: (o) => { tone(o, { dur: 0.05, freq: 320, endFreq: 190, vol: 0.4 }); noiseBurst(o, { dur: 0.04, freq: 1800, q: 1, vol: 0.25 }); },
+      dart: (o) => { noiseBurst(o, { dur: 0.05, filter: 'lowpass', freq: 1400, vol: 0.6 }); tone(o, { dur: 0.07, freq: 240, endFreq: 130, vol: 0.4 }); },
+      dryClick: (o) => { tone(o, { dur: 0.02, type: 'square', freq: 1900, vol: 0.2 }); noiseBurst(o, { dur: 0.03, freq: 3000, q: 2, vol: 0.4 }); },
+      cylinder: (o) => { for (let i = 0; i < 12; i++) tone(o, { at: i * 0.045 + (i * i) * 0.003, dur: 0.02, type: 'square', freq: 1500, vol: 0.1 }); },
+      cashIn: (o) => { for (const [i, f] of [784, 988, 1319].entries()) tone(o, { at: i * 0.09, dur: 0.18, type: 'triangle', freq: f, vol: 0.22 }); },
+      murmur: (o) => { tone(o, { dur: 0.05, type: 'triangle', freq: 150 + (personNo(talk.id, 4) % 110) + Math.random() * 40, vol: 0.09 }); }, // someone talking, low
+      skillHit: (o) => { tone(o, { dur: 0.05, type: 'square', freq: 1500, vol: 0.1 }); tone(o, { at: 0.06, dur: 0.12, type: 'triangle', freq: 980, vol: 0.25 }); }, // a pin sets
+      skillMiss: (o) => { tone(o, { dur: 0.16, type: 'sawtooth', freq: 210, endFreq: 120, vol: 0.18 }); noiseBurst(o, { dur: 0.09, freq: 2600, q: 1.5, vol: 0.4 }); }, // …or scrapes
       pickpocket: (o) => { noiseBurst(o, { dur: 0.12, freq: 3500, q: 1, vol: 0.12 }); },
       bribe: (o) => { noiseBurst(o, { dur: 0.2, freq: 2500, q: 0.8, vol: 0.15 }); tone(o, { at: 0.15, dur: 0.1, type: 'square', freq: 1320, vol: 0.08 }); },
       hire: (o) => { tone(o, { dur: 0.15, freq: 196, vol: 0.2 }); tone(o, { at: 0.14, dur: 0.25, freq: 147, vol: 0.2 }); },
@@ -7964,7 +8867,7 @@
     // renders it with the game's own renderer. Buildings, paths and rails come from the server's own
     // modules (served at /src/...), so what you place is exactly what the game builds.
 
-    const BUILDING_ICONS = { governor: '🏛️', laundry: '🧺', bar: '🍺', house: '🏠', cabin: '🛖', barn: '🌾', warehouse: '🏭', shop: '🏪', bunker: '🧱', church: '⛪', watchtower: '🗼', mansion: '🏛️', gas: '⛽', office: '🏢', garage: '🔧', bank: '🏦',
+    const BUILDING_ICONS = { governor: '🏛️', laundry: '🧺', bar: '🍺', casino: '🎰', house: '🏠', cabin: '🛖', barn: '🌾', warehouse: '🏭', shop: '🏪', bunker: '🧱', church: '⛪', watchtower: '🗼', mansion: '🏛️', gas: '⛽', office: '🏢', garage: '🔧', bank: '🏦',
       sawmill: '🪚', furniture: '🛋️', flourmill: '🥡', bakery: '🍞', foundry: '🔥', machineshop: '⚙️', refinery: '🛢️', glassworks: '🪟', carfactory: '🚗', gunfactory: '🔫',
       logging: '🌲', farm: '🌾', mine: '⛏️', oilwell: '🛢️', scrapyard: '🔩', quarry: '🏖️', market: '🏪' };
     const VEHICLE_TOOLS = [['sedan', '🚗', 'Car'], ['sports', '🏎️', 'Sports car'], ['pickup', '🛻', 'Pickup truck'], ['truck', '🚚', 'Box truck']];
@@ -9030,6 +9933,22 @@
         chatInput.focus();
         return;
       }
+      if (skillOn() && document.activeElement !== chatInput && (e.code === 'Space' || e.code === 'Escape')) { // the minigame: Space stops the marker, Esc gives up
+        e.preventDefault();
+        if (e.code === 'Escape') skillQuit();
+        else if (!e.repeat) skillClick();
+        return;
+      }
+      if (playing && cas && document.activeElement !== chatInput) { // at a table: nothing else, and Esc (or E) gets up
+        if (e.code === 'Escape' || (e.code === 'KeyE' && !e.repeat)) casinoLeave();
+        else if (e.code === 'Space' && cas.kind === 'slots') { e.preventDefault(); if (!e.repeat) casUi.pull?.(); }
+        if (!['Tab', 'Space', 'Enter'].includes(e.code) && document.activeElement?.type !== 'range') e.preventDefault();
+        return;
+      }
+      if (playing && talk.id && document.activeElement !== chatInput) { // talking: the numbers pick what I say, E or Esc says goodbye
+        if (/^Digit[1-9]$/.test(e.code)) { talk.menu?.[Number(e.code.slice(5)) - 1]?.[1](); return; }
+        if (e.code === 'Escape' || (e.code === 'KeyE' && !e.repeat)) return talkBye();
+      }
       if (playing && shopEl.hidden && /^Digit[1-5]$/.test(e.code)) return selectSlot(Number(e.code.slice(5)) - 1);
       if (playing && e.code === 'KeyR' && whBuildMode()) {
         const sel = wh.tool === 'select' && wh.selected && wh.layouts.get(wh.open).pieces.find((p) => p.id === wh.selected);
@@ -9073,8 +9992,10 @@
       if (playing && e.code === 'KeyF' && !me?.car && !e.repeat && carrying) { send({ t: 'body', action: 'drop' }); return; } // F: get rid of the body
       if (playing && e.code === 'KeyF' && !me?.car && !e.repeat && nearestBody()) { send({ t: 'body', action: 'carry', id: nearestBody().id }); closeBody(); return; } // F: pick it up
       if (playing && e.code === 'KeyF' && !me?.car) {
-        if (robTarget()) robHeld = true; // held: robbing goes on while F stays down
-        else if (!e.repeat) send({ t: 'pickpocket' });
+        if (e.repeat) return;
+        if (skillOn()) skillClick(); // (F stops the marker too)
+        else if (robTarget()) { robHeld = true; robTapped = performance.now() + 120; }
+        else send({ t: 'pickpocket' });
         return;
       }
       if (playing && e.code === 'KeyE' && bodyOpen) { closeBody(); return; }
@@ -9105,6 +10026,8 @@
           else if (t?.kind === 'miner') send({ t: 'miner' }); // the old miner: his pickaxe, lent (or back)
           else if (t?.kind === 'trader') openTrader(); // the trader: vodka for things
           else if (t?.kind === 'pass') send({ t: 'trapdoor', id: 0, action: 'pass' }); // down (or up) to another world
+          else if (t?.kind === 'casino') send({ t: 'casino', table: t.target, a: 'open' });
+          else if (t?.kind === 'talk') send({ t: 'talk', id: t.target }); // stop someone for a talk
           else if (t?.kind === 'ladder') { sfx('furnish'); send({ t: 'trapdoor', id: 0, action: 'up' }); } // underground: back up to town
           else if (!t && holdingPoster()) hangPoster();
           else if (!t && placeableHere()) placeFurniture(); // a cabinet, bed or sofa in hand: put it down
@@ -9204,7 +10127,7 @@
       if (!playing) return;
       const { angle, throttle, boost, gas, steer, drift } = moveInput();
       pending.push({ seq, angle, throttle, boost, gas, steer, drift, time: performance.now() });
-      send({ t: 'input', seq: seq++, angle, throttle, boost, aim: aimAngle(), fire: firing, reload: reloadRequested, use: useRequested, slot: selectedSlot, gas, steer, drift, rob: robHeld, light: flashlight && Boolean(under) });
+      send({ t: 'input', seq: seq++, angle, throttle, boost, aim: aimAngle(), fire: firing, reload: reloadRequested, use: useRequested, slot: selectedSlot, gas, steer, drift, rob: robHeld || performance.now() < robTapped, light: flashlight && Boolean(under) });
       reloadRequested = false;
       useRequested = false;
     }, 1000 / 30);
@@ -9467,7 +10390,7 @@
     const swimmingAt = (x, y) => isSwimming(x, y) || Boolean(flood?.deep && under && floodDistAt(x, y) >= 0);
     /** Wading through a flood underground (the water's up round here). */
     const inFloodWater = (x, y) => Boolean(flood && under && flood.shown > 0.6 && floodDistAt(x, y) >= 0);
-    const isOnIce = (x, y) => (under?.ices ? inDepthCircle(under.ices, x, y) : false) || lakesFrozen() && terrain.water.lakes.some((l) => Math.hypot(x - l.x, y - l.y) < l.r);
+    const isOnIce = (x, y) => (under?.ices ? inDepthCircle(under.ices, x, y) : false) || lakesFrozen() && terrain.water.lakes.some((l) => Math.hypot(x - l.x, y - l.y) < l.r) && !onRoad(x, y);
 
     function pushOutOfWater(c) {
       if (onRoad(c.x, c.y)) return false;
@@ -9796,7 +10719,9 @@
       mySis = you.sis || null; // (Katya underground: in her cell, running to me, hugging me, following)
       storyLook.at = performance.now();
       prisonState = you.prison || null;
-      crimeState = { wanted: you.wanted ?? 0, jail: you.jail ?? 0, rob: you.rob ?? null, arrest: you.arrest ?? 0, holdup: you.holdup ?? null, at: performance.now() };
+      crimeState = { wanted: you.wanted ?? 0, jail: you.jail ?? 0, rob: you.rob ?? null, arrest: you.arrest ?? 0, holdup: you.holdup ?? null };
+      skillUpdate(you.rob ?? null);
+      talkUpdate(you.talk ?? 0);
       const trunkKey = JSON.stringify([econ.trunk, me?.car?.id ?? null, Boolean(inv[selectedSlot])]);
       if (trunkKey !== lastTrunkKey) renderTrunk(); // only on change, or clicks get lost
       lastTrunkKey = trunkKey;
@@ -10579,6 +11504,119 @@
       ctx.restore();
     }
 
+    // ---- the mountains round the edge of the map (src/game/mountains.js) ----
+    const MOUNTAIN_SIDES = ['n', 's', 'w', 'e'];
+    /** What of them is solid. (Keep in sync with mountainRects() on the server.) */
+    function mountainRects(m) {
+      if (!m) return [];
+      const W = world.width, H = world.height, mouths = new Set(m.portals.map((p) => p.side + p.from));
+      return MOUNTAIN_SIDES.flatMap((side) => m.sides[side].map(([a, b, depth]) => {
+        const d = mouths.has(side + a) ? depth - 46 : depth;
+        return side === 'n' ? { x: a, y: 0, w: b - a, h: d } : side === 's' ? { x: a, y: H - d, w: b - a, h: d } : side === 'w' ? { x: 0, y: a, w: d, h: b - a } : { x: W - d, y: a, w: d, h: b - a };
+      }));
+    }
+    /** Turns `g` so that x runs along an edge of the map and y goes in from it. */
+    function alongEdge(g, side) {
+      if (side === 's') g.transform(1, 0, 0, -1, 0, world.height);
+      else if (side === 'w') g.transform(0, 1, 1, 0, 0, 0);
+      else if (side === 'e') g.transform(0, 1, -1, 0, world.width, 0);
+    }
+    /** The stretch of an edge that's in sight: [from, to], or null if that edge isn't. `m`: how far in to look. */
+    function edgeInSight(side, m) {
+      const v = viewBox;
+      if (side === 'n' ? v.t > m : side === 's' ? v.b < world.height - m : side === 'w' ? v.l > m : v.r < world.width - m) return null;
+      return side === 'n' || side === 's' ? [v.l, v.r] : [v.t, v.b];
+    }
+    /** The forest floor at their foot: dark under the trees. */
+    function drawFoothills() {
+      const m = terrain.mountains;
+      if (!m) return;
+      const c = snowAmount > 0.5 ? '96, 116, 134' : '20, 42, 16';
+      for (const side of MOUNTAIN_SIDES) {
+        const on = edgeInSight(side, 1500);
+        if (!on) continue;
+        ctx.save(); alongEdge(ctx, side);
+        const g = ctx.createLinearGradient(0, 300, 0, 1450);
+        g.addColorStop(0, `rgba(${c}, .62)`); g.addColorStop(0.6, `rgba(${c}, .42)`); g.addColorStop(1, `rgba(${c}, 0)`);
+        ctx.fillStyle = g; ctx.fillRect(on[0], 0, on[1] - on[0], 1450);
+        ctx.restore();
+      }
+    }
+    function drawMountains() {
+      const m = terrain.mountains;
+      if (!m || editing) return;
+      const snow = 0.25 + 0.75 * snowAmount;
+      for (const side of MOUNTAIN_SIDES) {
+        const on = edgeInSight(side, 1500);
+        if (!on) continue;
+        const list = m.sides[side], shown = list.filter(([a, b]) => b > on[0] - 400 && a < on[1] + 400);
+        if (!shown.length) continue;
+        const mouths = m.portals.filter((p) => p.side === side && p.to > on[0] - 100 && p.from < on[1] + 100);
+        ctx.save(); alongEdge(ctx, side);
+        // Runs of rock with no gap in them, each drawn in layers: the foot, then higher and higher towards the edge.
+        const runs = [];
+        for (const s of shown) { const r = runs.at(-1); if (r && r.at(-1)[1] === s[0]) r.push(s); else runs.push([s]); }
+        for (const run of runs) {
+          const from = run[0][0], to = run.at(-1)[1];
+          const layer = (color, k, rough, dx = 0, dy = 0) => { // k: how much of the depth this layer covers
+            ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(from + dx, -40); ctx.lineTo(from + dx, run[0][2] * k + dy);
+            for (const [a, b, d] of run) {
+              const flat = k === 1 && mouths.some((p) => p.from === a);
+              for (let i = 0; i < 3; i++) { const x = a + ((b - a) * (i + 0.5)) / 3, h = ugHash(Math.round(a / 7), i, Math.round(k * 50)); ctx.lineTo(x + dx, d * k + (flat ? 0 : (h - (k === 1 ? 0.15 : 0.5)) * rough) + dy); }
+              if (flat) ctx.lineTo(b + dx, d + dy);
+            }
+            ctx.lineTo(to + dx, run.at(-1)[2] * k + dy); ctx.lineTo(to + dx, -40); ctx.closePath(); ctx.fill();
+          };
+          layer('rgba(0, 0, 0, .3)', 1, 34, 8, 26);
+          layer('#3f3a36', 1, 34);
+          layer('#5a534c', 0.9, 44);
+          layer('#6f675e', 0.7, 80);
+          // Ridges and gullies running down from the tops.
+          for (const [a, b, d] of run) for (let i = 0; i < 2; i++) {
+            const h = ugHash(Math.round(a / 5), i, 9), x = a + (b - a) * (0.2 + 0.6 * h), w = 16 + 26 * ugHash(Math.round(a / 5), i, 4), top = d * (0.12 + 0.2 * h), foot = d * (0.72 + 0.2 * ugHash(Math.round(a / 5), i, 6));
+            ctx.fillStyle = 'rgba(28, 24, 22, .34)'; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x + w, foot); ctx.lineTo(x + w * 0.2, foot - 22); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = 'rgba(206, 194, 176, .2)'; ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x - w, foot - 14); ctx.lineTo(x + w * 0.2, foot - 22); ctx.closePath(); ctx.fill();
+          }
+          layer('#857c72', 0.46, 90);
+          layer(`rgba(236, 242, 247, ${0.55 + 0.45 * snow})`, 0.2 + 0.2 * snow, 90);
+          layer('rgba(255, 255, 255, .75)', 0.12 + 0.1 * snow, 60);
+          if (snowAmount > 0.3) for (const [a, b, d] of run) { ctx.fillStyle = `rgba(240, 245, 250, ${0.75 * snowAmount})`; const h = ugHash(Math.round(a / 9), 2, 2); const x = a + (b - a) * h, y = d * (0.5 + 0.38 * h), w = 26 + 34 * h; ctx.beginPath(); ctx.moveTo(x - w, y + 5); ctx.lineTo(x - w * 0.4, y - 9 - 8 * h); ctx.lineTo(x + w * 0.3, y - 5); ctx.lineTo(x + w, y - 12 * h); ctx.lineTo(x + w * 0.5, y + 9); ctx.lineTo(x - w * 0.2, y + 6 + 9 * h); ctx.closePath(); ctx.fill(); }
+        }
+        // The tunnels: a stone face with a dark arch in it.
+        for (const p of mouths) {
+          const mid = (p.from + p.to) / 2, half = (p.to - p.from) / 2, open = half - 34, d = p.depth;
+          ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(p.from - 8, d, half * 2 + 16, 16);
+          ctx.fillStyle = '#8b857b'; ctx.fillRect(p.from - 10, d - 96, half * 2 + 20, 98);
+          ctx.fillStyle = '#a39c90'; ctx.fillRect(p.from - 10, d - 96, half * 2 + 20, 9);
+          ctx.fillStyle = '#6c665d'; for (let x = p.from - 10, i = 0; x < p.to; x += 34, i++) ctx.fillRect(x, d - 87 + (i % 2) * 26, 2, 24);
+          ctx.fillStyle = '#c2bbac'; ctx.beginPath(); ctx.moveTo(mid - open - 13, d + 2); ctx.lineTo(mid - open - 13, d - 40); ctx.quadraticCurveTo(mid, d - 108, mid + open + 13, d - 40); ctx.lineTo(mid + open + 13, d + 2); ctx.closePath(); ctx.fill();
+          const g = ctx.createLinearGradient(0, d - 74, 0, d + 2);
+          g.addColorStop(0, '#040404'); g.addColorStop(0.55, 'rgba(6, 6, 7, .97)'); g.addColorStop(1, 'rgba(8, 8, 9, .5)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(mid - open, d + 2); ctx.lineTo(mid - open, d - 34); ctx.quadraticCurveTo(mid, d - 92, mid + open, d - 34); ctx.lineTo(mid + open, d + 2); ctx.closePath(); ctx.fill();
+          if (!p.rail) for (let x = mid - open + 6; x < mid + open - 20; x += 62) { // the roads are closed off
+            ctx.fillStyle = '#d9d4c8'; ctx.fillRect(x, d - 40, 54, 15); ctx.fillStyle = '#c0392b'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 4 + i * 18, d - 40, 9, 15);
+          }
+        }
+        ctx.restore();
+        for (const p of mouths) { // a red star, or a sign, the right way up
+          const mid = (p.from + p.to) / 2, k = p.depth - 84, W = world.width, H = world.height;
+          const [x, y] = side === 'n' ? [mid, k] : side === 's' ? [mid, H - k] : side === 'w' ? [k, mid] : [W - k, mid];
+          ctx.save(); ctx.translate(x, y); if (side === 'w') ctx.rotate(-Math.PI / 2); else if (side === 'e') ctx.rotate(Math.PI / 2);
+          if (p.rail) star4(0, 0, 15);
+          else { ctx.fillStyle = '#b3261e'; ctx.fillRect(-62, -10, 124, 20); ctx.fillStyle = '#f2e6c8'; ctx.font = '700 13px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ПРОЕЗДА НЕТ', 0, 1); }
+          ctx.restore();
+        }
+      }
+    }
+    /** On the maps: grey rock, white along the tops. */
+    function mapMountains(g) {
+      if (!terrain.mountains) return;
+      for (const [color, k] of [['#6b645c', 1], ['#8d857b', 0.62], ['#e9eef3', 0.3]]) {
+        g.fillStyle = color;
+        for (const side of MOUNTAIN_SIDES) { g.save(); alongEdge(g, side); for (const [a, b, d] of terrain.mountains.sides[side]) g.fillRect(a - 2, 0, b - a + 4, d * k); g.restore(); }
+      }
+    }
+
     // Militsiya checkpoints: cones across the zone, a СТОП sign, an officer at the roadside.
     function drawRoadblocks() {
       for (const b of roadblocks.list) {
@@ -10925,6 +11963,7 @@
           const x = horizontal ? ax : ax + off, y = horizontal ? ay + off : ay;
           // No pole in a junction, the water or on the railway: the wire just spans the gap.
           if (terrain.roads.some((o) => o !== r && x > o.x - 30 && x < o.x + o.w + 30 && y > o.y - 30 && y < o.y + o.h + 30)) continue;
+          if ((terrain.peaks ?? []).some((o) => x > o.x - 10 && x < o.x + o.w + 10 && y > o.y - 10 && y < o.y + o.h + 10)) { prev = null; continue; } // (nor in the mountains)
           if (waterDistance(x, y).d < 12 || (rail && Math.abs(y - rail.y) < 60)) continue;
           const i = poles.push({ x, y, horizontal }) - 1;
           if (prev !== null) wires.push([prev, i]);
@@ -11642,6 +12681,52 @@
           glass(L + 9, T + 9); glass(R - 9, B - 10);
           glassBottle(cx + 2, cy - 2, 3.4);
           ashtray(L + 9, B - 9);
+          break;
+        }
+        case 'memotable': { // green baize: cards laid out face down, a pair turned up
+          rr(L, T, W, D, 5, shade(c, 0.5)); rr(L + 4, T + 4, W - 8, D - 8, 3, c);
+          for (let i = 0; i < 12; i++) { const up = i === 4 || i === 9; rr(L + 9 + (i % 6) * ((W - 18) / 6), T + 9 + Math.floor(i / 6) * ((D - 16) / 2), 7, 11, 1, up ? '#f6f2e6' : '#a32626', '#f2e6c8', 0.7); }
+          break;
+        }
+        case 'dartboard': { // on the wall, seen from above: just its edge and the light over it
+          rr(L, T, W, D, 2, '#1d1a18'); ctx.fillStyle = '#b3261e'; ctx.fillRect(L + 4, B - 4, W - 8, 2); ctx.fillStyle = '#ead9b0'; ctx.fillRect(cx - 5, B - 4, 10, 3);
+          const g = ctx.createRadialGradient(cx, B, 2, cx, B, 46); g.addColorStop(0, 'rgba(255, 230, 160, .4)'); g.addColorStop(1, 'rgba(255, 230, 160, 0)'); ctx.fillStyle = g; ctx.fillRect(cx - 46, B, 92, 46);
+          break;
+        }
+        case 'tafltable': { // a small table with a board on it, the men set out
+          rr(L, T, W, D, 4, c, shade(c, 0.5), 1.5); const s = (W - 16) / 11;
+          ctx.fillStyle = '#c89d62'; ctx.fillRect(L + 8, T + 8, W - 16, D - 16); ctx.strokeStyle = 'rgba(60, 36, 20, .5)'; ctx.lineWidth = 0.6; ctx.beginPath();
+          for (let i = 0; i <= 11; i++) { ctx.moveTo(L + 8 + i * s, T + 8); ctx.lineTo(L + 8 + i * s, B - 8); ctx.moveTo(L + 8, T + 8 + i * s); ctx.lineTo(R - 8, T + 8 + i * s); } ctx.stroke();
+          for (let i = -2; i <= 2; i++) for (const [a, b] of [[i, -5], [i, 5], [-5, i], [5, i]]) circle(cx + a * s, cy + b * s, 1.6, '#2b1d18');
+          for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) if (Math.abs(i) + Math.abs(j) <= 2) circle(cx + i * s, cy + j * s, 1.6, i || j ? '#f3ead2' : '#b3261e');
+          break;
+        }
+        case 'roulettetable': { // round, under one lamp: a revolver, glasses, somebody's money
+          circle(cx + 2, cy + 4, W / 2, 'rgba(0, 0, 0, .35)'); circle(cx, cy, W / 2, '#3b2414'); circle(cx, cy, W / 2 - 4, c);
+          ctx.save(); ctx.translate(cx, cy); ctx.rotate(0.6); ctx.fillStyle = '#8d949c'; ctx.fillRect(-2, -2, 16, 4); circle(0, 0, 4.5, '#6b7078'); ctx.fillStyle = '#5a3a22'; ctx.fillRect(-12, 0, 11, 5); ctx.restore();
+          glass(cx - 14, cy - 12); glass(cx + 13, cy + 14); glassBottle(cx + 14, cy - 13, 3.4); paper(cx - 13, cy + 12, 0.4, 7, 11); paper(cx - 10, cy + 14, 0.9, 7, 11);
+          break;
+        }
+        case 'pokertable': { // an oval of green baize: five cards up, two hands down, chips
+          const oval = (k, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(cx, cy, W / 2 - k, D / 2 - k, 0, 0, Math.PI * 2); ctx.fill(); };
+          oval(0, '#3b2414'); oval(6, c);
+          for (let i = 0; i < 5; i++) rr(cx - 28 + i * 11.5, cy - 7, 9, 13, 1.5, '#f6f2e6');
+          for (const [x, y] of [[-40, -14], [34, 12]]) for (const k of [0, 5]) rr(cx + x + k, cy + y, 7, 10, 1, '#a32626', '#f2e6c8', 0.7);
+          for (const [x, y, col] of [[-4, 17, '#f4c430'], [6, 18, '#b3261e'], [1, -18, '#5b8fd0']]) circle(cx + x, cy + y, 3.4, col);
+          break;
+        }
+        case 'wheeltable': { // the wheel at one end, the cloth at the other
+          rr(L, T, W, D, 8, '#3b2414'); rr(L + 4, T + 4, W - 8, D - 8, 5, c);
+          const x = L + D / 2, r = D / 2 - 8;
+          circle(x, cy, r + 3, '#7a4a24');
+          for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2 + now * 0.5; ctx.fillStyle = i ? (i % 2 ? '#b3261e' : '#1b1714') : '#2f7d43'; ctx.beginPath(); ctx.moveTo(x, cy); ctx.arc(x, cy, r, a, a + Math.PI / 12 + 0.01); ctx.fill(); }
+          circle(x, cy, r * 0.52, '#7a4a24'); circle(x, cy, 3, '#f4c430');
+          for (let i = 0; i < 24; i++) { ctx.fillStyle = (i + (i >> 3)) % 2 ? '#b3261e' : '#1b1714'; ctx.fillRect(L + D + 3 + (i % 8) * 7.4, T + 14 + (i >> 3) * 11, 6.4, 10); }
+          break;
+        }
+        case 'slots': { // a row of machines, lights running
+          const n = Math.max(2, Math.round(W / 40)), s = W / n;
+          for (let i = 0; i < n; i++) { const x = L + i * s; steel(x + 1, T, s - 2, D, c); ctx.fillStyle = '#120a0a'; ctx.fillRect(x + 6, B - 11, s - 12, 7); for (let k = 0; k < 3; k++) { ctx.fillStyle = ['#f4c430', '#e2574c', '#6fce74', '#5b8fd0'][(i * 3 + k + Math.floor(now * (i % 2 ? 1.5 : 4))) % 4]; ctx.fillRect(x + 8 + k * ((s - 16) / 3), B - 10, 4, 5); } circle(x + s / 2, T + 5, 2.5, Math.floor(now * 3 + i) % 2 ? '#ffe27a' : '#8a5a20'); }
           break;
         }
         case 'cardtable': { // green baize, a wooden rim: cards dealt, piles of chips, a bottle
@@ -12642,10 +13727,18 @@
       if (set) options.push({ kind: 'trap', target: set.id, dist: set.d - 12, x: set.x, y: set.y - 26 }); // a mine or tripwire: E takes it up
       const ball = storyLook.ball;
       if (ball && tut && Math.hypot(ball.x - me.x, ball.y - me.y) < 80) options.push({ kind: 'snowball', dist: d(ball) - 15, x: ball.x, y: ball.y - 26 }); // the tutorial: Katya's snowball
+      const gaming = !cas && !under && nearCasinoTable();
+      if (gaming) options.push({ kind: 'casino', target: gaming.id, dist: gaming.d - 10, x: gaming.x, y: gaming.y - gaming.h / 2 - (casinoUse.some((u) => u[0] === gaming.id && u[1] === 'waiting') ? 62 : 22) });
+      // Someone to talk to, out walking or at work. (Anything else in reach comes first.)
+      if (!talk.id) for (const [id, n] of snapshots.at(-1)?.npcs ?? []) {
+        if (n.armed || n.fleeing || n.job === 5) continue;
+        const nd = d(n);
+        if (nd < 60 && (!eating || nd < 22)) options.push({ kind: 'talk', target: id, dist: nd + 35, x: n.x, y: n.y - 46 });
+      }
       const placed = nearestFurnishing();
       if (placed) options.push({ kind: 'furnish', target: placed.f, dist: placed.d, x: placed.f[2] + placed.f[4] / 2, y: placed.f[3] - 14 });
       let best = null;
-      for (const o of options) if ((!best || o.dist < best.dist) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap'].includes(o.kind))) best = o;
+      for (const o of options) if ((!best || o.dist < best.dist) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap', 'talk', 'casino'].includes(o.kind))) best = o;
       // Furniture in hand at my place: E puts it down (a small home has a cabinet or the door always in reach), unless I'm right at a door.
       if (placeableHere() && !(best?.kind === 'use' && usable.door && usable.dist < 20)) return null;
       return best;
@@ -13003,7 +14096,7 @@
     function hiddenUnderRoof(x, y) {
       const b = insideBuilding(x, y);
       if (b) return b.pattern !== 'none' && (roofAlpha.get(b.id) ?? 1) > 0.5;
-      return treesIn(x, y, x, y).some((i) => (canopyAlpha[i] ?? 0.92) > 0.5 && Math.hypot(x - terrain.trees[i].x, y - terrain.trees[i].y) < terrain.trees[i].canopy * 0.9);
+      return behindBoard(x, y) || treesIn(x, y, x, y).some((i) => (canopyAlpha[i] ?? 0.92) > 0.5 && Math.hypot(x - terrain.trees[i].x, y - terrain.trees[i].y) < terrain.trees[i].canopy * 0.9);
     }
 
     /** Update and draw everyone's lines. Each speaker says one thing at a time. */
@@ -13034,12 +14127,15 @@
           if (n.fleeing) return s.mode !== 'flee' ? ((s.mode = 'flee'), { text: pick(SPEECH.flee), urgent: true }) : null;
           if (n.armed) return s.mode !== 'fight' ? ((s.mode = 'fight'), { text: pick(n.job === 4 ? SPEECH.convictFight : n.robbed ? SPEECH.robbed : SPEECH.fight), urgent: true }) : null;
           s.mode = null;
+          if (id === talk.id) return null; // (talking to me)
           if (n.job) { // a site hand, a convict or the camp cook: their own lines, no small talk
-            if (edge === 'in' && Math.random() < (n.job === 5 ? 0.8 : 0.3)) return { text: pick(SPEECH[['', 'worker', 'worker', 'worker', 'convict', 'cook'][n.job]]) };
+            if (edge === 'in' && Math.random() < (n.job === 5 ? 0.8 : 0.06)) return { text: pick(SPEECH[['', 'worker', 'worker', 'worker', 'convict', 'cook'][n.job]]) };
             return null;
           }
-          if (edge === 'in' && Math.random() < 0.35) return { text: pick(SPEECH.greet) };
-          if (t > s.next) { s.next = t + 25 + Math.random() * 40; if (Math.random() < 0.5) return { text: pick(SPEECH.chatter) }; }
+          // (Hardly ever, off their own bat: stop them with E and they talk.)
+          if (edge === 'in' && Math.random() < 0.05) return { text: pick(SPEECH.greet) };
+          s.quiet ??= t + 60 + Math.random() * 300;
+          if (t > s.quiet) { s.quiet = t + 240 + Math.random() * 300; if (Math.random() < 0.5) return { text: pick(SPEECH.chatter) }; }
           return null;
         });
       }
@@ -13049,7 +14145,7 @@
         if (edge === 'out') return { text: pick(SPEECH.bye), urgent: true };
         return null;
       };
-      // Being robbed (you holding F at their counter): the nearest shopkeeper or teller pleads now and then.
+      // Being robbed (by you): the nearest shopkeeper or teller pleads now and then.
       const robbing = crimeState.rob?.[0];
       const robbedLines = (list, kind) => (s, d) => {
         if (robbing !== kind || d > 260 || t <= (s.plead ?? 0)) return null;
@@ -13585,6 +14681,12 @@
         }
       }
       u.seen = new Uint8Array(u.cols * u.rows);
+      if (u.theme) { // the deep worlds never change, so this browser remembers which parts of them I've been through
+        u.print = 0;
+        for (let i = 0; i < u.g.length; i += 3) u.print = (Math.imul(u.print, 31) + u.g[i] + i) | 0; // (not some other version of it)
+        const was = loadSaved('ug-map-' + u.theme, { print: null, seen: '' });
+        if (was.print === u.print) try { const b = atob(was.seen); for (let i = 0; i < u.seen.length; i++) u.seen[i] = (b.charCodeAt(i >> 3) >> (i & 7)) & 1; } catch {}
+      }
       u.mark = 0; // (decor drawn this frame)
       return u;
     }
@@ -13612,6 +14714,7 @@
     const PAINTS = ['#e6e1d2', '#2b2a2b', '#b4493e', '#cd8246', '#d4b553', '#7a9f5c', '#3f7465', '#5f9fb8', '#445790', '#7d5a94', '#c97a9c', '#7f5f49']; // (dull, like old paint)
     const PAINT_NAMES = ['white', 'black', 'red', 'orange', 'yellow', 'green', 'dark green', 'light blue', 'blue', 'purple', 'pink', 'brown'];
     const PAINT_WIDTHS = [4, 9, 18];
+    const PAINT_YEARS = 2;
     const PAINT_REACH = 190;
     const paint = { cells: new Map(), byId: new Map(), pending: [], color: loadSaved('ug-paint', { c: 2, w: 1 }), line: null, car: null, // (car: whose roof my line's on; its points are from the car's middle)
       sentAt: 0, touch: null };
@@ -13619,13 +14722,16 @@
     const PAINT_WONT_STICK = '🎨 Paint only sticks to roads, sidewalks, car roofs and inside factories';
     const holdingPaint = () => { const w = inv[selectedSlot]; return Boolean(me && playing && !me.car && !riding && isGoods(w) && w[1] === 'paint'); };
 
-    function paintStroke([id, c, w, pts], cell) {
+    const paintClock = () => (env.time ?? 0) + (performance.now() - env.at) / 1000; // the clock the seasons go by
+    /** How much of a stroke's left, 1 to 0: it fades steadily, and is gone after two years (config.streetArt.years). */
+    const paintLeft = (s) => Math.max(0, Math.min(1, 1 - (paintClock() - s.at) / (PAINT_YEARS * (env.seasons?.length ?? 4) * (env.seasonLength ?? 2400))));
+    function paintStroke([id, c, w, pts, at = paintClock()], cell) {
       const path = new Path2D();
       path.moveTo(pts[0], pts[1]);
       if (pts.length === 2) path.lineTo(pts[0] + 0.1, pts[1]);
       for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
       const xs = pts.filter((_, i) => i % 2 === 0), ys = pts.filter((_, i) => i % 2);
-      return { id, c, w: PAINT_WIDTHS[w] ?? 9, path, cell, car: cell[0] === 'v' ? Number(cell.slice(1)) : null, x: xs[0], y: ys[0], l: Math.min(...xs) - 14, t: Math.min(...ys) - 14, r: Math.max(...xs) + 14, b: Math.max(...ys) + 14 };
+      return { id, c, at, w: PAINT_WIDTHS[w] ?? 9, path, cell, car: cell[0] === 'v' ? Number(cell.slice(1)) : null, x: xs[0], y: ys[0], l: Math.min(...xs) - 14, t: Math.min(...ys) - 14, r: Math.max(...xs) + 14, b: Math.max(...ys) + 14 };
     }
     const carCell = (car) => (car === null ? '' : `v${car}`);
 
@@ -13689,7 +14795,14 @@
     })();
     /** Paint `list` on canvas context g, worn and soft at the edges. `whole(how, fill)` fills all of what's being painted. */
     function oldPaint(g, list, whole) {
-      const lines = (wider) => { g.globalCompositeOperation = 'source-over'; for (const s of list) { g.strokeStyle = PAINTS[s.c]; g.lineWidth = s.w * wider; g.stroke(s.path); } };
+      const left = list.map(paintLeft);
+      const lines = (wider) => {
+        list.forEach((s, i) => {
+          g.lineWidth = s.w * wider; g.strokeStyle = PAINTS[s.c];
+          if (left[i] < 0.99) { g.globalCompositeOperation = 'destination-out'; g.stroke(s.path); } // (newer paint takes the place of older, so a faded line's pieces don't show darker where they meet)
+          g.globalCompositeOperation = 'source-over'; g.globalAlpha = left[i]; g.stroke(s.path); g.globalAlpha = 1;
+        });
+      };
       g.lineCap = 'round'; g.lineJoin = 'round';
       for (const wider of [1.5, 1.3, 1.12]) { lines(wider); whole('destination-in', 'rgba(0, 0, 0, .55)'); } // (thinner toward the edges, like spray)
       lines(0.88);
@@ -13728,7 +14841,7 @@
       if (paint.line && paint.car === id) mine.push(paintStroke([0, paint.color.c, paint.color.w, paint.line], carCell(id)));
       if (!cell?.size && !mine.length) return;
       const L = stats.length, W = stats.width, K = 4;
-      let art = mine.length ? null : cell.art;
+      let art = mine.length || Math.abs(paintClock() - (cell.artAt ?? 0)) > 60 ? null : cell.art; // (done again each minute, as it fades)
       if (!art) {
         art = mine.length ? roofNow : document.createElement('canvas');
         art.width = L * K; art.height = W * K; // (which clears it)
@@ -13738,7 +14851,7 @@
         for (const [from, to, side] of stats.roof ?? []) g.rect(from * L, -W / 2 + side, (to - from) * L, W - side * 2);
         g.clip();
         oldPaint(g, [...(cell?.values() ?? []), ...mine], (how, fill) => { g.globalCompositeOperation = how; g.fillStyle = fill; g.fillRect(-L / 2, -W / 2, L, W); });
-        if (!mine.length) cell.art = art;
+        if (!mine.length) { cell.art = art; cell.artAt = paintClock(); }
       }
       ctx.save();
       ctx.globalAlpha *= PAINT_ALPHA;
@@ -13925,6 +15038,253 @@
       ctx.font = '700 12px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = r ? '#fff' : '#ff8a9a'; ctx.strokeStyle = 'rgba(0, 0, 0, .7)'; ctx.lineWidth = 3;
       const t = r ? (touchMode ? `E: hang “${POSTERS[posterPick][1]}” · ↻ another` : `click to hang “${POSTERS[posterPick][1]}” · R for another`) : 'point at a wall to hang it';
       ctx.strokeText(t, me.x, me.y - 58); ctx.fillText(t, me.x, me.y - 58);
+    }
+
+    // ---- the big billboards ----
+    // Ours, in the manner of old Soviet posters (the owner's references: docs/reference/billboards). The first four are
+    // about feeding the nation, the rest about standing by the government (src/game/billboards.js picks which goes where).
+    // Each paints itself on 440 × 275; they're made at twice that, once, when first seen.
+    const BOARD_W = 440, BOARD_H = 275;
+    const boardCache = [];
+    const boardFont = (px) => `400 ${px}px "Russo One", Impact, "Arial Narrow", system-ui, sans-serif`;
+    document.fonts?.load(boardFont(40), 'Хлеб').then(() => { boardCache.length = 0; }, () => {}); // (any made before the lettering came: again)
+    function boardArt(n) {
+      if (boardCache[n]) return boardCache[n];
+      const W = BOARD_W, H = BOARD_H, K = 2;
+      const c = Object.assign(document.createElement('canvas'), { width: W * K, height: H * K }), g = c.getContext('2d');
+      g.scale(K, K);
+      const RED = '#b5261a', DEEP = '#7c170f', CREAM = '#f0e1bc', OCHRE = '#dda23a', DARK = '#231b18', NAVY = '#27304a', PINK = '#dcab95', SEPIA = '#8a6552', SKIN = '#c98f68', SHADE = '#8f5a3e';
+      const rnd = seeded(n * 977 + 41);
+      const trace = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); };
+      const fill = (color, ...pts) => { g.fillStyle = color; trace(pts); g.closePath(); g.fill(); };
+      const line = (color, w, ...pts) => { g.strokeStyle = color; g.lineWidth = w; g.lineCap = g.lineJoin = 'round'; trace(pts); g.stroke(); };
+      const disc = (x, y, r, color, ry = r, a = 0) => { g.fillStyle = color; g.beginPath(); g.ellipse(x, y, r, ry, a, 0, Math.PI * 2); g.fill(); };
+      const path = (color, d) => { g.fillStyle = color; g.fill(new Path2D(d)); };
+      const sky = (...stops) => { const s = g.createLinearGradient(0, 0, 0, H); stops.forEach((col, i) => s.addColorStop(i / (stops.length - 1), col)); g.fillStyle = s; g.fillRect(0, 0, W, H); };
+      const rays = (x, y, color, k = 14, turn = 0) => { for (let i = 0; i < k; i++) { const t = turn + (i / k) * Math.PI * 2, u = t + Math.PI / k; fill(color, [x, y], [x + Math.cos(t) * 700, y + Math.sin(t) * 700], [x + Math.cos(u) * 700, y + Math.sin(u) * 700]); } };
+      const star = (x, y, r, color) => fill(color, ...Array.from({ length: 10 }, (_, i) => [x + Math.cos(i * 0.6283 - 1.571) * (i % 2 ? r * 0.4 : r), y + Math.sin(i * 0.6283 - 1.571) * (i % 2 ? r * 0.4 : r)]));
+      const at = (x, y, turn, size, draw) => { g.save(); g.translate(x, y); g.rotate(turn); g.scale(size, Math.abs(size)); draw(); g.restore(); };
+      /** Block letters, `wide` across (squeezed or stretched to fit), centred on (x, y). `edge`: an outline. */
+      const words = (text, x, y, px, wide, color, turn = 0, edge = null) => {
+        g.save(); g.translate(x, y); g.rotate(turn);
+        g.font = boardFont(px); g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.scale(Math.min(1.35, wide / g.measureText(text).width), 1);
+        if (edge) { g.strokeStyle = edge; g.lineWidth = px * 0.16; g.lineJoin = 'miter'; g.miterLimit = 2; g.strokeText(text, 0, 0); }
+        g.fillStyle = color; g.fillText(text, 0, 0);
+        g.restore();
+      };
+      /** A band right across, from height y0 on the left to y1 on the right, with its words. */
+      const ribbon = (y0, y1, thick, color, text, ink = CREAM, px = thick * 0.74, wide = W - 36) => {
+        fill(color, [-2, y0], [W + 2, y1], [W + 2, y1 + thick], [-2, y0 + thick]);
+        words(text, W / 2, (y0 + y1 + thick) / 2 + px * 0.05, px, wide, ink, Math.atan2(y1 - y0, W));
+      };
+      /** An ear of wheat on its stalk, growing up from (x, y). */
+      const ear = (x, y, tall, lean, gold = OCHRE, dark = '#9a6418') => {
+        const tip = [x + lean * tall, y - tall];
+        line(dark, 1.8, [x, y], [x + lean * tall * 0.4, y - tall * 0.55], tip);
+        const turn = Math.atan2(tip[1] - y + tall * 0.55, lean * tall * 0.6);
+        for (let i = 0; i < 6; i++) for (const s of [-1, 1]) { const d = i * tall * 0.065; disc(tip[0] - Math.cos(turn) * d - Math.sin(turn) * s * 3.2, tip[1] - Math.sin(turn) * d + Math.cos(turn) * s * 3.2, tall * 0.052, s < 0 ? gold : dark, tall * 0.026, turn + s * 0.45); }
+        disc(tip[0] + Math.cos(turn) * 4, tip[1] + Math.sin(turn) * 4, tall * 0.05, gold, tall * 0.022, turn);
+      };
+      const wheat = (y, tall, k, gold, dark) => { for (let i = 0; i < k; i++) ear((i + rnd()) * (W / k), y + rnd() * 10, tall * (0.8 + rnd() * 0.4), (rnd() - 0.5) * 0.35, gold, dark); };
+      /** A crowd seen from the front, heads and caps, with flags over it if asked. */
+      const crowd = (y, flags = 0) => {
+        for (let i = 0; i < flags; i++) { const x = (i + 0.3 + rnd() * 0.4) * (W / flags), top = y - 34 - rnd() * 16; line(DARK, 1.6, [x, y + 6], [x + 5, top]); path(i % 3 ? RED : DEEP, `M${x + 5} ${top} q10 -6 19 0 t18 -1 l-2 17 q-9 5 -18 1 t-19 1z`); star(x + 22, top + 8, 3.4, OCHRE); }
+        for (let row = 0; row < 3; row++) for (let x = row * 5 - 6; x < W + 8; x += 11 + rnd() * 5) {
+          const hy = y + row * 9 + rnd() * 4, tone = [SEPIA, '#5c4238', DARK][row];
+          disc(x, hy, 4.4, row === 2 ? '#4a342b' : PINK, 5); fill(tone, [x - 5.4, hy - 1], [x - 4.4, hy - 6], [x + 4.4, hy - 6], [x + 6.4, hy - 1]); fill(tone, [x - 9, hy + 14], [x - 7, hy + 5], [x + 7, hy + 5], [x + 9, hy + 14]);
+        }
+        g.fillStyle = DARK; g.fillRect(0, y + 28, W, H);
+      };
+      /** Works on the skyline: halls with lit windows, chimneys and their smoke. */
+      const works = (y, front, back, glass, smoke) => {
+        for (const [x, tall, w] of [[26, 112, 13], [66, 88, 11], [118, 128, 14], [262, 118, 14], [312, 96, 12], [356, 134, 15], [410, 100, 12]]) {
+          if (smoke) for (let i = 0; i < 7; i++) disc(x + i * i * 1.7 + 4, y - tall - 6 - i * 9, 7 + i * 3.4, smoke, 5 + i * 2.6, -0.3);
+          fill(back, [x - w / 2, y], [x - w * 0.36, y - tall], [x + w * 0.36, y - tall], [x + w / 2, y]);
+          g.fillStyle = CREAM; g.fillRect(x - w * 0.4, y - tall + 8, w * 0.8, 4); g.fillRect(x - w * 0.42, y - tall + 18, w * 0.84, 4);
+        }
+        for (const [x, w, h, saw] of [[-6, 108, 44, 4], [96, 76, 62, 0], [168, 92, 38, 3], [256, 70, 56, 0], [322, 124, 46, 4]]) {
+          g.fillStyle = front; g.fillRect(x, y - h, w, h);
+          for (let i = 0; i < saw; i++) fill(front, [x + (i * w) / saw, y - h + 1], [x + (i * w) / saw, y - h - 14], [x + ((i + 1) * w) / saw, y - h + 1]);
+          g.fillStyle = 'rgba(0, 0, 0, .28)'; g.fillRect(x + w - 10, y - h, 10, h);
+          g.fillStyle = glass; for (let wy = y - h + 9; wy < y - 10; wy += 13) for (let wx = x + 8; wx < x + w - 16; wx += 12) if (rnd() > 0.12) g.fillRect(wx, wy, 7.5, 8);
+        }
+      };
+      /** A tractor going right, its wheels on y = 0. */
+      const tractor = (body, dark) => {
+        fill(body, [-34, -20], [-34, -34], [-8, -34], [-6, -40], [32, -38], [36, -14], [-30, -14]); fill(dark, [-34, -34], [-30, -62], [-4, -62], [-2, -34]); fill(CREAM, [-28, -38], [-26, -57], [-9, -57], [-7, -38]);
+        fill(DARK, [-38, -66], [2, -66], [2, -61], [-38, -61]); line(DARK, 4, [16, -39], [16, -58]); for (let i = 0; i < 4; i++) { g.fillStyle = dark; g.fillRect(6 + i * 6, -33, 3, 13); }
+        for (const [x, r] of [[-20, 21], [26, 13]]) { disc(x, -r, r, DARK); disc(x, -r, r * 0.6, OCHRE); disc(x, -r, r * 0.24, DARK); for (let i = 0; i < 6; i++) line(DARK, 2, [x, -r], [x + Math.cos(i * 1.047) * r * 0.6, -r + Math.sin(i * 1.047) * r * 0.6]); }
+      };
+      /** An airship nose to the right, `text` along its side. */
+      const airship = (text, tone, dark) => {
+        path(dark, 'M-96 0 L-122 -26 L-100 -26 L-76 -10z M-96 0 L-122 26 L-100 26 L-76 10z');
+        path(tone, 'M-108 0 C-70 -34 60 -44 112 0 C60 44 -70 34 -108 0z');
+        path(dark, 'M-108 0 C-60 20 70 26 112 0 C60 44 -70 34 -108 0z');
+        g.globalAlpha = 0.45; for (const k of [-20, -8, 8]) { g.strokeStyle = DARK; g.lineWidth = 1; g.beginPath(); g.moveTo(-106, 0); g.quadraticCurveTo(10, k * 2.4, 111, 0); g.stroke(); } g.globalAlpha = 1;
+        g.fillStyle = DARK; g.fillRect(-14, 32, 34, 7); star(-107, -17, 6, RED); words(text, 6, -5, 27, 104, RED, 0, 'rgba(240, 225, 188, .7)');
+      };
+
+      [
+        () => { // НАКОРМИМ СТРАНУ!: two great hands holding up a loaf over the fields
+          sky('#d8912c', '#ecc065', '#f3dda0'); rays(300, 118, 'rgba(250, 226, 160, .5)', 16); disc(300, 118, 84, '#f6e3ae');
+          fill('#b57d25', [0, 192], [W, 186], [W, H], [0, H]);
+          for (let i = 0; i < 9; i++) fill(i % 2 ? '#c08a2a' : '#a8701f', [i * 56 - 40, H], [i * 34 + 80, 188], [i * 34 + 114, 188], [i * 56 + 16, H]);
+          at(60, 206, 0, 0.5, () => tractor(RED, DEEP)); at(130, 200, 0, 0.36, () => tractor(RED, DEEP));
+          for (const s of [-1, 1]) at(300, 128, 0, 1, () => { // sleeve, wrist, and fingers round the crust
+            g.scale(s, 1);
+            path(RED, 'M58 150 L118 150 L98 62 L66 66z'); path(DEEP, 'M94 150 L118 150 L98 62 L86 64z'); path(CREAM, 'M64 72 L100 66 L98 54 L66 58z');
+            path(SKIN, 'M68 60 L96 56 C100 34 98 12 86 -4 L70 6 C64 26 64 44 68 60z'); path(SHADE, 'M86 58 L96 56 C100 34 98 12 86 -4 L80 0 C90 20 90 40 86 58z');
+            for (const [x, y, a] of [[70, -2, -0.5], [66, 9, -0.35], [63, 20, -0.2], [62, 31, -0.05]]) { disc(x, y, 14, SHADE, 6.4, a); disc(x - 1, y - 1, 13, SKIN, 5.2, a); }
+          });
+          disc(300, 122, 70, '#6d3c14', 44); disc(300, 118, 68, '#a9621f', 41); disc(296, 110, 58, '#c57f30', 30);
+          for (const k of [-1, 0, 1]) { line('#6d3c14', 6, [286 + k * 30, 134], [306 + k * 30, 96]); line('#f0cf8c', 3, [287 + k * 30, 131], [305 + k * 30, 98]); }
+          for (const s of [-1, 1]) at(300, 128, 0, 1, () => { g.scale(s, 1); for (const [x, y, a] of [[60, 4, -0.5], [57, 15, -0.35], [55, 26, -0.2]]) { disc(x, y, 11, SHADE, 5.6, a); disc(x, y - 1, 10, SKIN, 4.6, a); } });
+          wheat(H + 4, 62, 26, '#edbd55', '#8a5512');
+          words('НАКОРМИМ', 106, 50, 44, 188, RED, -0.09, CREAM); words('СТРАНУ!', 104, 100, 54, 184, RED, -0.09, CREAM);
+        },
+        () => { // ВЕСЬ УРОЖАЙ — РОДИНЕ!: a woman with a sheaf, tractors behind her
+          sky(DEEP, RED, '#d9552f', OCHRE); rays(120, 190, 'rgba(255, 190, 90, .2)', 18);
+          fill('#c88a2a', [0, 178], [W, 158], [W, H], [0, H]); fill('#a86a1c', [150, 172], [W, 176], [W, H], [90, H]);
+          at(250, 184, 0, 0.72, () => tractor('#3e5a48', '#26392e')); at(338, 176, 0, 0.56, () => tractor('#3e5a48', '#26392e')); at(404, 170, 0, 0.42, () => tractor('#3e5a48', '#26392e'));
+          path(NAVY, 'M20 280 C26 190 50 158 104 152 C164 156 188 194 194 280z'); path('#1a2134', 'M124 154 C166 160 188 194 194 280 L142 280z');
+          path(SHADE, 'M88 160 L88 128 L124 128 L124 160 L106 176z'); path(CREAM, 'M78 160 L106 186 L132 160 L142 166 L106 206 L68 166z');
+          disc(108, 104, 31, SKIN, 38); path(SHADE, 'M112 68 C146 72 146 130 112 142 C126 122 126 90 112 68z');
+          path(RED, 'M70 112 C60 60 96 44 116 48 C150 52 156 92 144 124 C142 92 126 78 106 78 C86 80 78 92 78 126z'); path(DEEP, 'M116 48 C150 52 156 92 144 124 C142 96 134 82 120 79z'); path(RED, 'M80 128 L66 150 L88 146z');
+          for (const x of [97, 119]) { disc(x, 102, 4.6, CREAM, 2.8); disc(x + 1, 102, 2.5, DARK); } line('#5a3420', 3, [90, 94], [102, 93]); line('#5a3420', 3, [113, 93], [125, 95]); line(SHADE, 3, [109, 104], [112, 116], [106, 117]); path(RED, 'M97 125 Q108 130 119 124 Q108 138 97 125z');
+          for (let i = 0; i < 13; i++) ear(150 + i * 1.6, 268, 122 + (i % 3) * 10, -0.28 + i * 0.05, '#efbf56', '#9a6418');
+          path(RED, 'M138 222 L186 212 L188 226 L140 236z'); disc(146, 236, 19, SHADE, 12, -0.3); disc(145, 233, 18, SKIN, 10, -0.3); for (let i = 0; i < 3; i++) line(SHADE, 1.6, [140 + i * 7, 226 - i], [146 + i * 7, 239 - i]);
+          words('ВЕСЬ УРОЖАЙ —', 312, 50, 34, 228, CREAM, -0.06); words('РОДИНЕ!', 314, 100, 60, 226, CREAM, -0.06, DARK);
+          wheat(H + 14, 58, 30, '#efbf56', '#8f5a14');
+        },
+        () => { // ХЛЕБ — ЭТО СИЛА НАРОДА!: a giant's fist full of wheat over the works
+          sky('#c9852a', OCHRE, '#efcf86'); for (let i = 0; i < 40; i++) { g.globalAlpha = 0.1; g.fillStyle = i % 2 ? CREAM : RED; g.fillRect(rnd() * W, rnd() * 160, 3 + rnd() * 9, 40 + rnd() * 90); } g.globalAlpha = 1;
+          works(218, '#8e2418', '#5c2a2c', '#f3d489', 'rgba(110, 60, 50, .22)');
+          for (let i = 0; i < 15; i++) ear(218 + (i - 7) * 1.8, 112, 92 + ((i * 5) % 3) * 10, (i - 7) * 0.085, '#f0c25c', '#8f5a14');
+          path('#6b4634', 'M180 226 L188 142 L252 142 L262 226z'); path('#a26a4c', 'M180 226 L188 142 L226 142 L222 226z'); path(NAVY, 'M168 226 L176 184 L264 184 L274 226z'); path('#1a2134', 'M224 226 L224 184 L264 184 L274 226z');
+          path('#6b4634', 'M172 146 C160 120 166 88 184 82 L250 80 C272 88 276 124 262 146 C240 158 196 158 172 146z');
+          for (let i = 0; i < 4; i++) { const y = 91 + i * 15; disc(212, y, 42 - i * 1.5, '#4f3125', 9.4, 0.04); disc(209, y - 1.5, 40 - i * 1.5, '#c08560', 7.4, 0.04); disc(200, y - 4, 26, '#dca881', 2.6, 0.04); }
+          path('#6b4634', 'M250 82 C276 96 272 126 236 132 L222 122 C246 116 252 104 242 92z'); path('#d09a74', 'M248 86 C268 98 264 120 236 127 L226 121 C250 114 254 102 244 92z'); disc(233, 124, 7, '#ecc9a4', 4.4, -0.3);
+          words('ХЛЕБ', 86, 62, 70, 150, RED, -0.12, CREAM); words('ЭТО', 356, 60, 62, 120, RED, 0.1, CREAM);
+          g.fillStyle = NAVY; g.fillRect(0, 218, W, 60); words('СИЛА НАРОДА!', W / 2, 249, 46, 404, '#d8574a'); // (the strip along the bottom)
+        },
+        () => { // БОЛЬШЕ ЗЕРНА — КРЕПЧЕ ДЕРЖАВА!: grain airships at their mast
+          sky('#d39c88', '#e6c2a8', '#efdcc0'); for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(150, 40, 30, ${0.1 + rnd() * 0.3})`; g.fillRect(rnd() * W, rnd() * rnd() * 200, 1.3, 1.3); }
+          at(330, 60, -0.36, 1.12, () => airship('ХЛЕБ', '#d3a68c', '#7c5747')); at(188, 48, -0.36, 0.62, () => airship('РОЖЬ', '#dcb79c', '#94705c')); at(210, 124, -0.36, 0.5, () => airship('ОВЁС', '#dcb79c', '#94705c'));
+          for (const s of [-1, 1]) line(DARK, 3.6, [78 + s * 12, 58], [78 + s * 40, 250]);
+          for (let i = 1; i < 9; i++) { const y = 44 + i * 23, a = 9 + (y - 38) * 0.146, b = 9 + (y - 15) * 0.146; line(DARK, 1.8, [78 - a, y], [78 + a, y]); line(DARK, 1.3, [78 - a, y], [78 + b, y + 23]); line(DARK, 1.3, [78 + a, y], [78 - b, y + 23]); }
+          g.save(); g.translate(0, 26); disc(78, 36, 25, '#5b4034', 7); g.fillStyle = SEPIA; g.fillRect(56, 22, 44, 12); disc(78, 22, 22, '#5b4034', 6); disc(78, 13, 9, SEPIA); line(DARK, 2, [78, 6], [78, -16]); path(RED, 'M78 -16 l34 6 l-8 6 l10 7 l-36 -5z'); g.restore();
+          wheat(206, 58, 30, '#d9a251', '#6f4522');
+          ribbon(166, 184, 44, RED, 'БОЛЬШЕ ЗЕРНА —', CREAM, 35); fill(DARK, [0, 210], [W, 228], [W, H], [0, H]); ribbon(216, 234, 44, RED, 'КРЕПЧЕ ДЕРЖАВА!', CREAM, 35);
+        },
+        () => { // ВПЕРЁД С ГУБЕРНАТОРОМ!: he points the way under a great flag
+          sky('#f0dcae', '#f1cd93', '#e99a5c');
+          path(RED, 'M120 -4 L444 -4 L444 214 C370 196 300 214 214 180 C196 120 150 60 120 -4z'); path(DEEP, 'M300 -4 L352 -4 C372 70 366 140 392 206 L346 200 C336 130 330 60 300 -4z'); path('rgba(255, 140, 90, .3)', 'M160 -4 L196 -4 C220 70 250 130 268 196 L240 190 C216 120 190 60 160 -4z');
+          star(222, 48, 20, OCHRE); star(222, 48, 11, RED);
+          for (const [x, h] of [[24, 78], [62, 56], [96, 40]]) { fill('#c9604a', [x - 13, 206], [x - 11, 206 - h], [x - 6, 206 - h - 16], [x, 206 - h - 40], [x + 6, 206 - h - 16], [x + 11, 206 - h], [x + 13, 206]); star(x, 206 - h - 44, 6, RED); }
+          path('#4c4540', 'M270 214 C272 150 282 118 316 106 L362 104 C398 114 408 150 412 214z'); path('#2f2a28', 'M344 106 L362 104 C398 114 408 150 412 214 L356 214z'); path('#4c4540', 'M300 112 L180 92 L178 114 L288 150z'); path('#2f2a28', 'M288 150 L178 114 L180 107 L296 134z');
+          path(SKIN, 'M182 92 L160 88 L132 88 L130 93 L150 96 L148 108 C158 116 170 116 180 113z'); path(SHADE, 'M150 100 L148 108 C158 116 170 116 180 113 L181 106z');
+          path('#6d625a', 'M312 108 L334 132 L356 106 L366 112 L338 150 L304 114z'); for (const y of [152, 172, 192]) { disc(322, y, 3, OCHRE); disc(344, y, 3, OCHRE); } path(RED, 'M296 118 L306 112 L392 206 L380 214z');
+          path(SHADE, 'M318 108 L318 88 L352 88 L352 108 L336 120z'); disc(334, 72, 25, SKIN, 31); path(SHADE, 'M340 42 C366 48 366 96 340 103 C350 84 350 60 340 42z');
+          path('#5a3f2e', 'M304 58 C302 26 322 18 338 18 C358 18 370 30 366 58z'); path('#3d2a1f', 'M302 62 C302 48 312 44 334 44 C358 44 368 48 368 62 C358 54 312 54 302 62z'); path('#5a3f2e', 'M358 52 L370 54 L368 84 L358 80z'); star(326, 48, 7, RED); // a fur hat
+          disc(322, 70, 3, DARK); disc(341, 70, 3, DARK); line(DARK, 3, [314, 63], [327, 65]); line(DARK, 3, [336, 65], [350, 62]); line(SHADE, 3, [330, 70], [326, 82], [333, 83]); path(DARK, 'M314 90 Q322 83 332 87 Q342 83 352 90 Q342 95 332 91 Q322 95 314 90z');
+          for (let i = 0; i < 9; i++) { const x = 6 + i * 27, y = 186 - i * 4; line(DARK, 1.8, [x, 214], [x + 8, y - 26]); path(i % 2 ? RED : '#cf3a26', `M${x + 8} ${y - 26} q12 -8 24 -2 l4 26 q-12 -5 -24 3z`); star(x + 21, y - 13, 5, OCHRE); }
+          crowd(198); g.fillStyle = CREAM; g.fillRect(0, 220, W, 60); words('ВПЕРЁД С ГУБЕРНАТОРОМ!', W / 2, 249, 40, 416, RED);
+        },
+        () => { // НАРОД И ВЛАСТЬ ЕДИНЫ!: a handshake over the town
+          sky('#b9d0c8', '#d9dcc0', '#f0e1bc'); rays(220, 122, 'rgba(181, 38, 26, .82)', 13, 0.1); disc(220, 122, 80, CREAM);
+          for (let i = 0; i < 15; i++) { const x = i * 31 - 6, h = 26 + ((i * 37) % 46); g.fillStyle = i % 2 ? '#5b6a72' : '#46535c'; g.fillRect(x, 214 - h, 27, h); g.fillStyle = '#e8cf8c'; for (let wy = 220 - h; wy < 206; wy += 9) for (let wx = x + 4; wx < x + 22; wx += 7) if (rnd() > 0.3) g.fillRect(wx, wy, 3.6, 5); }
+          path('#4c4540', 'M-10 80 L112 92 L112 160 L-10 186z'); path('#2f2a28', 'M-10 142 L112 134 L112 160 L-10 186z'); path(CREAM, 'M108 90 L130 92 L130 158 L108 162z'); disc(119, 148, 3.6, OCHRE); // the state: a dark suit, a gold cufflink
+          path(NAVY, 'M450 80 L330 90 L330 160 L450 186z'); path('#1a2134', 'M450 142 L330 134 L330 160 L450 186z'); path('#3a4668', 'M334 88 L312 90 L312 160 L334 162z'); // the people: overalls
+          path(SHADE, 'M312 96 C280 88 256 88 236 98 L176 128 C184 160 214 172 240 166 L312 156z'); path('#b87b56', 'M312 96 C280 88 256 88 236 98 L190 122 C196 148 224 156 246 150 L312 144z');
+          path(SKIN, 'M130 96 C166 84 196 86 222 100 L270 126 C276 136 268 144 258 140 L240 134 L252 146 C254 156 244 160 236 154 L220 142 L228 156 C226 166 216 166 210 160 L190 146 L196 158 C192 166 184 164 178 158 C164 152 150 154 130 154z');
+          path(SHADE, 'M130 136 C156 138 172 146 190 146 L196 158 C192 166 184 164 178 158 C164 152 150 154 130 154z'); for (const [x, y] of [[240, 134], [220, 142], [190, 146]]) line(SHADE, 2, [x, y], [x - 22, y - 14]);
+          path('#d9a47c', 'M196 92 C206 74 224 68 234 76 C238 84 228 92 220 100 L206 106z');
+          star(220, 34, 22, OCHRE); star(220, 34, 13, RED);
+          ribbon(200, 190, 40, RED, 'НАРОД И ВЛАСТЬ', CREAM, 33); fill(DARK, [0, 236], [W, 226], [W, H], [0, H]); words('ЕДИНЫ!', W / 2, 250, 32, 260, OCHRE, -0.023);
+        },
+        () => { // ВЕРЬ ВЛАСТИ — РАБОТАЙ ЧЕСТНО!: a worker and his hammer before the works
+          sky(NAVY, '#5d3c46', '#c5512f', OCHRE); rays(330, 210, 'rgba(240, 190, 90, .16)', 20); works(216, '#3a2224', '#2a1a1c', '#f0b84a', 'rgba(35, 27, 24, .3)');
+          path('#3a4668', 'M8 222 C14 160 38 140 78 134 L130 134 C168 142 188 168 194 222z'); path(NAVY, 'M112 134 L130 134 C168 142 188 168 194 222 L126 222z'); path(RED, 'M78 134 L103 166 L130 134 L138 140 L104 184 L70 140z');
+          line('#6b4a2c', 10, [184, 206], [214, 30]); path('#8a9096', 'M184 8 L250 18 L246 50 L180 40z'); path('#5a6066', 'M184 30 L248 38 L246 50 L180 40z'); path('#c9ced2', 'M184 8 L250 18 L249 23 L183 13z');
+          path('#3a4668', 'M150 150 L176 148 L212 126 L204 104 L168 118z'); disc(202, 112, 17, SHADE, 14); disc(200, 109, 15, SKIN, 11); for (let i = 0; i < 3; i++) line(SHADE, 2, [193 + i * 7, 101], [195 + i * 7, 117]);
+          path(SHADE, 'M88 138 L88 112 L120 112 L120 138 L104 152z'); disc(104, 88, 28, SKIN, 34); path(SHADE, 'M96 55 C70 60 68 112 96 121 C86 100 86 74 96 55z');
+          path('#5c4238', 'M72 74 C70 44 90 36 108 38 C132 40 140 56 138 70z'); path(DARK, 'M70 76 C90 62 122 60 150 72 C140 78 96 74 70 82z');
+          disc(100, 88, 3, DARK); disc(120, 87, 3, DARK); line(DARK, 3.4, [93, 81], [106, 82]); line(DARK, 3.4, [115, 81], [127, 79]); line(SHADE, 3, [111, 88], [116, 101], [108, 102]); line('#5a2e20', 3.4, [100, 110], [118, 109]);
+          words('ВЕРЬ', 346, 48, 60, 154, CREAM, -0.07, RED); words('ВЛАСТИ', 346, 104, 48, 168, CREAM, -0.07, RED);
+          ribbon(214, 206, 70, RED, 'РАБОТАЙ ЧЕСТНО!', CREAM, 44);
+        },
+        () => { // ПОДДЕРЖИ ПРАВИТЕЛЬСТВО!: a great loudhailer, its call a red wedge
+          g.fillStyle = CREAM; g.fillRect(0, 0, W, H); fill(DARK, [0, 0], [170, 0], [122, H], [0, H]); fill(RED, [150, 120], [W, -20], [W, 214]); fill('#d9552f', [150, 120], [W, 60], [W, 134]);
+          path(NAVY, 'M-6 222 C-2 178 20 162 52 158 L88 160 C118 168 132 190 138 222z'); path(CREAM, 'M50 158 L70 184 L90 160z');
+          path(SHADE, 'M52 162 L50 134 L84 134 L86 164 L70 178z'); path(SKIN, 'M44 100 C44 76 60 66 80 68 C98 70 106 84 106 98 L116 112 L107 117 L108 122 L98 126 L108 131 L103 142 C92 150 60 148 50 134z'); path(SHADE, 'M44 100 C44 88 48 80 54 76 C50 104 58 130 80 146 C66 146 54 142 50 134z');
+          path(RED, 'M38 112 C30 70 54 52 82 54 C104 56 114 72 110 82 C88 76 70 84 62 104 L56 132z'); path(DEEP, 'M38 112 L56 132 L36 152 L30 132z'); disc(92, 96, 3.4, DARK); line(DARK, 3.2, [86, 88], [100, 88]); path(DARK, 'M107 121 L98 126 L107 131z');
+          path('#8a9096', 'M116 112 L132 110 L214 66 L222 176 L132 140 L116 138z'); path('#5a6066', 'M116 128 L132 128 L219 134 L222 176 L132 140 L116 138z'); disc(218, 121, 13, DARK, 56, -0.07); disc(219, 121, 7, '#5a6066', 40, -0.07);
+          path(NAVY, 'M92 222 L112 150 L140 158 L132 222z'); disc(130, 148, 14, SHADE, 12); disc(129, 145, 12, SKIN, 9);
+          words('ПОДДЕРЖИ', 334, 110, 36, 184, CREAM, -0.06); star(222, 34, 24, RED);
+          fill(DARK, [0, 214], [W, 206], [W, H], [0, H]); ribbon(218, 210, 60, RED, 'ПРАВИТЕЛЬСТВО!', CREAM, 46);
+        },
+      ][n]();
+
+      // Years out in the weather: grain, faded patches, scuffs, rain streaks and the seams between the sheets.
+      for (let i = 0; i < 5200; i++) { g.fillStyle = rnd() < 0.5 ? 'rgba(255, 240, 205, .13)' : 'rgba(35, 20, 12, .12)'; g.fillRect(rnd() * W, rnd() * H, 0.6 + rnd() * 1.1, 0.6 + rnd() * 1.1); }
+      for (let i = 0; i < 9; i++) { const x = rnd() * W, y = rnd() * H, r = 30 + rnd() * 60, s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, 'rgba(240, 225, 190, .17)'); s.addColorStop(1, 'rgba(240, 225, 190, 0)'); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); }
+      for (let i = 0; i < 16; i++) { g.fillStyle = 'rgba(70, 45, 25, .07)'; g.fillRect(rnd() * W, 0, 1 + rnd() * 5, 30 + rnd() * 150); }
+      for (let i = 0; i < 34; i++) { const x = rnd() * W, y = rnd() * H; line('rgba(240, 228, 200, .4)', 0.5 + rnd() * 0.8, [x, y], [x + (rnd() - 0.5) * 22, y + (rnd() - 0.5) * 8]); }
+      g.fillStyle = 'rgba(40, 25, 15, .22)'; for (const k of [1, 2, 3]) g.fillRect((W / 4) * k, 0, 0.9, H); g.fillRect(0, H / 2, W, 0.9);
+      g.fillStyle = 'rgba(214, 178, 120, .13)'; g.fillRect(0, 0, W, H);
+      g.strokeStyle = '#e9dab4'; g.lineWidth = 7; g.strokeRect(3.5, 3.5, W - 7, H - 7);
+      return (boardCache[n] = c);
+    }
+    // ---- end of the billboards' pictures ----
+    const boardAlpha = new Map(); // billboard -> how solid it is (it goes see-through while I'm behind it)
+    const boardsIn = (roof, m = 60) => (editing ? [] : (terrain.billboards ?? []).filter((b) => Boolean(b.roof) === roof && inView(b, viewBox.l - m, viewBox.t - m, viewBox.r + m, viewBox.b + m)));
+    /** Is (x, y) hidden behind a billboard (one I'm not behind myself)? */
+    const behindBoard = (x, y) => (terrain.billboards ?? []).some((b) => !b.roof && x > b.x && x < b.x + b.w && y > b.y && y < b.y + b.h && (boardAlpha.get(b) ?? 1) > 0.5);
+    const BOARD_LEG = 40;
+    /** On the ground: the billboards' shadows and the feet of their posts. */
+    function drawBoardShadows() {
+      for (const b of boardsIn(false)) {
+        ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(b.x + 24, b.y + 34, b.w, b.h);
+        for (const k of [0.2, 0.8]) { const x = b.x + b.w * k, y = b.y + b.h + BOARD_LEG; ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(x - 6, y - 14, 22, 20); ctx.fillStyle = '#8f8c84'; ctx.fillRect(x - 11, y - 18, 22, 20); }
+      }
+    }
+    /** The billboards themselves: over the people and cars and trees, or (`roof`) up on their roofs. */
+    function drawBoards(roof, dt) {
+      for (const b of boardsIn(roof)) {
+        let a = roof ? roofAlpha.get(b.roof) ?? 1 : boardAlpha.get(b) ?? 1;
+        if (!roof) {
+          const behind = me && playing && me.x > b.x - 10 && me.x < b.x + b.w + 10 && me.y > b.y - 10 && me.y < b.y + b.h + 14;
+          a += ((behind ? 0.25 : 1) - a) * (1 - Math.exp(-dt * 10));
+          boardAlpha.set(b, a);
+        }
+        if (a <= 0.01) continue;
+        const { x, y, w, h } = b;
+        ctx.save();
+        ctx.globalAlpha = a;
+        if (roof) { ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(x + 7, y + 8, w, h); }
+        else for (const k of [0.2, 0.8]) { // the posts, and a strut between them
+          const px = x + w * k;
+          ctx.fillStyle = '#5d5a55'; ctx.fillRect(px - 6, y + h - 4, 12, BOARD_LEG - 6);
+          ctx.fillStyle = '#7d7a73'; ctx.fillRect(px - 6, y + h - 4, 4, BOARD_LEG - 6);
+        }
+        if (!roof) { ctx.fillStyle = '#4b4843'; ctx.fillRect(x + w * 0.2, y + h + 11, w * 0.6, 4); }
+        ctx.fillStyle = '#3b3733'; ctx.fillRect(x - 5, y - 5, w + 10, h + 10); // the iron frame
+        ctx.fillStyle = '#6d6861'; ctx.fillRect(x - 5, y - 5, w + 10, 3); ctx.fillRect(x - 5, y - 5, 3, h + 10);
+        ctx.drawImage(boardArt(b.art), x, y, w, h);
+        if (snowAmount > 0.05) { // snow along the top
+          const rnd = seeded(Math.round(x * 3 + y) + 7);
+          ctx.globalAlpha = a * snowAmount; ctx.fillStyle = '#eef3f8';
+          ctx.beginPath(); ctx.moveTo(x - 6, y - 7); for (let i = 0; i <= 22; i++) ctx.lineTo(x - 6 + (i * (w + 12)) / 22, y + 1 + rnd() * 6); ctx.lineTo(x + w + 6, y - 7); ctx.closePath(); ctx.fill();
+          ctx.globalAlpha = a;
+        }
+        for (const k of [0.25, 0.75]) { // the floodlights along the bottom
+          const px = x + w * k;
+          ctx.fillStyle = '#2c2a28'; ctx.fillRect(px - 1.5, y + h, 3, 10); ctx.fillRect(px - 11, y + h + 8, 22, 7);
+          ctx.fillStyle = '#ffd98a'; ctx.fillRect(px - 9, y + h + 7, 18, 3);
+        }
+        ctx.restore();
+      }
     }
     // ==== end of spray paint and posters ====
 
@@ -14352,6 +15712,7 @@
       ctx.restore();
     }
 
+    const star4 = (x, y, r = 17) => { ctx.fillStyle = '#b3261e'; ctx.beginPath(); for (let k = 0; k < 10; k++) { const a = k * 0.6283 - 1.571, q = k % 2 ? r * 0.42 : r; ctx.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } ctx.closePath(); ctx.fill(); };
     // Drawn about their middle: (d, now). (Tents, lanterns, campfires and bones are the underground's.)
     const DEPTH_DECOR = {
       chest(d) {
@@ -14395,6 +15756,78 @@
       hotspring(d, now) { ctx.fillStyle = '#7d8a7a'; blob(0, 0, 84, d.seed, 0.1); ctx.fill(); ctx.fillStyle = '#3fa7a5'; blob(0, 0, 66, d.seed, 0.1); ctx.fill(); ctx.fillStyle = '#6fd0c8'; blob(0, 0, 40, d.seed, 0.12); ctx.fill(); for (let k = 0; k < 6; k++) { const t = (now / 2600 + k / 6) % 1; oval(Math.sin(k * 2.2) * 40, Math.cos(k * 1.7) * 30 - t * 60, 12 + t * 20, 10 + t * 14, `rgba(240, 250, 250, ${0.3 * (1 - t)})`); } },
       icespike(d) { const r = d.w / 2; oval(4, 6, r, r * 0.8, 'rgba(20, 40, 60, .3)'); ctx.fillStyle = '#9fd0e6'; blob(0, 0, r, d.seed, 0.18, 7); ctx.fill(); poly('#dff3fb', [-r * 0.5, r * 0.2], [-r * 0.1, -r * 0.8], [r * 0.2, r * 0.1]); poly('#c2e4f2', [r * 0.2, r * 0.1], [-r * 0.1, -r * 0.8], [r * 0.6, r * 0.2]); },
       drift(d) { oval(4, 6, d.w / 2, d.h / 2, 'rgba(60, 90, 110, .25)'); oval(0, 0, d.w / 2, d.h / 2, '#dce8ef'); oval(-d.w * 0.1, -d.h * 0.12, d.w * 0.33, d.h * 0.25, '#f2f8fb'); },
+      // ---- the landmarks (LANDMARKS in src/game/depths.js) ----
+      wreck(d) { // half a ship, broken off amidships: the bow (part 0) points left, the stern (1) right
+        const w = d.w / 2, h = d.h / 2, ice = d.ice, hull = ice ? '#23262b' : '#5a3326', deck = ice ? '#8c2f22' : '#7d4a33', dark = ice ? '#5e1d15' : '#4c2a1f';
+        if (d.part) ctx.rotate(Math.PI);
+        poly('rgba(0, 0, 0, .35)', [-w + 14, 14], [-w * 0.5 + 10, -h + 14], [w + 10, -h + 14], [w - 6, 16], [w + 14, h + 12], [-w * 0.5 + 10, h + 12]);
+        if (d.part) poly(hull, [-w, -h * 0.5], [-w * 0.8, -h], [w, -h], [w - 24, -h * 0.4], [w - 6, 0], [w - 30, h * 0.5], [w, h], [-w * 0.8, h], [-w, h * 0.5]);
+        else poly(hull, [-w, 0], [-w * 0.45, -h], [w, -h], [w - 26, -h * 0.35], [w - 4, h * 0.1], [w - 32, h * 0.55], [w - 8, h], [-w * 0.45, h]);
+        poly(deck, [-w * (d.part ? 0.9 : 0.86), 0], [-w * (d.part ? 0.78 : 0.42), -h + 12], [w - 22, -h + 12], [w - 44, -h * 0.3], [w - 26, h * 0.1], [w - 50, h * 0.5], [w - 28, h - 12], [-w * (d.part ? 0.78 : 0.42), h - 12]);
+        for (let x = -w * 0.36; x < w - 50; x += 26) stroke('rgba(0, 0, 0, .16)', 2, [x, -h + 13], [x, h - 13]);
+        if (d.part) { // the wheelhouse and her funnel
+          ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-w * 0.66 + 6, -h * 0.62 + 8, 150, h * 1.24); ctx.fillStyle = ice ? '#c9a24a' : '#8f8a78'; ctx.fillRect(-w * 0.66, -h * 0.62, 150, h * 1.24);
+          ctx.fillStyle = ice ? '#e0bf6a' : '#aaa48f'; ctx.fillRect(-w * 0.66 + 8, -h * 0.62 + 8, 134, h * 1.24 - 16); ctx.fillStyle = '#1b2a30'; for (let y = -40; y <= 28; y += 17) ctx.fillRect(-w * 0.66 + 138, y, 7, 11);
+          oval(-w * 0.42, 0, 27, 24, '#1c1a19'); oval(-w * 0.42, 0, 21, 18, '#a4241a'); oval(-w * 0.42, 0, 13, 11, '#0b0a0a');
+        } else { // the hold, open, and an anchor winch
+          ctx.fillStyle = dark; ctx.fillRect(-w * 0.24, -h * 0.5, 190, h); ctx.fillStyle = '#0d0f10'; ctx.fillRect(-w * 0.24 + 8, -h * 0.5 + 8, 174, h - 16); for (const [x, y, c] of [[-30, -22, '#6b5a34'], [10, 14, '#4e5b46'], [70, -14, '#6b3d2a']]) { ctx.fillStyle = c; ctx.fillRect(x, y, 34, 24); }
+          oval(-w * 0.52, 0, 16, 16, '#2c2a28'); stroke('#8a8378', 4, [-w * 0.52, -20], [-w * 0.52, 20]);
+        }
+        for (let k = 0; k < 9; k++) oval((ugHash(d.seed, k, 1) - 0.4) * w * 1.3, (ugHash(d.seed, k, 2) - 0.5) * h * 1.6, 10 + 14 * ugHash(d.seed, k, 3), 7 + 8 * ugHash(d.seed, k, 4), ice ? 'rgba(232, 243, 249, .8)' : k % 3 ? 'rgba(70, 110, 84, .5)' : 'rgba(170, 92, 48, .55)');
+      },
+      ruin(d) { // a house with no roof left
+        const w = d.w / 2, h = d.h / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(-w + 8, -h + 10, d.w, d.h); ctx.fillStyle = '#4c5a58'; ctx.fillRect(-w, -h, d.w, d.h); ctx.fillStyle = '#76847d'; ctx.fillRect(-w, -h, d.w, 6); ctx.fillRect(-w, -h, 6, d.h);
+        ctx.fillStyle = '#1c2b2e'; ctx.fillRect(-w + 14, -h + 14, d.w - 28, d.h - 28); ctx.fillStyle = '#3f3428'; for (let k = 0; k < 4; k++) { ctx.save(); ctx.translate(-w * 0.6 + k * w * 0.4, 0); ctx.rotate((ugHash(d.seed, k, 1) - 0.5) * 0.7); ctx.fillRect(-4, -h + 12, 8, d.h - 24); ctx.restore(); }
+        oval(w * 0.4, h * 0.3, 18, 14, '#33575a'); oval(-w * 0.45, -h * 0.35, 13, 10, '#4f7a5b'); ctx.fillStyle = '#1c2b2e'; ctx.fillRect(-16, h - 15, 32, 16);
+      },
+      dome(d) { // a village church, its onion dome gone green
+        const r = d.w / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(-r + 10, -r + 12, d.w, d.h); ctx.fillStyle = '#7f8a82'; ctx.fillRect(-r, -r, d.w, d.h); ctx.fillStyle = '#98a299'; ctx.fillRect(-r + 8, -r + 8, d.w - 16, d.h - 16);
+        for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { oval(x * r * 0.66, y * r * 0.66, 23, 23, '#2f5b52'); oval(x * r * 0.66 - 4, y * r * 0.66 - 5, 13, 13, '#4d8072'); oval(x * r * 0.66, y * r * 0.66, 3, 3, '#d8b04a'); }
+        oval(5, 7, 62, 62, 'rgba(0, 0, 0, .3)'); oval(0, 0, 60, 60, '#2a5249'); for (let k = 0; k < 8; k++) { const a = k * 0.785; stroke('#1e3d37', 3, [Math.cos(a) * 58, Math.sin(a) * 58], [0, 0]); } oval(-12, -14, 32, 32, 'rgba(110, 165, 145, .5)');
+        stroke('#d8b04a', 6, [0, -24], [0, 26]); stroke('#d8b04a', 5, [-15, -9], [15, -9]); stroke('#d8b04a', 4, [-8, 10], [8, 15]);
+      },
+      plane(d) { // an old Antonov, nose down in the ferns, a wing torn off
+        ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-34, -280, 100, 560); poly('#6d7a62', [-46, -290], [34, -290], [42, 36], [-54, 36]); poly('#7f8d72', [-40, -284], [2, -284], [6, 36], [-48, 36]);
+        ctx.save(); ctx.translate(44, 130); ctx.rotate(0.35); poly('#5f6b55', [-46, -10], [40, -4], [28, 150], [6, 138], [-14, 158], [-38, 140]); star4(-4, 70); ctx.restore(); star4(-6, -200);
+        ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-240, -30, 500, 84); ctx.beginPath(); ctx.fillStyle = '#8b977c'; ctx.roundRect(-262, -42, 500, 84, [40, 14, 14, 40]); ctx.fill(); ctx.fillStyle = '#a3ae93'; ctx.fillRect(-230, -30, 440, 22);
+        poly('#6d7a62', [180, -40], [236, -120], [258, -120], [244, 0], [258, 120], [236, 120], [180, 40]); oval(-262, 0, 22, 34, '#2e2c2a'); for (const a of [0.5, 2.3, 4.3]) stroke('#1d1b1a', 9, [-272, 0], [-272 + Math.cos(a) * 18, Math.sin(a) * 88]);
+        poly('#22333a', [-206, -34], [-178, -36], [-178, 36], [-206, 34]); ctx.fillStyle = '#22333a'; for (let x = -130; x < 160; x += 44) ctx.fillRect(x, 24, 20, 9); poly('#14130f', [30, -20], [74, -34], [92, 6], [60, 26], [38, 12]);
+        ctx.fillStyle = '#b3261e'; ctx.font = '700 24px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('СССР-1954', -56, 2);
+        for (let k = 0; k < 8; k++) oval(-230 + k * 62, (k % 2 ? 1 : -1) * (30 + (k * 13) % 20), 24, 13, k % 3 ? 'rgba(62, 104, 44, .85)' : 'rgba(84, 130, 58, .85)', k);
+      },
+      greatnest(d) { // the mother of all nests
+        oval(6, 9, 140, 124, 'rgba(0, 0, 0, .3)'); for (let k = 0; k < 46; k++) { const a = k * 0.137 * 1.02; stroke(['#5b4627', '#7a6238', '#8d7446'][k % 3], 13, [Math.cos(a) * 130, Math.sin(a) * 114], [Math.cos(a + 0.5) * 106, Math.sin(a + 0.5) * 92]); }
+        oval(0, 0, 98, 84, '#43341b'); for (const [x, y, r] of [[-40, -14, 0.3], [6, -34, -0.2], [42, 2, 0.5], [-14, 26, 0], [30, 38, 0.8]]) { oval(x + 3, y + 5, 21, 28, 'rgba(0, 0, 0, .35)', r); oval(x, y, 20, 27, '#d8cfa9', r); oval(x - 5, y - 8, 8, 11, '#efe8cc', r); for (let k = 0; k < 4; k++) oval(x + Math.sin(k * 2 + x) * 11, y + Math.cos(k * 2.6 + y) * 15, 2.6, 2.6, '#8d7f55'); }
+      },
+      rampart(d) { // a wall of black stone blocks
+        const w = d.w / 2, h = d.h / 2, across = d.w > d.h;
+        ctx.fillStyle = 'rgba(0, 0, 0, .4)'; ctx.fillRect(-w + 7, -h + 9, d.w, d.h); ctx.fillStyle = '#3d3432'; ctx.fillRect(-w, -h, d.w, d.h); ctx.fillStyle = '#51454a'; ctx.fillRect(-w + 7, -h + 7, d.w - 14, d.h - 14);
+        for (let s = -(across ? w : h) + 4, k = 0; s < (across ? w : h) - 20; s += 32, k++) { ctx.fillStyle = k % 2 ? '#655659' : '#2a2322'; if (across) { ctx.fillRect(s, -h, 18, 11); ctx.fillRect(s, h - 11, 18, 11); } else { ctx.fillRect(-w, s, 11, 18); ctx.fillRect(w - 11, s, 11, 18); } }
+        for (let k = 0; k < 5; k++) { const p = (ugHash(d.seed, k, 1) - 0.5) * (across ? d.w : d.h) * 0.9; oval(across ? p : 0, across ? 0 : p, 12, 8, 'rgba(232, 89, 12, .28)', k); }
+      },
+      tower(d) { oval(8, 10, 62, 62, 'rgba(0, 0, 0, .4)'); oval(0, 0, 60, 60, '#3a3130'); oval(0, 0, 48, 48, '#544749'); oval(0, 0, 34, 34, '#231c1b'); for (let k = 0; k < 10; k++) { const a = k * 0.628; ctx.save(); ctx.rotate(a); ctx.fillStyle = '#6a5a5d'; ctx.fillRect(46, -8, 15, 16); ctx.restore(); } oval(0, 0, 15, 15, 'rgba(232, 89, 12, .45)'); },
+      rig(d, now) { // a drilling derrick straddling its shaft
+        const r = d.w / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(-r + 10, -r + 12, d.w, d.h); ctx.fillStyle = '#4a4540'; ctx.fillRect(-r, -r, d.w, d.h); ctx.fillStyle = '#5d5750'; for (let y = -r + 8; y < r - 8; y += 20) ctx.fillRect(-r + 8, y, d.w - 16, 14);
+        oval(0, 0, 44, 44, '#150b07'); oval(0, 0, 32, 32, `rgba(255, 120, 30, ${0.55 + 0.25 * Math.sin(now / 600)})`);
+        for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { stroke('#b98d2a', 13, [x * r * 0.86, y * r * 0.86], [x * 24, y * 24]); ctx.fillStyle = '#2b2826'; ctx.fillRect(x * r * 0.86 - 13, y * r * 0.86 - 13, 26, 26); }
+        for (const k of [0.36, 0.62, 0.86]) { ctx.strokeStyle = '#8e6b1f'; ctx.lineWidth = 6; ctx.strokeRect(-r * k, -r * k, d.w * k, d.h * k); } ctx.fillStyle = '#c23a22'; ctx.fillRect(-22, -22, 44, 44); ctx.save(); ctx.rotate(now / 2600); ctx.fillStyle = '#ddd5c4'; ctx.fillRect(-15, -5, 30, 10); ctx.fillRect(-5, -15, 10, 30); ctx.restore();
+        ctx.fillStyle = '#e8dfc6'; ctx.font = '700 22px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('№ 13', 0, r - 22);
+      },
+      hut(d) { // a red cabin on skids
+        const w = d.w / 2, h = d.h / 2, cold = under.theme === 'frozen';
+        ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-w + 8, -h + 10, d.w, d.h); ctx.fillStyle = cold ? '#a63a24' : '#6b4030'; ctx.fillRect(-w, -h, d.w, d.h); ctx.fillStyle = cold ? '#c4492e' : '#7d4d39'; ctx.fillRect(-w, -h, d.w, h); stroke('rgba(0, 0, 0, .35)', 3, [-w, 0], [w, 0]); for (let x = -w + 18; x < w; x += 18) stroke('rgba(0, 0, 0, .13)', 2, [x, -h], [x, h]);
+        oval(w * 0.55, -h * 0.4, 10, 10, '#25211f'); if (cold) { poly('rgba(240, 247, 251, .92)', [-w, -h], [w * 0.4, -h], [w * 0.15, -h * 0.45], [-w * 0.2, -h * 0.55], [-w * 0.6, -h * 0.1], [-w, -h * 0.2]); oval(w * 0.6, h * 0.7, 34, 13, 'rgba(240, 247, 251, .9)'); }
+        ctx.fillStyle = '#ffd98a'; ctx.fillRect(-w * 0.3, h - 7, 22, 7); ctx.fillRect(w * 0.1, h - 7, 22, 7);
+      },
+      mast(d, now) { for (const a of [0.7, 2.6, 4.7]) stroke('rgba(40, 50, 58, .55)', 2, [0, 0], [Math.cos(a) * 150, Math.sin(a) * 150]); oval(5, 7, 30, 30, 'rgba(0, 0, 0, .25)'); ctx.fillStyle = '#6a7177'; ctx.fillRect(-28, -28, 56, 56); ctx.fillStyle = '#8b949b'; ctx.fillRect(-20, -20, 40, 40); stroke('#c23a22', 5, [-28, -28], [28, 28]); stroke('#c23a22', 5, [28, -28], [-28, 28]); oval(0, 0, 8, 8, Math.sin(now / 420) > 0 ? '#ff4a32' : '#6d1a12'); },
+      crawler(d) { // a snow cruiser on tracks, red star on the roof
+        const w = d.w / 2, h = d.h / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-w + 8, -h + 10, d.w, d.h); for (const y of [-h, h - 24]) { ctx.fillStyle = '#25272a'; ctx.fillRect(-w, y, d.w, 24); ctx.fillStyle = '#44484d'; for (let x = -w + 5; x < w - 6; x += 14) ctx.fillRect(x, y + 3, 7, 18); }
+        ctx.beginPath(); ctx.fillStyle = '#c9682a'; ctx.roundRect(-w + 10, -h + 13, d.w - 16, d.h - 26, 12); ctx.fill(); ctx.fillStyle = '#e08a45'; ctx.fillRect(-w + 24, -h + 19, d.w - 66, 14); ctx.fillStyle = '#1d3038'; ctx.fillRect(w - 38, -h + 20, 15, d.h - 40); star4(-20, 2); oval(-w * 0.7, h * 0.35, 28, 13, 'rgba(240, 247, 251, .9)');
+      },
       frozenman(d) { ctx.fillStyle = 'rgba(150, 205, 230, .75)'; blob(0, 0, 32, d.seed, 0.12, 9); ctx.fill(); oval(0, 0, 9, 17, '#4a4a3c'); oval(2, 0, 8, 8, '#c9a98a'); oval(-1, 0, 7, 8, '#5d5038'); ctx.fillStyle = 'rgba(210, 240, 252, .45)'; blob(-3, -4, 26, d.seed + 1, 0.15, 8); ctx.fill(); }, // somebody who got this far
     };
 
@@ -16137,9 +17570,19 @@
 
     // The minimap only shows the parts of the underground you've been through (this visit).
     const UG_MAP = { [UGC.MINE]: '#6a5842', [UGC.TUNNEL]: '#8a8a90', [UGC.PLATFORM]: '#d8cfb8', [UGC.BUNKER]: '#7d8f68', [UGC.PASSAGE]: '#77776d', [UGC.CAVE]: '#5a5862', [UGC.HALL]: '#9aa88f', [UGC.SEWER]: '#5d6e4c' };
+    function rememberMap(u) {
+      const b = new Uint8Array(Math.ceil(u.seen.length / 8));
+      for (let i = 0; i < u.seen.length; i++) if (u.seen[i]) b[i >> 3] |= 1 << (i & 7);
+      save('ug-map-' + u.theme, { print: u.print, seen: btoa(String.fromCharCode(...b)) });
+    }
     function revealUnderground() {
       if (!me || !playing) return;
       const u = under, C = u.cell, R = 5;
+      for (const s of u.landmarks ?? []) { // come upon one: what it is (once a visit)
+        const d = Math.hypot(s.x - me.x, s.y - me.y);
+        if (d < s.r && !s.told) { s.told = true; toast(`📍 ${s.name}`, 4500); }
+      }
+      if (u.theme && u.fresh && performance.now() - (u.savedAt ?? 0) > 3000) { u.savedAt = performance.now(); u.fresh = false; rememberMap(u); }
       const mx = Math.floor(me.x / C), my = Math.floor(me.y / C);
       if (u.lastReveal === mx * 100000 + my) return;
       u.lastReveal = mx * 100000 + my;
@@ -16150,6 +17593,7 @@
         for (let cx = mx - R; cx <= mx + R; cx++) {
           if (cx < 0 || cy < 0 || cx >= u.cols || cy >= u.rows || u.seen[cy * u.cols + cx] || (cx - mx) ** 2 + (cy - my) ** 2 > R * R) continue;
           u.seen[cy * u.cols + cx] = 1;
+          u.fresh = true;
           paintMapCell(g, cx, cy);
         }
       }
@@ -16159,6 +17603,7 @@
       if (code === UGC.ROCK) return DEPTHS[under.theme].rock[1];
       if (under.passages.some((p) => Math.hypot(p.x - x, p.y - y) < 150)) return '#f4c430';
       if (under.traders.some((p) => Math.hypot(p.x - x, p.y - y) < 150)) return '#e8e2c8';
+      if (under.landmarks?.some((p) => Math.hypot(p.x - x, p.y - y) < 240)) return '#c8553d';
       if (inDepthCircle(under.airs, x, y)) return '#a9dbe6';
       if (inLavaAt(x, y)) return '#e8590c';
       if (inDepthCircle(under.ices, x, y)) return '#6fa8c6';
@@ -16305,6 +17750,7 @@
       if (under) drawUnderground(frameTime);
       if (under) drawFlood(frameTime);
       drawForestFloors(viewBox.l, viewBox.t, viewBox.r, viewBox.b);
+      drawFoothills();
       drawPaths();
       drawWater(frameTime);
       drawIceHoles(frameTime);
@@ -16314,6 +17760,7 @@
       drawVents();
       drawRails();
       drawLamps(1 - daylight(clockNow(frameTime)));
+      drawBoardShadows();
       drawSkids(frameTime);
       drawWetGround(frameTime, dt, shown, view.vehicles ?? new Map());
 
@@ -16463,6 +17910,7 @@
       drawPlaceKeepers();
       drawRoadblocks();
       drawTrain(performance.now());
+      drawMountains(); // (over the train: it comes out of a tunnel)
       // Police officers on foot.
       for (const [, o] of view.cops ?? []) {
         if (o.x < viewBox.l || o.x > viewBox.r || o.y < viewBox.t || o.y > viewBox.b) continue;
@@ -16560,14 +18008,17 @@
         if (a.x < viewBox.l || a.x > viewBox.r || a.y < viewBox.t || a.y > viewBox.b) continue;
         drawAtm(a, frameTime);
       }
+      drawCasinoPeople(frameTime);
       for (const k of shop.shopkeepers) {
         if (k.x < viewBox.l || k.x > viewBox.r || k.y < viewBox.t || k.y > viewBox.b) continue;
         drawPerson({ x: k.x, y: k.y, r: 20, aim: k.angle, weapon: null }, SHOPKEEPER_LOOK);
       }
       for (const i of visibleTrees) drawTrunk(terrain.trees[i]);
       for (const i of visibleTrees) drawCanopy(terrain.trees[i], canopyAlpha[i]);
+      drawBoards(false, dt);
       for (const b of visibleBuildings) drawRoof(b, roofAlpha.get(b.id) ?? 1);
       for (const b of visibleBuildings) drawSubRoofs(b, dt);
+      drawBoards(true, dt);
       if (under) drawUndergroundOver(frameTime);
       drawSmoke(visibleBuildings, frameTime);
       drawCrows(true, frameTime); // (up in the air: over the trees and roofs)
@@ -16711,11 +18162,16 @@
       if (econ.open && !place) closePlace();
       updateJobHud();
       updateCrimeHud();
+      drawSkill();
+      drawTalk(performance.now());
+      drawCasino(performance.now());
       drawJobArrow(frameTime);
       drawAchArrow(frameTime);
       drawStoryArrow(frameTime);
       drawStoryOver(frameTime);
       drawPlaceLabels();
+      drawCasinoLights(frameTime);
+      drawCasinoLabels();
       for (const t of bankData.tellers) {
         if (t.x < viewBox.l || t.x > viewBox.r || t.y < viewBox.t || t.y > viewBox.b || hiddenUnderRoof(t.x, t.y)) continue;
         ctx.font = '700 13px system-ui, sans-serif';

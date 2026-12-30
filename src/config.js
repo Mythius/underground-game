@@ -77,6 +77,12 @@ export const config = Object.freeze({
     viewDistance: 1400,
     buildingCount: 320, // cycles through every building type (work sites are placed separately)
     parkingLots: 30, // extra lots along the country roads (businesses get their own parking too)
+    // Mountains round the edge of the map (src/game/mountains.js), from so deep to so deep (the outermost roads are at
+    // least 720 in), and at their foot a thick forest: how wide, and how many trees at most.
+    mountains: { depth: [300, 620], forest: 850, trees: 4600 },
+    wildEdges: true, // the outermost roads come and go, instead of a grid right up to the edge
+    // Propaganda billboards (src/game/billboards.js): how many in town and out along the roads, and how far apart at least.
+    billboards: { town: 14, townApart: 1000, country: 18, countryApart: 2400, countryReach: 5000 },
     citySize: 8000, // the town in the middle: asphalt streets and sidewalks; gravel roads outside
     terrain: true, // roads, dirt paths, trees and water
     forests: 260,
@@ -190,7 +196,6 @@ export const config = Object.freeze({
     knockMax: 700, // a car hitting someone throws them off at up to this speed…
     knockDecay: 6, // …slowing like this (so ~40–120 px: sent flying, not far)
     exitDamage: 35, // to the driver when their vehicle is destroyed
-    lockpickSec: 5, // holding F at someone else's car to pick its lock (it stays open until they're back in it)
     types: { // (top speeds ~15% lower than at first: cars felt a little fast)
       // roof: what spray paint sticks to: [from, to (shares of the length, the front +), how far in from the sides].
       // grip: how fast sideways sliding dies away (higher = stickier). driftGrip applies while holding Space.
@@ -361,7 +366,6 @@ export const config = Object.freeze({
     machineSlot: 20, // its input slot holds this many of each input by hand, and its output slot this many in all
     emitEverySec: 0.5, // docks and machines put an item out this often
     sellBack: 0.5, // selling returns this share of what you paid (warehouse + everything placed)
-    lockpickSec: 6, // holding F at a locked warehouse door
     // Chop shop: drive a car that isn't yours into your warehouse or shack and strip it for parts.
     chopParts: { sedan: 6, sports: 10, pickup: 8, truck: 12, police: 8 },
     // Heat from illegal production: each batch adds its value / heatPerValue (shacks: × shackHeat).
@@ -494,7 +498,6 @@ export const config = Object.freeze({
   homes: {
     starterTypes: ['house', 'cabin'], // what can be handed out as a starter house
     lockedTypes: ['house', 'cabin', 'mansion', 'panelka', 'garages', 'garage', 'bunker'], // whose outside doors are locked (a lock-up garage box opens for its tenant, else the owner; a bunker's, nobody's: pick it)
-    lockpickSec: 5,
     unlockedSec: 90, // a picked lock stays open this long
     garageReach: 140, // from the middle of the car pad outside
     saveCarsEverySec: 20, // fuel and trunk of saved cars out on the road
@@ -519,7 +522,7 @@ export const config = Object.freeze({
   // Each crime sets your wanted level to at least its stars — if the police see it, or a townsperson
   // nearby calls it in. Alarms (robberies) always report.
   crime: {
-    stars: { graffiti: 1, fire: 1, steal_car: 1, pickpocket: 1, assault: 2, rob_atm: 2, rob_shop: 2, steal_police_car: 2, rob_bank: 3, mugging: 2, illegal_gun: 1, break_in: 1, carry_body: 2, near_body: 1, sell_contraband: 2, smuggling: 2, run_roadblock: 3, murder: 3, attack_police: 4, prison_escape: 3 },
+    stars: { fire: 1, steal_car: 1, pickpocket: 1, assault: 2, rob_atm: 2, rob_shop: 2, steal_police_car: 2, rob_bank: 3, mugging: 2, illegal_gun: 1, break_in: 1, carry_body: 2, near_body: 1, sell_contraband: 2, smuggling: 2, run_roadblock: 3, murder: 3, attack_police: 4, prison_escape: 3 },
     policeSees: 750, // police notice crimes this close
     witnessSees: 320, // townsfolk out walking notice (and phone it in) this close
     // Everyone sees a half circle in front of them (walls block). After a crime the Militsiya search
@@ -546,7 +549,6 @@ export const config = Object.freeze({
     wallSeenRange: 500, // a guard this close, facing you with nothing in the way, sees you digging
     beatClubs: 3, // caught digging: the guard comes over and clubs you this many times (clubDamage each)
     doorOpenSec: 12, // the hole in the wall is filled in, and the outer door swings shut (and locks), after this
-    lockpickSec: 6, // a cell door, picked by someone who isn't a prisoner (breaking a friend out)
     escapeStars: 3,
     sniperRange: 1100, // from each watchtower (out past this from the camp, an escape is done)
     sniperEverySec: 3, // each tower
@@ -558,17 +560,37 @@ export const config = Object.freeze({
     clubDamage: 25, // a guard's baton, every clubEverySec while you're out after the warning
     clubEverySec: 2,
     curfewCoal: 5, // more coal on your quota per club
-    cellLockpickSec: 6,
     // The big convicts (NPCs): mine coal and tip it in the bunker, mind their own business — hit one
     // and he fights back with his fists.
     convicts: { count: 6, health: 160, swingSec: 2, carry: 4, punchShare: 0.12, punchHits: 6, fightSec: 30, speed: 70 },
     // The camp kitchen: the cook ladles out slop at the morning and evening meal (one bowl each).
     slop: { reach: 90, heal: 15, healSec: 6, servingSec: 120 }, // serving for this long after each bell
   },
+  // The minigame for picking pockets and locks, and robbing: stop the marker in the green (src/game/skillchecks.js).
+  skill: {
+    misses: 3, // this many and it's failed
+    retrySec: 10, // …and your hands need this long before another go
+    noise: 340, // a miss: anyone this close hears it, looks round and calls it in
+    shrink: 0.92, // each hit makes the green this much smaller…
+    quicker: 0.94, // …and the marker this much quicker
+    limitSec: 9, // nothing clicked for this long: a miss
+    lagSec: 1.5, // how far behind the server a click may come in (slow connections)
+    hardLock: 3, // hits for the locks at the prison and the oil hall (instead of a lock's usual)
+    fromBehind: 1.3, // a pocket's green is this much bigger if they've their back to you
+    // look: 'spin' (round a dial) or 'slide' (to and fro); lap: seconds round, or there and back; green: its share of it
+    kinds: {
+      pickpocket: { look: 'spin', hits: 1, misses: 1, lap: 1.35, green: 0.16 },
+      carpick: { look: 'slide', hits: 2, lap: 2, green: 0.18 },
+      lockpick: { look: 'slide', hits: 2, lap: 2, green: 0.18 },
+      atm: { look: 'spin', hits: 3, lap: 1.35, green: 0.17 },
+      shop: { look: 'slide', hits: 3, lap: 1.9, green: 0.18 },
+      bank: { look: 'slide', hits: 5, lap: 1.9, green: 0.18 },
+    },
+  },
   robbery: {
-    atm: { sec: 5, min: 150, max: 400, cooldownSec: 300, needsGun: false, noDepositSec: 300 }, // noDepositSec: you can't pay the cash straight back in at the ATM you robbed
-    shop: { sec: 4, min: 200, max: 600, cooldownSec: 300, needsGun: true },
-    bank: { sec: 10, min: 1500, max: 4000, cooldownSec: 600, needsGun: true },
+    atm: { min: 150, max: 400, cooldownSec: 300, needsGun: false, noDepositSec: 300 }, // noDepositSec: you can't pay the cash straight back in at the ATM you robbed
+    shop: { min: 200, max: 600, cooldownSec: 300, needsGun: true },
+    bank: { min: 1500, max: 4000, cooldownSec: 600, needsGun: true },
     // A baseball bat on an ATM: `hits` swings and it spills its cash — and it's broken (no banking,
     // nothing to rob) for brokenSec.
     atmSmash: { hits: 3, min: 200, max: 500, brokenSec: 300 },
@@ -588,6 +610,9 @@ export const config = Object.freeze({
     pxPerSec: 1600, // as fast as a hand goes
     perPlayer: 45000, // your oldest paint goes once you've more than this about
     total: 6000, // strokes in one world, everyone's
+    fine: 50, // seen spraying in town: on the spot, and that's all (no stars, no arrest)
+    fineEverySec: 30, // …and no oftener than this
+    years: 2, // it fades all along, and is gone after this many (a year's all four seasons: see environment)
     cell: 1400, // paint is sent by squares this size
     colors: 12, // (the colours themselves are the client's: PAINTS)
     widths: 3,
@@ -671,6 +696,28 @@ export const config = Object.freeze({
   },
   // Bodies: loot them (E), carry them (slowly, no shooting), and hide them before someone finds them.
   bodies: { reach: 55, waterReach: 40, lifeSec: 600, max: 60, carrySpeed: 0.65, nearRange: 120 }, // nearRange: seen this close to a body (in the open) and you're wanted
+  // The casino's games (src/game/casino.js, tafl.js). Three of the house's players to choose from: easy, fair, hard.
+  casino: {
+    reach: 60, // from a table's edge
+    bets: [50, 100, 250, 500, 1000, 2500, 5000],
+    clearSec: 25, // a finished game stays on the table this long
+    readySec: 1.5, // memory: before the clock starts
+    showSec: 0.8, // …how long two cards that don't match stay up
+    quick: 0.55, // …this much of the time left (or more) pays the most
+    memory: [
+      { pairs: 8, sec: 35, pays: [1.2, 1.7] },
+      { pairs: 10, sec: 45, pays: [1.4, 2.2] },
+      { pairs: 12, sec: 55, pays: [1.7, 3] },
+    ],
+    darts: { turns: 4, sway: 0.24, scatter: 0.05, tipsy: 1.9, throwSec: 20, house: [0.36, 0.2, 0.11], pays: [1.4, 1.8, 2.6] }, // tipsy: with vodka in you; house: how far off their darts go
+    tafl: { moveSec: 90, thinkMs: 2, thinkMost: 350, pauseSec: 0.8, pays: { attack: [1.5, 2, 3], defend: [1.2, 1.5, 2] } }, // (defending is easier)
+    roulette: { seats: 6, turnSec: 20, pauseSec: 1.8 }, // (the Russian kind)
+    poker: { seats: 6, blind: 1 / 25, turnSec: 30, npcSec: [0.8, 2.2], showSec: 7, foldSec: 3, streetSec: 1.4 }, // Texas hold'em; blind: the big one, of what you sit down with
+    wheel: { betSec: 20, spinSec: 6, showSec: 6, inside: 500, outside: 5000 }, // most on one number, and on red, a dozen…
+    slots: { bets: [10, 25, 50, 100, 250], spinSec: 2.4 }, // (what they pay: src/game/chance.js)
+  },
+  // Stopping a townsperson for a talk (E): from how close, how far you may drift off, and for how long they'll stand there.
+  talk: { reach: 75, leave: 170, sec: 90 },
   pickpocket: { reach: 45, npcMin: 10, npcMax: 60, playerShare: 0.15, cooldownSec: 3 },
   // Townsfolk sometimes have something to eat on them: lifted when you pick their pocket, or on their body.
   pocketFood: { robChance: 0.25, bodyChance: 0.5, odds: { bread: 4, burger: 3, drink: 3, feast: 0.3 } },
@@ -789,7 +836,6 @@ export const config = Object.freeze({
     entrances: 12, // entrance bunkers (with a ladder up), spread out under the town's trapdoors
     idleSec: 120,
     lootRespawnSec: 240,
-    lockpickSec: 8, // the oil hall's doors: F picks one open; it locks again once it's shut
     minerReach: 90, // the old miner lends you a pickaxe (E); it goes back to him past minerLeash from him, or up the ladder
     minerLeash: 3200,
     cabinetMost: 3, // a bunker cabinet holds 1 to this many things: a gun (gunChance), goods (goodsChance) or food
@@ -814,10 +860,13 @@ export const config = Object.freeze({
   depths: {
     order: ['ocean', 'jungle', 'lava', 'frozen'],
     seed: 1986,
-    size: 84,
-    camps: 3,
-    chests: 16,
-    bottles: 26,
+    size: 168, // as big across as the town (each of them)
+    camps: 8,
+    chests: 44, // (and two or three more at every landmark)
+    bottles: 80,
+    landmarks: 7, // wrecks, ruins and the like (LANDMARKS in depths.js)
+    airWithin: 22, // never more than this many cells' walk from a pocket of air (the ocean)…
+    warmWithin: 28, // …or a fire or a hot spring (the frozen world)
     idleSec: 120,
     passReach: 100, // how near a way down (or up) you have to be to take it (E)
     creep: 120, // slower than this (units a second) and leaves or kelp hide you
@@ -835,16 +884,16 @@ export const config = Object.freeze({
     rich: { most: 5, gunChance: 0.4, goodsChance: 0.6, food: ['burger'], goods: [['gold', 4, 9], ['vodka', 8, 16], ['guns', 3, 6]] },
     // way: how it hunts (see beasts.js). groups: [how many packs or loners, how many in each]. share: of your max health, a bite.
     beasts: {
-      shark: { world: 'ocean', way: 'pack', name: 'a pack of sharks', groups: [5, 3], radius: 26, health: 110, speed: 215, roam: 70, sight: 520, share: 0.13, cooldown: 1, reach: 8, pause: [1.2, 2.6], giveUpSec: 5, leash: 1700, swims: true, respawnSec: 150, drops: [['fish', 0.8, 1, 3]] },
-      leviathan: { world: 'ocean', way: 'giant', name: 'the leviathan', groups: [2, 1], radius: 80, health: 1500, speed: 105, roam: 45, sight: 620, share: 0.45, cooldown: 2.2, reach: 12, knock: 420, turn: 1.6, giveUpSec: 7, leash: 2200, swims: true, respawnSec: 420, drops: [['gold', 1, 2, 4], ['fish', 1, 4, 8]] },
-      angler: { world: 'ocean', way: 'ambush', name: 'an anglerfish', groups: [12, 1], radius: 30, health: 150, speed: 260, roam: 60, sight: 190, share: 0.28, cooldown: 1.4, reach: 8, pause: [3, 6], swims: true, respawnSec: 120, drops: [['fish', 0.8, 1, 2]] },
-      raptor: { world: 'jungle', way: 'pack', name: 'raptors', groups: [5, 3], radius: 20, health: 95, speed: 285, roam: 90, sight: 560, share: 0.12, cooldown: 0.9, reach: 8, pause: [0.8, 2.2], giveUpSec: 6, leash: 1900, respawnSec: 150, drops: [['cash', 0.4, 20, 120]] },
-      triceratops: { world: 'jungle', way: 'grazer', name: 'a triceratops', groups: [4, 2], radius: 56, health: 750, speed: 400, roam: 40, sight: 90, share: 0.35, cooldown: 1.2, reach: 6, knock: 700, turn: 3, respawnSec: 240, drops: [['cash', 0.7, 80, 300]] },
-      trex: { world: 'jungle', way: 'hunter', name: 'the tyrannosaur', groups: [2, 1], radius: 70, health: 1700, speed: 270, roam: 70, sight: 0, hear: { walk: 430, sprint: 900, gunshot: 1700 }, share: 0.6, cooldown: 1.6, reach: 14, knock: 450, turn: 3, leash: 2600, respawnSec: 480, drops: [['gold', 1, 3, 6]] },
-      salamander: { world: 'lava', way: 'ambush', name: 'a fire salamander', groups: [14, 1], radius: 26, health: 170, speed: 270, roam: 60, sight: 260, share: 0.16, cooldown: 1.2, reach: 8, pause: [2, 4], fireproof: true, fire: { radius: 46, sec: 2.5, dps: 14 }, respawnSec: 120, drops: [['cash', 0.6, 50, 200]] },
-      golem: { world: 'lava', way: 'giant', name: 'a magma golem', groups: [5, 1], radius: 52, health: 1000, speed: 95, roam: 40, sight: 520, share: 0.4, cooldown: 1.8, reach: 12, knock: 420, turn: 2, giveUpSec: 7, leash: 1500, fireproof: true, fire: { radius: 60, sec: 3, dps: 14 }, respawnSec: 300, drops: [['gold', 1, 1, 3]] },
-      icewolf: { world: 'frozen', way: 'pack', name: 'ice wolves', groups: [5, 4], radius: 20, health: 85, speed: 290, roam: 90, sight: 600, share: 0.1, cooldown: 0.9, reach: 8, pause: [0.8, 2], giveUpSec: 6, leash: 2000, respawnSec: 150, drops: [['cash', 0.4, 50, 150]] },
-      mammoth: { world: 'frozen', way: 'grazer', name: 'a mammoth', groups: [3, 2], radius: 64, health: 1100, speed: 360, roam: 40, sight: 90, share: 0.42, cooldown: 1.3, reach: 6, knock: 760, turn: 2.5, respawnSec: 300, drops: [['cash', 0.8, 150, 500]] },
+      shark: { world: 'ocean', way: 'pack', name: 'a pack of sharks', groups: [17, 3], radius: 26, health: 110, speed: 215, roam: 70, sight: 520, share: 0.13, cooldown: 1, reach: 8, pause: [1.2, 2.6], giveUpSec: 5, leash: 1700, swims: true, respawnSec: 150, drops: [['fish', 0.8, 1, 3]] },
+      leviathan: { world: 'ocean', way: 'giant', name: 'the leviathan', groups: [6, 1], radius: 80, health: 1500, speed: 105, roam: 45, sight: 620, share: 0.45, cooldown: 2.2, reach: 12, knock: 420, turn: 1.6, giveUpSec: 7, leash: 2200, swims: true, respawnSec: 420, drops: [['gold', 1, 2, 4], ['fish', 1, 4, 8]] },
+      angler: { world: 'ocean', way: 'ambush', name: 'an anglerfish', groups: [40, 1], radius: 30, health: 150, speed: 260, roam: 60, sight: 190, share: 0.28, cooldown: 1.4, reach: 8, pause: [3, 6], swims: true, respawnSec: 120, drops: [['fish', 0.8, 1, 2]] },
+      raptor: { world: 'jungle', way: 'pack', name: 'raptors', groups: [17, 3], radius: 20, health: 95, speed: 285, roam: 90, sight: 560, share: 0.12, cooldown: 0.9, reach: 8, pause: [0.8, 2.2], giveUpSec: 6, leash: 1900, respawnSec: 150, drops: [['cash', 0.4, 20, 120]] },
+      triceratops: { world: 'jungle', way: 'grazer', name: 'a triceratops', groups: [14, 2], radius: 56, health: 750, speed: 400, roam: 40, sight: 90, share: 0.35, cooldown: 1.2, reach: 6, knock: 700, turn: 3, respawnSec: 240, drops: [['cash', 0.7, 80, 300]] },
+      trex: { world: 'jungle', way: 'hunter', name: 'the tyrannosaur', groups: [6, 1], radius: 70, health: 1700, speed: 270, roam: 70, sight: 0, hear: { walk: 430, sprint: 900, gunshot: 1700 }, share: 0.6, cooldown: 1.6, reach: 14, knock: 450, turn: 3, leash: 2600, respawnSec: 480, drops: [['gold', 1, 3, 6]] },
+      salamander: { world: 'lava', way: 'ambush', name: 'a fire salamander', groups: [48, 1], radius: 26, health: 170, speed: 270, roam: 60, sight: 260, share: 0.16, cooldown: 1.2, reach: 8, pause: [2, 4], fireproof: true, fire: { radius: 46, sec: 2.5, dps: 14 }, respawnSec: 120, drops: [['cash', 0.6, 50, 200]] },
+      golem: { world: 'lava', way: 'giant', name: 'a magma golem', groups: [17, 1], radius: 52, health: 1000, speed: 95, roam: 40, sight: 520, share: 0.4, cooldown: 1.8, reach: 12, knock: 420, turn: 2, giveUpSec: 7, leash: 1500, fireproof: true, fire: { radius: 60, sec: 3, dps: 14 }, respawnSec: 300, drops: [['gold', 1, 1, 3]] },
+      icewolf: { world: 'frozen', way: 'pack', name: 'ice wolves', groups: [16, 4], radius: 20, health: 85, speed: 290, roam: 90, sight: 600, share: 0.1, cooldown: 0.9, reach: 8, pause: [0.8, 2], giveUpSec: 6, leash: 2000, respawnSec: 150, drops: [['cash', 0.4, 50, 150]] },
+      mammoth: { world: 'frozen', way: 'grazer', name: 'a mammoth', groups: [11, 2], radius: 64, health: 1100, speed: 360, roam: 40, sight: 90, share: 0.42, cooldown: 1.3, reach: 6, knock: 760, turn: 2.5, respawnSec: 300, drops: [['cash', 0.8, 150, 500]] },
       yeti: { world: 'frozen', way: 'boss', name: 'the Master of the Ice', groups: [1, 1], radius: 66, health: 6000, speed: 215, roam: 90, sight: 900, share: 0.34, cooldown: 1.3, reach: 16, knock: 520, turn: 4, stomp: { radius: 270, share: 0.3, warnSec: 0.9, every: [4, 7] }, respawnSec: 1200, drops: [['cash', 1, 15000, 25000], ['gold', 1, 10, 15], ['sniper', 1, 1, 1], ['vodka', 1, 10, 10]] },
     },
   },

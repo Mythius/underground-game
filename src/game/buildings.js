@@ -280,6 +280,37 @@ export const BUILDING_TYPES = {
     floor: '#5a4636', wall: '#4a3428', roof: '#3b2f2a', pattern: 'flat', label: 'БАР',
   }),
 
+  // The casino: the games on the floor, a wall of slot machines, a bar; and behind a curtain, a room with one
+  // round table and a revolver on it. (The tables: src/game/casino.js finds them by their `prop`.)
+  casino: () => ({
+    w: 700, h: 440,
+    walls: [
+      ...perimeter(700, 440, 14, { s: door(0.5, 90) }),
+      ...wallLine(false, 536, 14, 190, 10, [{ at: 0.62, width: 60 }]), // the back room
+      ...wallLine(true, 190, 536, 686, 10),
+      fit('memotable', 190, 80, 74, 52, '#2f5a3a'),
+      fit('memotable', 190, 190, 74, 52, '#2f5a3a'),
+      fit('tafltable', 52, 176, 62, 62, '#5a3a22'),
+      fit('tafltable', 52, 294, 62, 62, '#5a3a22'),
+      fit('wheeltable', 324, 66, 132, 62, '#1f5a34'),
+      fit('pokertable', 326, 190, 124, 72, '#1f5a34'),
+      fit('roulettetable', 592, 72, 60, 60, '#5b1f28'),
+      fit('slots', 656, 216, 28, 200, '#8b1a1a', -1, 0),
+      fit('slots', 144, 396, 140, 28, '#8b1a1a', 0, -1),
+      fit('bar', 500, 326, 24, 84, '#5a3a22', -1, 0),
+    ],
+    decor: [
+      fit('dartboard', 48, 14, 44, 10, '#1d1a18'),
+      fit('dartboard', 126, 14, 44, 10, '#1d1a18'),
+      { x: 40, y: 106, w: 138, h: 3, c: '#d8cfae' }, // the line to throw from
+      fit('runner', 312, 312, 76, 114, '#7a1e2e'),
+      fit('table', 552, 236, 36, 36, '#6b4a2b'),
+      fit('carpet', 546, 24, 130, 156, '#3a1218'),
+    ],
+    roofDecor: [{ x: 60, y: 50, w: 60, h: 44, c: '#4a4f54' }, { x: 580, y: 350, w: 46, h: 46, c: '#4a4f54' }],
+    floor: '#5a2230', wall: '#3a1a22', roof: '#4a1524', pattern: 'flat', label: 'КАЗИНО',
+  }),
+
   cabin: () => ({
     w: 180, h: 160,
     walls: [...perimeter(180, 160, 14, { e: door(0.5, 56) }), fireplace(84, 126, 44, 20, 0, -1)], // the fire on the south wall

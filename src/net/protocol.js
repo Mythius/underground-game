@@ -25,7 +25,10 @@ export const ClientMsg = Object.freeze({
   TEAM: 'team', // { t, action: 'invite' (id = player id) | 'accept' | 'decline' (id = inviter's client id) | 'leave', id? }
   BUY_GUN: 'buygun', // { t, id, type } at a gun store (cash)
   BUY_CAR: 'buycar', // { t, id, type } at a car dealership (bank)
-  PICKPOCKET: 'pickpocket', // { t } F: lift cash from the nearest person
+  PICKPOCKET: 'pickpocket', // { t } F: try to lift cash from the nearest person (the minigame starts)
+  TALK: 'talk', // { t, id } E on a townsperson: stop them for a talk (id 0: done talking)
+  CASINO: 'casino', // { t, table, a: 'open' | 'close' | 'sit' (+ bet, vs, level, side, seats) | 'join' | 'begin' | 'leave' | 'flip' (+ i) | 'throw' (+ x, y, at, n) | 'move' (+ from, to) | 'pull' (+ bet, at the slots) | 'spin' | 'fold' | 'check' | 'call' | 'raise' (+ to) | 'rebuy' | 'bet' (+ i, bet) | 'clear' }
+  SKILL: 'skill', // { t, n, at } stopped the minigame's marker at check n, `at` seconds in (left out: gave up)
   JOB: 'job', // { t, action: 'list' | 'accept' | 'pickup' | 'deliver' | 'abandon', id? } delivery jobs
   TRAIN: 'train', // { t, action: 'deliver' (contract, at the freight clerk) | 'black' (contraband, back door), good, qty }
   BRIBE: 'bribe', // { t } pay off the Militsiya at a roadblock
@@ -93,6 +96,7 @@ export const ServerMsg = Object.freeze({
   PRISON_MUSIC_CHANGED: 'prison_music_changed', // { t } the prison music playlist changed; fetch GET /prison again
   FIGHT_MUSIC_CHANGED: 'fight_music_changed', // { t } the fight music playlist changed; fetch GET /fight again
   CHASE_MUSIC_CHANGED: 'chase_music_changed', // { t } the car chase music playlist changed; fetch GET /chase again
+  CASINO: 'casino', // { t, table, kind, phase, … } the table I'm at (see Casino.view; table -1: none any more) | { t, tables: [[id, phase, bet, names]] } which are in use | { t, bang: [x, y] } a shot in the back room
   DIALOGUE_CHANGED: 'dialogue_changed', // { t } the dialogue editor changed what NPCs say; fetch GET /dialogue again
   MAP_CHANGED: 'map_changed', // { t } the admin saved a new map; back to the menu (a new welcome follows)
   TEAM: 'team', // { t, members: [{id (client), name, player (player id, 0 if dead), me}], invites: [{id (client), name}], max } your team panel
@@ -211,6 +215,24 @@ const validators = {
     ['invite', 'accept', 'decline', 'leave'].includes(m.action) && (m.action === 'leave' || Number.isInteger(m.id)) ? { t: m.t, action: m.action, id: m.id ?? 0 } : null,
 
   [ClientMsg.PICKPOCKET]: (m) => ({ t: m.t }),
+
+  [ClientMsg.TALK]: (m) => (Number.isInteger(m.id) && m.id >= 0 ? { t: m.t, id: m.id } : null),
+
+  [ClientMsg.CASINO]: (m) => {
+    const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+    if (!['open', 'close', 'sit', 'join', 'begin', 'leave', 'flip', 'throw', 'move', 'pull', 'spin', 'fold', 'check', 'call', 'raise', 'rebuy', 'bet', 'clear'].includes(m.a) || !int(m.table, 0, 50)) return null;
+    const base = { t: m.t, table: m.table, a: m.a };
+    if (m.a === 'sit') return int(m.bet, 1, 1e6) && ['house', 'player'].includes(m.vs) && int(m.level, 0, 2) && int(m.side, 1, 2) && int(m.seats, 2, 6) ? { ...base, bet: m.bet, vs: m.vs, level: m.level, side: m.side, seats: m.seats } : null;
+    if (m.a === 'raise') return int(m.to, 1, 1e9) ? { ...base, to: m.to } : null;
+    if (m.a === 'bet') return int(m.i, 0, 48) && int(m.bet, 1, 1e6) ? { ...base, i: m.i, bet: m.bet } : null;
+    if (m.a === 'pull') return m.bet === undefined || int(m.bet, 1, 1e6) ? { ...base, bet: m.bet ?? 0 } : null;
+    if (m.a === 'flip') return int(m.i, 0, 60) ? { ...base, i: m.i } : null;
+    if (m.a === 'throw') return [m.x, m.y, m.at].every(isFiniteNumber) && m.at >= 0 && m.at < 60 && Number.isInteger(m.n) ? { ...base, x: m.x, y: m.y, at: m.at, n: m.n } : null;
+    if (m.a === 'move') return int(m.from, 0, 120) && int(m.to, 0, 120) ? { ...base, from: m.from, to: m.to } : null;
+    return base;
+  },
+
+  [ClientMsg.SKILL]: (m) => (Number.isInteger(m.n) && (m.at === undefined || (Number.isFinite(m.at) && m.at >= 0 && m.at < 60)) ? { t: m.t, n: m.n, at: m.at ?? null } : null),
 
   [ClientMsg.BUY_GUN]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.gunstore.guns, m.type) ? { t: m.t, id: m.id, type: m.type } : null),
 

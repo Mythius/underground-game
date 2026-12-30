@@ -4,6 +4,7 @@ import { config } from '../src/config.js';
 config.crime.newcomer.crimes = 0; // (no newcomer fines: crimes give stars straight away; they have their own test)
 import { AccountStore } from '../src/accounts.js';
 import { World } from '../src/game/World.js';
+import { playSkill } from '../src/game/skillchecks.js';
 import { Room } from '../src/game/Room.js';
 import { validateMap } from '../src/game/mapFile.js';
 
@@ -33,11 +34,6 @@ function town() {
 // Just outside a door.
 const outside = (p, d) => Object.assign(p, { x: d.x + d.w / 2 + d.nx * (p.radius + 25), y: d.y + d.h / 2 + d.ny * (p.radius + 25) });
 
-const hold = (p, sec, world) => {
-  p.applyInput({ seq: 1, angle: 0, throttle: 0, boost: false, rob: true });
-  for (let i = 0; i < Math.ceil(sec * 30) + 5; i++) world.step(1 / 30);
-  p.applyInput({ seq: 2, angle: 0, throttle: 0, boost: false, rob: false });
-};
 
 test('everyone gets a starter house, spawns inside it, and only they can open its doors', () => {
   const world = town();
@@ -61,7 +57,7 @@ test('everyone gets a starter house, spawns inside it, and only they can open it
 
   // Hold F to pick it: a break-in, and the door's open.
   world.police.witnessed = () => true;
-  hold(thief, config.homes.lockpickSec, world);
+  playSkill(world, thief);
   assert.equal(door.open, true, 'picked');
   assert.ok(thief.wanted >= config.crime.stars.break_in);
 
@@ -87,7 +83,7 @@ test('someone else\'s car is locked until you pick it; the owner coming back loc
   world.step(1 / 30);
   assert.equal(thief.vehicle, null, "can't get in");
 
-  hold(thief, config.vehicles.lockpickSec, world);
+  playSkill(world, thief);
   assert.equal(car.picked, true);
   thief.input.use = true;
   world.step(1 / 30);
@@ -172,7 +168,7 @@ test('Militsiya cars are locked too: pick one and it counts as stealing a police
   world.step(1 / 30);
   assert.equal(p.vehicle, null, 'locked');
   world.police.witnessed = () => true;
-  hold(p, config.vehicles.lockpickSec, world);
+  playSkill(world, p);
   assert.equal(car.picked, true);
   assert.equal(p.wanted, config.crime.stars.steal_police_car);
   p.input.use = true;

@@ -5,6 +5,7 @@ config.crime.newcomer.crimes = 0; // (no newcomer fines: crimes give stars strai
 import { World } from '../src/game/World.js';
 import { validateMap } from '../src/game/mapFile.js';
 import { makeWeapon } from '../src/game/entities.js';
+import { playSkill } from '../src/game/skillchecks.js';
 
 config.gangsters.count = 0; // (no gangsters wandering in; they have their own tests)
 
@@ -24,7 +25,7 @@ function town({ townsfolk = true } = {}) {
     ],
     atms: [{ x: 2400, y: 1700, angle: 0 }],
   });
-  const world = new World({ ...config.world, foodCount: 0 }, config.player, config.weapons, map);
+  const world = new World({ ...config.world, foodCount: 0, mountains: null }, config.player, config.weapons, map); // (this map's too small for mountains)
   if (!townsfolk) world.townsfolk.people.length = 0;
   // Just the station's patrol cars: no checkpoints or bank guards in the way (their own tests are further down).
   for (const u of world.police.units.filter((x) => x.post && x.car)) world.vehicles.delete(u.car.id);
@@ -66,18 +67,19 @@ test('a crime counts only if police or a townsperson sees it; alarms always coun
   assert.equal(p.wanted, config.crime.stars.murder);
 });
 
-test('robbing an ATM takes a few seconds and pays cash; it\'s only reported if someone sees', () => {
+test('robbing an ATM takes a steady hand and pays cash; it\'s only reported if someone sees', () => {
   const { world, p, police } = town();
   police.witnessed = () => true; // someone's watching
   const atm = world.atms[0];
   assert.ok(atm, 'the shop or bank has an ATM');
   p.x = atm.x;
   p.y = atm.y + 30;
-  p.applyInput({ seq: 1, angle: 0, throttle: 0, boost: false, rob: true }); // hold F
+  p.applyInput({ seq: 1, angle: 0, throttle: 0, boost: false, rob: true }); // F
   world.step(1 / 30);
   assert.ok(p.robbing, 'robbing');
   assert.equal(p.wanted, config.crime.stars.rob_atm, 'seen: wanted straight away');
-  for (let i = 0; i < config.robbery.atm.sec * 30 + 5; i++) world.step(1 / 30);
+  p.applyInput({ seq: 2, angle: 0, throttle: 0, boost: false, rob: false });
+  playSkill(world, p);
   assert.ok(p.cash >= config.robbery.atm.min);
   assert.equal(world.rob(p), 'recently_robbed');
   assert.ok(police.events.some((e) => e.kind === 'robbed') || p.cash > 0);
@@ -100,7 +102,7 @@ test('walking away from a robbery gets you nothing; shops and banks need a gun i
   assert.equal(p.cash, 0);
 });
 
-test('letting go of F stops a robbery with nothing to show for it', () => {
+test('giving up stops a robbery with nothing to show for it; letting go of F does not', () => {
   const { world, p } = town();
   const atm = world.atms[0];
   p.x = atm.x;
@@ -109,8 +111,10 @@ test('letting go of F stops a robbery with nothing to show for it', () => {
   for (let i = 0; i < 30; i++) world.step(1 / 30);
   p.applyInput({ seq: 2, angle: 0, throttle: 0, boost: false, rob: false });
   world.step(1 / 30);
+  assert.ok(p.robbing, 'F only starts it');
+  world.police.skillClick(p, 1, null);
   assert.equal(p.robbing, null);
-  for (let i = 0; i < config.robbery.atm.sec * 30; i++) world.step(1 / 30);
+  for (let i = 0; i < 150; i++) world.step(1 / 30);
   assert.ok(p.cash < config.robbery.atm.min, `no payout (cash ${p.cash} is just street income)`);
 });
 
@@ -279,10 +283,8 @@ test("you can't pay cash straight back in at the ATM you just robbed", () => {
   p.account.bank = 0;
   const atm = world.atms[0];
   Object.assign(p, { x: atm.x, y: atm.y + 30, cash: 0 });
-  p.applyInput({ seq: 1, angle: 0, throttle: 0, boost: false, rob: true });
-  for (let i = 0; i < config.robbery.atm.sec * 30 + 10; i++) world.step(1 / 30);
+  playSkill(world, p);
   assert.ok(p.cash > 0, 'robbed it');
-  p.applyInput({ seq: 2, angle: 0, throttle: 0, boost: false, rob: false });
   world.step(1 / 30);
   assert.equal(world.bank(p, 'deposit', 50), 'robbed_atm');
   assert.equal(world.bank(p, 'withdraw', 0) ?? null, null, 'withdrawing is still fine');

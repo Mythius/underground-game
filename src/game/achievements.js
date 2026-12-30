@@ -14,7 +14,7 @@ export const ACHIEVEMENTS = [
   { id: 'sell', icon: '💰', name: 'Buy low, sell high', how: 'Markets buy and sell goods. Press E at a market and sell something you carry. Goods fetch more where they\'re scarce.' },
   { id: 'process', icon: '⚙️', name: 'Make something', how: 'Bring raw goods (ore, logs, wheat…) to a factory in town and press E to process them into something worth more, for a small fee.' },
   { id: 'buy_car', icon: '🚙', name: 'Wheels of your own', how: 'Visit the car dealership, press E, and buy a car with money from your bank. It\'s locked to everyone but you.' },
-  { id: 'rob', icon: '🔫', name: 'Stick \'em up', how: 'Hold F at an ATM, a shop till or a bank teller to rob it. The alarm goes off at once, so be ready to run.' },
+  { id: 'rob', icon: '🔫', name: 'Stick \'em up', how: 'Press F at an ATM, a shop till or a bank teller, then stop the marker in the green each time it comes round. The alarm goes off at once, so be ready to run.' },
   { id: 'escape', icon: '🏃', name: 'Lose the Militsiya', how: 'When you\'re wanted (stars at the top), get out of sight: hide in a dumpster (E), under a tree, or inside a building until they give up the search.' },
   { id: 'property', icon: '🏠', name: 'A place of your own', how: 'Press B (☰ → Property on a phone) near a home to buy it, or rent a flat or a garage box. Furnish it with cabinets to store things.' },
   { id: 'factory', icon: '🏭', name: 'Captain of industry', how: 'Buy a warehouse (E at its door) and build a factory inside with machines and belts — or buy a whole work site from its foreman.' },

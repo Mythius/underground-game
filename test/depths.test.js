@@ -55,7 +55,50 @@ test('the four worlds: always dug the same, all joined up, with traders, chests 
     }
     for (const o of [...a.passages, ...a.traders]) assert.ok(reach.has(Math.floor(o.y / C) * n + Math.floor(o.x / C)), `${theme}: a way to ${JSON.stringify(o)}`);
     for (const o of a.cabinets) assert.ok(!w.depths.inLava(o.x + 30, o.y - 40) || !w.depths.inLava(o.x + 30, o.y + 80), `${theme}: a chest you can get at`);
-    assert.ok(JSON.stringify(a).length < 300_000, 'not too much to send');
+    assert.ok(JSON.stringify(a).length < 800_000, 'not too much to send (the town\'s is over a million)');
+  }
+});
+
+test('as big as the town, with landmarks you can walk right up to the chests of, and never too far from air or warmth', () => {
+  for (const theme of order) {
+    const w = level(theme), L = w.underground.layout, C = L.cell, n = L.cols;
+    assert.ok(Math.abs(w.width - config.world.width) < 200, `${theme}: ${w.width}`);
+    assert.ok(L.landmarks.length >= 6, `${theme}: ${L.landmarks.length} landmarks`);
+    assert.equal(new Set(L.landmarks.map((s) => s.name)).size, 2, 'two kinds');
+    for (const s of L.landmarks) {
+      // On a fine grid, on foot from the edge of the clearing.
+      const step = 20, k = 34, open = (i, j) => Math.abs(i) <= k && Math.abs(j) <= k && !w.isBlocked(s.x + i * step, s.y + j * step, 20);
+      const seen = new Set(), q = [];
+      for (let i = -k; i <= k; i++) for (const [a, b] of [[i, -k], [i, k], [-k, i], [k, i]]) if (open(a, b) && !seen.has(`${a},${b}`)) { seen.add(`${a},${b}`); q.push([a, b]); }
+      for (let h = 0; h < q.length; h++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = q[h][0] + dx, b = q[h][1] + dy; if (!seen.has(`${a},${b}`) && open(a, b)) { seen.add(`${a},${b}`); q.push([a, b]); } }
+      const chests = L.cabinets.filter((c) => Math.hypot(c.x + 30 - s.x, c.y + 20 - s.y) < s.r);
+      assert.ok(chests.length >= 2 && chests.some((c) => c.rich), `${s.name}: its chests`);
+      for (const c of chests) assert.ok(q.some(([a, b]) => Math.hypot(s.x + a * step - c.x - 30, s.y + b * step - c.y - 20) < 75), `${s.name}: a chest you can reach`);
+      assert.ok(!w.depths.inLava(s.x, s.y) && !w.isSwimming(s.x, s.y), `${s.name}: on dry ground`);
+    }
+    const near = L.airs ?? L.warms, most = theme === 'ocean' ? config.depths.airWithin : config.depths.warmWithin;
+    if (!near) continue;
+    const d = new Int32Array(n * n).fill(-1), q = near.map((o) => Math.floor(o.y / C) * n + Math.floor(o.x / C));
+    for (const i of q) d[i] = 0;
+    for (let h = 0; h < q.length; h++) for (const e of [1, -1, n, -n]) { const j = q[h] + e; if (L.grid[j] !== '0' && d[j] < 0) { d[j] = d[q[h]] + 1; q.push(j); } }
+    assert.ok(d.reduce((a, b) => Math.max(a, b)) <= most + 8, `${theme}: ${d.reduce((a, b) => Math.max(a, b))} cells at most`);
+  }
+});
+
+test('where there\'s lava doesn\'t depend on the short cut that looks for it', () => {
+  const w = level('lava'), d = w.depths, cells = d.hotCells;
+  for (const surge of [0, 1]) {
+    d.surge = surge;
+    for (const c of d.crusts) c.state = 2;
+    let hot = 0;
+    for (let i = 0; i < 4000; i++) {
+      const x = Math.random() * w.width, y = Math.random() * w.height, quick = d.inLava(x, y);
+      d.hotCells = new Uint8Array(cells.length).fill(1);
+      assert.equal(d.inLava(x, y), quick);
+      d.hotCells = cells;
+      hot += quick;
+    }
+    assert.ok(hot > 20);
   }
 });
 

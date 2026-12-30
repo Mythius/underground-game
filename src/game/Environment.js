@@ -68,6 +68,7 @@ export class Environment {
   /** What clients need to draw the sky. */
   state() {
     return {
+      time: Math.round(this.time * 10) / 10,
       clock: Math.round(this.clock * 10) / 10,
       daySec: this.opts.daySec,
       nightSec: this.opts.nightSec,

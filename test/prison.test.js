@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { config } from '../src/config.js';
 config.crime.newcomer.crimes = 0; // (no newcomer fines: arrests are arrests; they have their own test)
 import { World } from '../src/game/World.js';
+import { playSkill } from '../src/game/skillchecks.js';
 import { validateMap } from '../src/game/mapFile.js';
 import { hotbarOf } from '../src/game/cargo.js';
 
@@ -154,9 +155,7 @@ test('escape: lift a guard\'s key, dig through the inner fence, key the outer do
   assert.ok(p.y < wd.y, 'in the strip');
   const kd = prison.keyDoor;
   Object.assign(p, { x: kd.x + kd.w / 2, y: kd.y + kd.h + 30 });
-  p.applyInput({ seq: seq++, angle: 0, throttle: 0, rob: true });
-  for (let i = 0; i < (config.prison.lockpickSec + 0.5) * 30; i++) world.step(1 / 30);
-  p.applyInput({ seq: seq++, angle: 0, throttle: 0, rob: false });
+  playSkill(world, p);
   assert.equal(kd.open, false, 'no picking this one');
   p.applyInput({ seq: seq++, angle: 0, throttle: 0, use: true });
   world.step(1 / 30);
@@ -302,8 +301,7 @@ test('locked in your cell at night: hold F at the door to pick it open', () => {
   assert.ok(prison.events.splice(0).some((e) => e.kind === 'prison_lockdown' && e.on && !e.player), 'everyone told the cells are locked');
   Object.assign(p, { x: (p.x + door.x + door.w / 2) / 2, y: (p.y + door.y + door.h / 2) / 2 }); // up at the door, still inside
   assert.equal(world.lockedDoorNear(p), door);
-  p.applyInput({ seq: seq++, angle: 0, throttle: 0, aim: 0, rob: true });
-  for (let i = 0; i < 30 * (config.prison.cellLockpickSec + 0.5); i++) world.step(1 / 30);
+  playSkill(world, p);
   assert.ok(door.open && !world.lockedFor(door, p), 'picked open');
 });
 

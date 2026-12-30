@@ -5,6 +5,7 @@ import { hotbarOf, trunkOf } from './cargo.js';
 import { Vehicle, vehicleMotion } from './vehicles.js';
 import { nextWaypoint } from './pathfind.js';
 import { pick } from './furnishing.js';
+import { startChecks, stopMarker, tooSlow } from './skillchecks.js';
 
 // Crime and the police.
 //
@@ -214,20 +215,32 @@ export class Police {
   #newcomerFine(p, by = null) {
     p.account.fines = (p.account.fines ?? 0) + 1;
     this.world.onFinesChange?.(p.account);
-    const fine = config.crime.newcomer.fine;
+    const paid = this.#pay(p, config.crime.newcomer.fine);
+    p.wanted = 0;
+    p.robbing = null;
+    p.arrest = 0;
+    p.lastKnown = null;
+    this.events.push({ player: p, kind: 'newcomer_fined', amount: paid, by });
+    return paid;
+  }
+
+  /** `fine` off p: cash first, then the bank, as much as they have. Returns how much that was. */
+  #pay(p, fine) {
     const fromCash = Math.min(p.cash, fine);
-    const fromBank = Math.max(0, Math.min(Math.floor(p.account.bank ?? 0), fine - fromCash));
+    const fromBank = Math.max(0, Math.min(Math.floor(p.account?.bank ?? 0), fine - fromCash));
     p.cash -= fromCash;
     if (fromBank) {
       p.account.bank -= fromBank;
       this.world.onBankChange?.(p.account);
     }
-    p.wanted = 0;
-    p.robbing = null;
-    p.arrest = 0;
-    p.lastKnown = null;
-    this.events.push({ player: p, kind: 'newcomer_fined', amount: fromCash + fromBank, by });
     return fromCash + fromBank;
+  }
+
+  /** Spraying paint is a minor offence: if anyone sees, a fine there and then and nothing more (no stars, and an officer keeps the badge). */
+  paintFine(p) {
+    if (!p.alive || !this.witnessed(p.x, p.y, p)) return false;
+    this.events.push({ player: p, kind: 'paint_fined', amount: this.#pay(p, config.streetArt.fine) });
+    return true;
   }
 
   /** Everyone the Militsiya might be after: players and hired muscle. */
@@ -256,15 +269,13 @@ export class Police {
 
   // ---- robbery and pickpocketing ------------------------------------------------------
 
-  /** Start robbing the ATM, till (shop/gas) or bank teller you're next to. The alarm goes off at once. */
+  /** Start robbing the ATM, till (shop/gas) or bank teller you're next to, or picking a lock: the minigame begins. The alarm goes off at once. */
   startRobbery(p) {
     const w = this.world;
     if (p.jailed?.prison && !p.robbing) { // inside the wire, only the lock on the outer fence's door
       const door = w.lockedDoorNear(p);
       if (!door || !w.prison.isPrisonDoor(door)) return 'nothing_to_rob';
-      const sec = w.prison.cellDoors?.has(door) ? config.prison.cellLockpickSec : config.prison.lockpickSec; // (locked in your cell at night: pick your way out)
-      p.robbing = { kind: 'lockpick', door, prison: true, x: door.x + door.w / 2, y: door.y + door.h / 2, elapsed: 0, sec };
-      return null;
+      return this.#begin(p, { kind: 'lockpick', door, prison: true, x: door.x + door.w / 2, y: door.y + door.h / 2 }); // (locked in your cell at night: pick your way out)
     }
     if (p.vehicle || p.robbing || p.jailed) return 'busy';
     const near = (list, reach) => list.find((s) => Math.hypot(s.x - p.x, s.y - p.y) < reach + p.radius);
@@ -277,14 +288,15 @@ export class Police {
       const door = w.lockedDoorNear(p);
       if (door) {
         const prison = w.prison.isPrisonDoor(door); // breaking someone out
-        const sec = door.underground ? config.underground.lockpickSec : prison ? config.prison.lockpickSec : w.warehouses.all.has(door.building) ? config.warehouses.lockpickSec : config.homes.lockpickSec;
-        p.robbing = { kind: 'lockpick', door, prison, x: door.x + door.w / 2, y: door.y + door.h / 2, elapsed: 0, sec };
+        const error = this.#begin(p, { kind: 'lockpick', door, prison, x: door.x + door.w / 2, y: door.y + door.h / 2 });
+        if (error) return error;
         if (!door.underground) this.crime(p, 'break_in'); // (nobody down there to see)
         return null;
       }
       const car = w.lockedCarNear(p);
       if (!car) return 'nothing_to_rob';
-      p.robbing = { kind: 'carpick', car, x: car.x, y: car.y, elapsed: 0, sec: config.vehicles.lockpickSec };
+      const error = this.#begin(p, { kind: 'carpick', car, x: car.x, y: car.y });
+      if (error) return error;
       this.crime(p, car.police ? 'steal_police_car' : 'steal_car', car.police); // a Militsiya car is always reported
       return null;
     }
@@ -292,7 +304,8 @@ export class Police {
     if (rule.needsGun && !p.weapon) return 'need_gun';
     const key = `${kind}:${Math.round(target.x)},${Math.round(target.y)}`;
     if ((this.robCooldown.get(key) ?? 0) > this.time) return 'recently_robbed';
-    p.robbing = { kind, key, x: target.x, y: target.y, elapsed: 0, sec: rule.sec };
+    const error = this.#begin(p, { kind, key, x: target.x, y: target.y });
+    if (error) return error;
     // A shop or bank: the clerk is right there and calls it in. An ATM: only if someone sees you.
     this.crime(p, `rob_${kind}`, kind !== 'atm');
     if (kind === 'bank') { // the guard inside comes straight for you
@@ -303,9 +316,69 @@ export class Police {
     return null;
   }
 
-  #robberies(dt) {
+  /** The minigame starts (see skillchecks.js); not while p's hands are still shaking from failing the last one. */
+  #begin(p, job, ease = 1) {
+    if ((p.skillReady ?? 0) > this.time) return 'hands_shaking';
+    p.robbing = startChecks(job, this.time, ease);
+    if (job.prison || job.door?.underground) job.need = config.skill.hardLock;
+    return null;
+  }
+
+  /** p stopped the marker, `at` seconds into check `n`; or gave up (`at` null). */
+  skillClick(p, n, at) {
+    const r = p.robbing;
+    if (!r || !p.alive) return;
+    if (at === null) this.#giveUp(p);
+    else this.#settle(p, stopMarker(r, n, at, this.time));
+  }
+
+  #giveUp(p) {
+    if (p.robbing.kind !== 'pickpocket') this.events.push({ player: p, kind: 'rob_stopped' });
+    p.robbing = null; // no money (the alarm already went off)
+  }
+
+  #settle(p, result) {
+    const r = p.robbing;
+    if (!result || result === 'hit') return;
+    if (result === 'done') {
+      p.robbing = null;
+      this.#robbed(p, r);
+      return;
+    }
+    if (r.kind === 'pickpocket') { // one go: they felt that
+      p.robbing = null;
+      this.#caught(p, r);
+      return;
+    }
+    // A miss is noisy: whoever's near looks round, and calls it in.
+    if (!r.prison && !r.door?.underground && this.#heard(p)) this.crime(p, r.kind === 'lockpick' ? 'break_in' : r.kind === 'carpick' ? (r.car.police ? 'steal_police_car' : 'steal_car') : `rob_${r.kind}`, true);
+    if (result !== 'failed') return;
+    p.robbing = null;
+    p.skillReady = this.time + config.skill.retrySec;
+    this.events.push({ player: p, kind: 'pick_failed', what: r.kind, sec: config.skill.retrySec });
+  }
+
+  /** Did anyone hear p fumbling? They turn round to look. */
+  #heard(p) {
+    const reach = config.skill.noise;
+    let any = false;
+    for (const t of this.world.townsfolk.people) {
+      if (t.inside > 0 || t.job?.quiet || t.fight || t.flee || Math.hypot(t.x - p.x, t.y - p.y) > reach) continue;
+      t.angle = Math.atan2(p.y - t.y, p.x - t.x);
+      any = true;
+    }
+    for (const u of this.units) {
+      const o = u.officer;
+      if (!o.onFoot || o.health <= 0 || Math.hypot(o.x - p.x, o.y - p.y) > reach) continue;
+      if (!u.target) o.angle = Math.atan2(p.y - o.y, p.x - o.x);
+      any = true;
+    }
+    return any;
+  }
+
+  #robberies() {
     for (const p of this.world.players.values()) {
-      // Pressing F starts a robbery at whatever's in reach; letting go (or walking off) abandons it.
+      // Pressing F starts the minigame at whatever's in reach; walking off abandons it.
       const pressed = p.input.rob && !p.robHeld;
       p.robHeld = p.input.rob;
       if (pressed && !p.robbing) {
@@ -314,54 +387,91 @@ export class Police {
       }
       const r = p.robbing;
       if (!r) continue;
-      if (!p.input.rob || p.vehicle || (p.jailed && !r.prison) || Math.hypot(r.x - p.x, r.y - p.y) > 160) {
-        p.robbing = null; // gave up: no money (the alarm already went off)
-        this.events.push({ player: p, kind: 'rob_stopped' });
+      if (r.mark) { r.x = r.mark.x; r.y = r.mark.y; } // (they walk about)
+      const inside = r.prison || r.guard; // (what a prisoner can do)
+      if (!p.alive || p.vehicle || (p.jailed && !inside) || (r.mark && r.mark.inside > 0) || Math.hypot(r.x - p.x, r.y - p.y) > 160) {
+        this.#giveUp(p);
         continue;
       }
-      r.elapsed += dt;
-      if (r.elapsed < r.sec) continue;
-      if (r.kind === 'carpick') {
-        if (this.world.vehicles.has(r.car.id)) r.car.picked = true; // open to anyone until the owner's back in it
-        this.events.push({ player: p, kind: 'picked_car' });
-        p.robbing = null;
-        continue;
-      }
-      if (r.kind === 'lockpick' && r.prison) {
-        this.world.prison.picked(r.door);
-        this.events.push({ player: p, kind: 'picked' });
-        p.robbing = null;
-        continue;
-      }
-      if (r.kind === 'lockpick') {
+      this.#settle(p, tooSlow(r, this.time));
+    }
+  }
+
+  /** p stopped the marker every time: it's open, or the money's theirs. */
+  #robbed(p, r) {
+    if (r.kind === 'pickpocket') {
+      const got = r.katya ? this.world.tutorial.pickpocket(p) : this.pickpocket(p, r);
+      if (got?.amount !== undefined) this.events.push({ player: p, kind: 'stole', amount: got.amount, unnoticed: Boolean(got.unnoticed), food: got.food });
+      else if (typeof got === 'string') this.events.push({ player: p, kind: 'error', code: got });
+      return;
+    }
+    if (r.kind === 'carpick') {
+      if (this.world.vehicles.has(r.car.id)) r.car.picked = true; // open to anyone until the owner's back in it
+      this.events.push({ player: p, kind: 'picked_car' });
+      return;
+    }
+    if (r.kind === 'lockpick') {
+      if (r.prison) this.world.prison.picked(r.door);
+      else {
         if (r.door.underground) {} // (open now; it locks itself again once it's shut)
         else if (this.world.warehouses.all.has(r.door.building)) this.world.warehouses.unlock(r.door);
         else this.world.homes.unlock(r.door);
         r.door.open = true;
         this.world.pendingDoors.push(r.door);
-        this.events.push({ player: p, kind: 'picked' });
-        p.robbing = null;
-        continue;
       }
-      const rule = config.robbery[r.kind];
-      const take = Math.round(rule.min + Math.random() * (rule.max - rule.min));
-      p.cash += take;
-      this.robCooldown.set(r.key, this.time + rule.cooldownSec);
-      if (r.kind === 'atm') (p.robbedAtms ??= new Map()).set(r.key, this.time + rule.noDepositSec); // no paying it straight back in here
-      this.events.push({ player: p, kind: 'robbed', amount: take, what: r.kind });
-      p.robbing = null;
+      this.events.push({ player: p, kind: 'picked' });
+      return;
     }
+    const rule = config.robbery[r.kind];
+    if ((this.robCooldown.get(r.key) ?? 0) > this.time) return void this.events.push({ player: p, kind: 'error', code: 'recently_robbed' }); // (someone else got there first)
+    const take = Math.round(rule.min + Math.random() * (rule.max - rule.min));
+    p.cash += take;
+    this.robCooldown.set(r.key, this.time + rule.cooldownSec);
+    if (r.kind === 'atm') (p.robbedAtms ??= new Map()).set(r.key, this.time + rule.noDepositSec); // no paying it straight back in here
+    this.events.push({ player: p, kind: 'robbed', amount: take, what: r.kind });
   }
 
-  /** F: lift some cash from the nearest townsperson or player. */
-  pickpocket(p) {
+  /** F away from anything robbable: the minigame for the pocket of whoever's nearest. Returns an error, or null. */
+  startPickpocket(p) {
+    if (p.robbing) return null;
+    const rule = config.pickpocket, reach = rule.reach + p.radius;
+    const behind = (o) => (p.x - o.x) * Math.cos(o.angle ?? 0) + (p.y - o.y) * Math.sin(o.angle ?? 0) < 0;
+    const katya = this.world.tutorial?.near(p);
+    if (katya) return this.#begin(p, { kind: 'pickpocket', katya: true, x: katya.x, y: katya.y }, config.skill.fromBehind);
+    const guard = this.world.prison?.guardNear(p);
+    if (!guard && (p.vehicle || p.jailed)) return 'busy';
+    if ((p.pickpocketReady ?? 0) > this.time) return 'too_soon';
+    if (guard) return this.#begin(p, { kind: 'pickpocket', guard, mark: guard, x: guard.x, y: guard.y }, behind(guard) ? config.skill.fromBehind : 1);
+    const mark = this.world.townsfolk.people.find((t) => t.inside <= 0 && Math.hypot(t.x - p.x, t.y - p.y) < reach)
+      ?? [...this.world.players.values()].find((o) => o !== p && o.alive && !o.vehicle && Math.hypot(o.x - p.x, o.y - p.y) < reach + o.radius);
+    if (!mark) return 'nobody_to_rob';
+    return this.#begin(p, { kind: 'pickpocket', mark, x: mark.x, y: mark.y }, behind(mark) ? config.skill.fromBehind : 1);
+  }
+
+  /** Missed: they felt a hand in their pocket. */
+  #caught(p, { mark, guard, katya }) {
+    if (katya) return void this.events.push({ player: p, kind: 'pocket_missed', who: 'katya' });
+    p.pickpocketReady = this.time + config.pickpocket.cooldownSec;
+    if (guard) return void this.world.prison.caughtLifting(p);
+    this.events.push({ player: p, kind: 'pocket_missed', who: mark.kind === 'player' ? 'player' : 'npc' });
+    if (mark.kind === 'player') this.events.push({ player: mark, kind: 'pocket_felt', x: Math.round(p.x), y: Math.round(p.y) });
+    else {
+      mark.mood = Math.max(0, mark.mood - 0.1);
+      this.world.townsfolk.provoke(mark, p, 'pickpocket');
+    }
+    this.world.hires?.noteAttack(p, mark);
+    this.crime(p, 'pickpocket');
+  }
+
+  /** Lift some cash from the nearest townsperson or player; or from `mark`, whose pocket p's hand is in already. */
+  pickpocket(p, { mark = null, guard = null } = {}) {
     const rule = config.pickpocket;
-    const key = this.world.prison?.liftKey(p); // a prisoner next to a guard: his key
+    const key = this.world.prison?.liftKey(p, guard ?? undefined); // a prisoner next to a guard: his key
     if (key) return key;
     if (p.vehicle || p.jailed) return 'busy';
     if ((p.pickpocketReady ?? 0) > this.time) return 'too_soon';
     const reach = rule.reach + p.radius;
-    const npc = this.world.townsfolk.people.find((t) => t.inside <= 0 && Math.hypot(t.x - p.x, t.y - p.y) < reach);
+    const npc = mark ? (mark.kind === 'player' ? null : mark) : this.world.townsfolk.people.find((t) => t.inside <= 0 && Math.hypot(t.x - p.x, t.y - p.y) < reach);
     let take = 0;
     let unnoticed = false;
     let victim = null;
@@ -380,7 +490,7 @@ export class Police {
         this.world.townsfolk.provoke(npc, p, 'pickpocket'); // they noticed — and they've got a purse
       }
     } else {
-      victim = [...this.world.players.values()].find((o) => o !== p && o.alive && !o.vehicle && Math.hypot(o.x - p.x, o.y - p.y) < reach + o.radius);
+      victim = mark ?? [...this.world.players.values()].find((o) => o !== p && o.alive && !o.vehicle && Math.hypot(o.x - p.x, o.y - p.y) < reach + o.radius);
       if (!victim) return 'nobody_to_rob';
       take = Math.floor(victim.cash * rule.playerShare);
       victim.cash -= take;
@@ -629,7 +739,7 @@ export class Police {
     }
     // Militsiya cars: headlights on after dark, off by day (unless a player officer's driving).
     for (const u of this.units) if (u.car && !u.car.driver) u.car.lights = Boolean(this.world.night);
-    this.#robberies(dt);
+    this.#robberies();
     this.#jail();
     // An officer who sees an unregistered gun in your hand reports it (now and then, not every tick).
     for (const p of this.world.players.values()) {

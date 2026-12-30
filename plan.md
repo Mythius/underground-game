@@ -1,6 +1,6 @@
 # Plan
 
-Last updated 28 December 2026.
+Last updated 29 December 2026.
 
 People have been playing this game for almost three months and it works well. **Part 1** is new content the owner asked for: it's built and waits for the owner to play it. **Part 2** is a cleanup, on hold until later. Neither may break what's there.
 
@@ -9,11 +9,11 @@ People have been playing this game for almost three months and it works well. **
 | Work | State |
 |---|---|
 | A–J: all the new content | **Built**, and checked by tests and in a real browser. Not played by hand yet |
-| Commit | On the branch `new-content`, not merged into `main` yet. Also in `~/underground-test` on the server |
+| Commit | On the branch `new-content`, not merged into `main` yet. Billboards, bigger deep worlds, fading paint, the mountains, the minigames, talking and the casino aren't committed yet. Everything is in `~/underground-test` on the server |
 | Live game | Untouched. Still runs commit `44b0edc` |
 | Part 2: cleanup | On hold. Most of its step 1 (unreliable tests) is done |
 
-**Next:** the owner plays the test copy, says what to change, then decides on merging it into `main` and going live.
+**Next:** the owner plays the test copy, says what to change, then decides on merging it into `main` and going live. The owner's next wishes are listed under "Next" in Part 1.
 
 ## Rules
 
@@ -48,7 +48,7 @@ nice -n 19 node --test --test-name-pattern="flash flood"  # one test
 nice -n 19 node scripts/try.js                            # a private copy to play, everyone an admin
 ```
 
-In `scripts/try.js`, typing `give grenade` or `give vodka 20` in the chat puts it in your hotbar, `give money 5000` pays you that in cash and again in your bank, and Admin → "Spawn in" opens every world. It only answers its own machine and won't start in the live folder.
+In `scripts/try.js`, typing `give grenade` or `give vodka 20` in the chat puts it in your hotbar, `skip season` jumps to the next one, `give money 5000` pays you that in cash and again in your bank, and Admin → "Spawn in" opens every world. It only answers its own machine and won't start in the live folder.
 
 To play the copy from the PC, open an SSH tunnel (`ssh -L 5055:127.0.0.1:5055 …`) and go to http://localhost:5055. Stop the copy afterwards. The microphone works on localhost and on https, not on a plain http address.
 
@@ -56,7 +56,7 @@ The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the t
 
 # Part 1: New content
 
-**Decided by the owner:** new weapons work everywhere, under the usual star rules. Each world has its own theme. Paint is freehand and lasts until the restart. Weapons come from underground traders, different ones on each level. Mines and tripwires go about 10 minutes after their owner leaves. Everyone near a car hears its owner's songs. Voice chat. A new look with the same layout.
+**Decided by the owner:** new weapons work everywhere, under the usual star rules. Each world has its own theme. Paint is freehand, fades, and is gone after two years of seasons. Weapons come from underground traders, different ones on each level. Mines and tripwires go about 10 minutes after their owner leaves. Everyone near a car hears its owner's songs. Voice chat. A new look with the same layout.
 
 **Chosen while building, for the owner to confirm or change:** everything marked *Chosen* below.
 
@@ -71,7 +71,7 @@ The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the t
 - **Harpoon gun:** *Chosen.* The one gun that fires underwater. Blades, grenades, mines and tripwires work there too.
 - *Chosen:* for 5 seconds after spawning, you can't set off traps.
 
-**E. Spray paint** (`src/game/streetart.js`). Buy a can at a market (30 ₽), hold click to draw, R for the next colour. The oldest paint goes first once someone's limit is reached. Settings can hide it. *Chosen:* 1 star if seen, in town only. It looks faded and worn, and only sticks to roads, town sidewalks, car roofs and the inside of factories (the town's, and players' warehouses). Paint on a roof rides along with the car; a player's own car keeps it in the garage, until it's repainted or the server restarts.
+**E. Spray paint** (`src/game/streetart.js`). Buy a can at a market (30 ₽), hold click to draw, R for the next colour. The oldest paint goes first once someone's limit is reached. Settings can hide it. Seen spraying in town, you're fined 50 ₽ on the spot (at most every 30 seconds): no stars, no arrest. It fades steadily and is gone after two years of seasons (5 hours 20 minutes), or if the server restarts. It looks faded and worn, and only sticks to roads, town sidewalks, car roofs and the inside of factories (the town's, and players' warehouses). Paint on a roof rides along with the car; a player's own car keeps it in the garage, until it's repainted.
 
 **F. Posters** (`src/game/furnishing.js`). 12 original designs, 25 ₽ at markets. R changes the design, click hangs it, E takes it down. *Chosen:* in your own home or warehouse they're saved; in the street or underground they stay until the restart, and anyone can tear them down.
 
@@ -99,10 +99,57 @@ The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the t
 
 **Admin chat commands added:** `/wipepaint [name]`, `/songs [name]`, `/delsong id`, `/delsongs name` (also stops them uploading), `/allowsongs name`, `/mutevoice name`. Reports can be about paint, a song or voice chat.
 
+**Billboards** (`src/game/billboards.js`; pictures in `public/index.html`, "the big billboards"). About 30 large propaganda billboards: up to 14 in town (on two posts by the road where there's room, otherwise on the flat roofs of apartment blocks and offices) and 18 along the roads outside. Eight pictures of our own, four about feeding the nation and four about standing by the government. The posts are solid; the panel goes see-through while you're behind it, hides you from others like a tree does, and is floodlit at night. They're worked out from the map, so they aren't saved with it and the same map always gets the same ones. How many and how far apart: `config.world.billboards`. The owner's reference pictures are in `docs/reference/billboards/`, for style only (one carries a print shop's watermark); don't put those files in the game.
+
+**The edge of the map** (`src/game/mountains.js`; roads in `src/game/placement.js`, forest in `src/game/terrain.js`). Above ground only, and only seen on a newly made town (a saved map gets the mountains, but keeps its own roads and trees).
+
+- **Mountains:** solid rock all the way round, 300 to 620 deep, snow-capped, on the maps too. Worked out from the map like the billboards, not saved with it. Nothing is built, parked or grown in them.
+- **Tunnels:** the train comes out of one and goes into the other. Roads that run off the map end in a tunnel that's barred to everyone ("ПРОЕЗДА НЕТ"), at least one on each side.
+- **Forest:** a thick band of big trees at the foot of the rock, about 4,600 extra. Trees are sent to the browser in a short form because of it.
+- **Roads** (`wildEdges`): the outermost roads lose stretches at random, so the outskirts aren't a grid. What's left is all joined up, with no dead ends in the country. The town and the roads near it are as before.
+- Settings: `config.world.mountains` and `config.world.wildEdges`; set to `null` and `false` for the old look.
+
+**Bigger deep worlds** (`src/game/depths.js`, `config.depths`). The ocean, jungle, lava land and frozen world are now as big across as the town (`size: 168` cells, twice what they were each way); the first underground is unchanged. Everything in them grew with the room: 8 traders each, about 60 chests, 3 to 4 times the creatures. New:
+
+- **Landmarks** (`LANDMARKS`): 7 in each world, of two kinds: shipwrecks and drowned villages; lost planes and nesting grounds; ruined fortresses and drilling rigs; polar stations and icebreakers. Each has 2 or 3 chests, one of them rich, and every other one has a pack about it. Its name comes up when you find it, and it's red on the map.
+- **Air and warmth:** nowhere is more than about 22 cells' walk from air or 28 from a fire (`airWithin`, `warmWithin`).
+- **Finding the way:** traders say roughly which way the passage down is (or the Master of the Ice's lair) and how far, and your browser remembers the parts of the map you've been through.
+- **Speed:** all four are dug once, when the server starts (`depthMap()` keeps them), so nobody waits while someone goes down.
+
+**Minigames** (`src/game/skillchecks.js`, `config.skill`). Robbing an ATM, shop or bank, picking a lock and picking a pocket are no longer a wait. Press F, then stop the marker in the green (click, F or Space). There's a spin bar and a slide bar.
+
+- Hits needed: pocket 1, car or home lock 2, ATM or shop 3, bank 5. *Chosen:* prison locks and the oil hall 3.
+- A miss makes a noise people nearby can notice. 3 misses and it fails, with 10 seconds before you can try again. A pocket gets one try. Esc gives up.
+- The server judges every click, with an allowance for lag.
+
+**Talking** (`src/smalltalk.js`, `src/game/townsfolk.js`). E on a townsperson opens a box with their name and job and a few things to say (keys 1 to 9). They tell you about life and gossip, give tips, and show the way to places. Answers fit the season, the time and whether you're wanted. They almost never talk to themselves any more. Every line can be changed in the dialogue editor.
+
+**Casino** (`src/game/casino.js`, `tafl.js`, `poker.js`, `chance.js`, `config.casino`). One big legal one in town, only in a newly made town. E at a table; bets of 50 to 5,000 ₽ against the house or a friend, who walks up and presses E.
+
+- **Memory:** 16, 20 or 24 cards against the clock; the faster, the more it pays (up to 3 times the bet).
+- **Darts:** your hand sways, so timing counts. *Chosen:* 4 turns of 3 darts.
+- **Hnefatafl:** 11 x 11, either side, three strengths. *Chosen:* defending pays less against the house, because it's easier.
+- **Texas hold'em:** 2 to 6 at the table, with regulars who each have their own way of playing, or only friends. You sit down with 50 to 5,000 ₽ in chips and get up with what's in front of you; what's in the pot stays there. A friend can take a regular's chair between hands. *Chosen:* no limit, 30 seconds a turn; asleep twice running and you're out of the chair.
+- **Roulette wheel:** one zero, everyone standing round it bets on the same spin. It turns when all who've bet press Spin, or after 20 seconds. *Chosen:* at most 500 ₽ on one number and 5,000 ₽ on red, a dozen and so on. The house keeps 2.7% in the long run.
+- **Slot machines:** 10 to 250 ₽ a pull, up to 500 times the bet. *Chosen:* the machines keep about 7% in the long run.
+- **Russian roulette,** in the back room, 2 to 6 at the table. The loser really dies and the last one left takes the pot. *Chosen:* you may spin the cylinder once, or walk out and lose your bet.
+- The house plays you as often as you like, however much you win (the owner's decision). *Chosen:* winnings are paid in cash. Leaving a running game loses the bet.
+
+## Next: asked for on 28 December 2026, not started
+
+The owner's list for later. Ask the open questions before building.
+
+1. **Something to ride in every lower world:** a creature in each, and minecarts on tracks in the lava land. *Open: which creature where, tamed or bought, can it fight, does it stay yours?*
+2. **The lower worlds should feel more like mountains and cave mazes:** more rock, winding passages, dead ends. Only the four new worlds; the first underground stays as it is unless the owner says otherwise.
+3. **A natural disaster in each lower world,** at random about every 40 minutes: blizzards in the frozen world, falling rocks in the dinosaur jungle, an eruption in the lava land, underwater earthquakes in the ocean. (The first underground's flood isn't on a timer: it comes when it rains in town.) *Open: how deadly, how much warning, where is it safe?*
+4. **New dialogue for the traders,** different on each level.
+5. **The key to the underground bunker entrance is permanent.** Today a guard's key is used up on one trapdoor. From now on, once you have it, it sits outside your inventory, on the left of the screen, and you can go in and out any time. *Open: do you keep it after dying, and after leaving the game?*
+6. **Gun shops get a shooting range.** *Open: just practice, or scores, bets and prizes?*
+
 ## What was checked
 
-- **Tests:** 36 more than before, 364 in all. They pass on the server and on the PC; see Part 2, step 1 for the few that still fail now and then.
-- **In Chrome, with one or two players:** diving, all four worlds, spray paint, posters, radio songs, voice (with a fake microphone), the shops, and a phone-sized screen.
+- **Tests:** 418 in all. They pass on the server and on the PC; see Part 2, step 1 for the few that still fail now and then.
+- **In Chrome, with one or two players:** diving, all four worlds, spray paint, posters, radio songs, voice (with a fake microphone), the shops, the minigames, talking, every casino game (memory, both kinds of roulette and poker between friends too), and a phone-sized screen.
 - **Load:** 40 bots in town used the same processor time and memory as the live version's code. With 20 players in one world, a step takes under 1 ms on average, of the 33 ms there is.
 
 **Not checked:** a real microphone or a real phone, how voices sound between two homes, other browsers, how hard the new worlds are, and whether the prices are right. These need people.
@@ -168,7 +215,7 @@ The browser has its own copies of the server's walking, car, collision and water
 - [ ] Go underground and come back up
 - [ ] Place furniture at home, and run a machine in a warehouse
 - [ ] Have two players see each other, chat and team up
-- [ ] The new things: throw a grenade, set a tripwire, spray, hang a poster, play your own song, talk to someone, and go down to every world
+- [ ] The new things: throw a grenade, set a tripwire, spray, hang a poster, play your own song, talk to someone, pick a lock, play each casino game, and go down to every world
 - [ ] Restart the test copy: the bank, hotbar, home, factory and cars are all still there
 
 ## Left alone on purpose
@@ -187,6 +234,7 @@ Bugs and oddities to decide on separately:
 
 Fixed while building:
 
+- **Roads across a frozen lake were slippery,** as if you were on the ice. Not any more.
 - Homeless people underground could get stuck wading in the sewers.
 - The underground trader could hand over a bat as cargo instead of a weapon.
 - The "Follow" button in Achievements ran off the edge of its panel.

@@ -726,6 +726,9 @@ test('in winter lakes freeze: you walk on them instead of swimming, and slide', 
   world.frozen = true;
   assert.equal(world.isSwimming(p.x, p.y), false);
   assert.equal(world.isOnIce(p.x, p.y), true);
+  world.roads = [{ x: 0, y: 1800, w: 3000, h: 200 }];
+  assert.equal(world.isOnIce(1500, 1900), false, 'a road across the lake isn\'t slippery');
+  assert.equal(world.isOnIce(1500, 1700), true);
   // Run east for a second, then let go: you keep sliding.
   p.applyInput({ seq: 1, angle: 0, throttle: 1 });
   world.step(1 / 30);

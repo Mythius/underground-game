@@ -181,10 +181,16 @@ export class Story {
     k.path = pts.map((q) => ({ x: q.x, y: q.y }));
   }
 
-  /** F near Katya: picking her pocket. Returns null if she isn't in reach (an ordinary pickpocket, then). */
+  /** Katya, if she's close enough for p to pick her pocket. */
+  near(p) {
+    const k = p.story?.katya;
+    return !k || k.gone || Math.hypot(k.x - p.x, k.y - p.y) > config.pickpocket.reach + p.radius + 20 ? null : k;
+  }
+
+  /** F near Katya: p's hand is in her pocket. */
   pickpocket(p) {
     const st = p.story, k = st?.katya;
-    if (!k || k.gone || Math.hypot(k.x - p.x, k.y - p.y) > config.pickpocket.reach + p.radius + 20) return null;
+    if (!k || k.gone) return null;
     if (!st.held) {
       this.#say(p, 'katya_empty');
       return {};

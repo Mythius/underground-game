@@ -129,6 +129,50 @@ test('paint only sticks to roads, sidewalks, the factory you are in and the roof
   assert.ok(!art.cells.has(`v${again.id}`), 'a repaint covers it');
 });
 
+test('paint fades away over two years: all the seasons, twice', () => {
+  const world = createWorld(config.world, config.player, config.weapons), art = world.streetArt, p = onStreet(world, person(world, 1));
+  const year = config.environment.seasons.length * config.environment.seasonSec;
+  world.gameTime = 500;
+  assert.equal(art.spray(p, { c: 0, w: 0, pts: [p.x, p.y] }, 0), null);
+  const car = new Vehicle(world.nextEntityId++, 'sedan', p.x + 70, p.y, 0);
+  world.vehicles.set(car.id, car);
+  assert.equal(art.spray(p, { c: 0, w: 0, pts: [-5, 0], car: car.id }, 2000), null);
+  assert.equal(art.view([...art.strokes.values()][0])[4], 500, 'clients are told when');
+  world.gameTime = 500 + year;
+  art.sweep();
+  assert.equal(art.spray(p, { c: 1, w: 0, pts: [p.x, p.y] }, 4000), null);
+  world.gameTime = 495 + year * 2;
+  art.sweep();
+  assert.equal(art.strokes.size, 3, 'nearly two years on');
+  art.removed.length = 0;
+  world.gameTime = 501 + year * 2;
+  art.sweep();
+  assert.deepEqual([...art.strokes.values()].map((s) => s.c), [1], 'the two year old paint is gone, not the newer');
+  assert.equal(art.removed.length, 2, 'and clients hear of it');
+});
+
+test('seen spraying: a small fine and nothing more, not every moment, and none if nobody sees', () => {
+  const world = createWorld(config.world, config.player, config.weapons), art = world.streetArt, police = world.police, p = onStreet(world, person(world, 1)), fine = config.streetArt.fine;
+  let seen = false;
+  police.witnessed = () => seen;
+  const spray = (now) => assert.equal(art.spray(p, { c: 0, w: 0, pts: [p.x, p.y] }, now), null), fined = () => police.events.filter((e) => e.kind === 'paint_fined').map((e) => e.amount);
+  p.cash = 20; p.account.bank = 500;
+  spray(0);
+  assert.deepEqual(fined(), [], 'nobody about');
+  seen = true;
+  spray(2000);
+  assert.deepEqual(fined(), [fine]);
+  assert.deepEqual([p.cash, p.account.bank], [0, 520 - fine], 'cash first, then the bank');
+  spray(6000);
+  assert.equal(fined().length, 1, 'not again so soon');
+  spray(2100 + config.streetArt.fineEverySec * 1000);
+  assert.equal(fined().length, 2);
+  p.account.bank = 3;
+  spray(4200 + config.streetArt.fineEverySec * 2000);
+  assert.deepEqual([fined().at(-1), p.account.bank], [3, 0], 'no more than they have');
+  assert.ok(!p.wanted && !police.events.some((e) => e.kind === 'crime'), 'and no stars');
+});
+
 test('a poster hangs on a wall outdoors or underground, anyone can tear it down, and nobody has more than their share up', () => {
   const town = { width: 27000, height: 27000, buildings: [], trapdoorOf: () => null };
   for (const world of [createWorld(config.world, config.player, config.weapons), new World(config.world, config.player, config.weapons, undergroundMap(town))]) {

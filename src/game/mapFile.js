@@ -12,7 +12,7 @@ import { BUILDING_TYPES } from './buildings.js';
 
 export const MAP_PATH = fileURLToPath(new URL('../../data/map.json', import.meta.url));
 
-const LIMITS = { roads: 120, rivers: 12, riverPoints: 600, trails: 400, trailPoints: 200, lakes: 60, buildings: 800, trees: 15000, forests: 800, lamps: 3000, vehicles: 500, npcs: 150, atms: 300, lots: 200 };
+const LIMITS = { roads: 120, rivers: 12, riverPoints: 600, trails: 400, trailPoints: 200, lakes: 60, buildings: 800, trees: 20000, forests: 800, lamps: 3000, vehicles: 500, npcs: 150, atms: 300, lots: 200 };
 const MIN_SIZE = 2000;
 const MAX_SIZE = 30000;
 

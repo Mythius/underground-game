@@ -5,8 +5,8 @@ import { SIDEWALK, inBox } from './placement.js';
 
 // Spray paint: with a can in hand you draw freehand near you, on what it sticks to: roads, the town's sidewalks,
 // the roofs of cars (it goes along with them) and the inside of factories (the town's, and warehouses). A drawing is a lot of
-// short strokes, each remembering who sprayed it, so it can be reported and wiped. It stays until the server
-// restarts, or until there's too much of it (the oldest goes first: yours when you're over your share, anyone's
+// short strokes, each remembering who sprayed it, so it can be reported and wiped. It fades (the client draws it by
+// its age) and is gone after two years of the game's seasons. Before that it goes if the server restarts, or if there's too much of it (the oldest goes first: yours when you're over your share, anyone's
 // when the town is). The room sends each client only the paint in the squares around them (see Room#sendPaint).
 // (Posters, which are furniture that hangs on walls, are in furnishing.js.)
 
@@ -21,6 +21,9 @@ function along(pts, ok) {
   }
   return true;
 }
+
+/** How long paint lasts, in seconds of game time. */
+export const paintLife = () => config.streetArt.years * config.environment.seasons.length * config.environment.seasonSec;
 
 export class StreetArt {
   constructor(world) {
@@ -52,22 +55,22 @@ export class StreetArt {
     }
     len = Math.max(len, 6); // (a dot)
     // No faster than a hand can go.
-    const s = (p.spray ??= { left: cfg.pxPerSec, at: now, used: 0, seen: -Infinity });
+    const s = (p.spray ??= { left: cfg.pxPerSec, at: now, used: 0, looked: -Infinity, fined: -Infinity });
     s.left = Math.min(cfg.pxPerSec * 1.5, s.left + ((now - s.at) / 1000) * cfg.pxPerSec);
     s.at = now;
     if (len > s.left) return 'too_fast';
     s.left -= len;
     const by = { id: p.account?.guest ? null : p.account?.id ?? null, name: p.account?.name ?? p.name ?? '?' };
-    this.#put({ by, c, w, pts: pts.map(v ? (n) => Math.round(n * 10) / 10 : Math.round), len, cell: v ? `v${v.id}` : this.cellOf(pts[0], pts[1]) });
+    this.#put({ at: this.world.gameTime, by, c, w, pts: pts.map(v ? (n) => Math.round(n * 10) / 10 : Math.round), len, cell: v ? `v${v.id}` : this.cellOf(pts[0], pts[1]) });
     this.#trim(by);
     s.used += len;
     if (s.used >= cfg.canLength) { // that can's empty
       s.used = 0;
       hotbarOf(p).add('paint', -1);
     }
-    if (!this.world.underground && now - s.seen > 30_000) {
-      s.seen = now;
-      this.world.police.crime(p, 'graffiti'); // (if anyone saw)
+    if (!this.world.underground && now - s.fined > cfg.fineEverySec * 1000 && now - s.looked >= 1000) { // (a look round once a second)
+      s.looked = now;
+      if (this.world.police.paintFine(p)) s.fined = now;
     }
     return null;
   }
@@ -98,8 +101,14 @@ export class StreetArt {
     return along(pts, (x, y) => roof.some(([from, to, side]) => x >= from * L - 1 && x <= to * L + 1 && Math.abs(y) <= W / 2 - side + 1));
   }
 
-  /** Each time paint's sent out: notes which of the painted cars are players' own, and forgets the paint on cars that are gone for good. */
+  /** Each time paint's sent out: takes away what's faded altogether, notes which of the painted cars are players' own, and forgets the paint on cars that are gone for good. */
   sweep() {
+    const now = this.world.gameTime;
+    if (now - (this.agedAt ?? -Infinity) >= 2) {
+      this.agedAt = now;
+      const gone = now - paintLife();
+      for (const s of [...this.strokes.values()]) if (s.at <= gone) this.#remove(s);
+    }
     for (const [cell, strokes] of this.cells) {
       if (cell[0] !== 'v') continue;
       const v = this.world.vehicles.get(Number(cell.slice(1)));
@@ -149,9 +158,9 @@ export class StreetArt {
     return out;
   }
 
-  /** What clients draw: [id, colour, width, points]. */
+  /** What clients draw: [id, colour, width, points, when it was sprayed (game time)]. */
   view(s) {
-    return [s.id, s.c, s.w, s.pts];
+    return [s.id, s.c, s.w, s.pts, Math.round(s.at)];
   }
 
   #same(a, b) {

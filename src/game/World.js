@@ -3,7 +3,7 @@ import { logger } from '../utils/logger.js';
 import { clamp, distSq, pushCircleOutOfRect, randRange, segmentDistSq, segmentRectHit } from '../utils/math.js';
 import { WAREHOUSE_SIZES, atmSpotsFor, buildBuilding, buildingSize, generateBuildings } from './buildings.js';
 import { generateLamps, generatePaths, generateVents, generateTrees, makeTree } from './terrain.js';
-import { SIDEWALK, cityBox, generateTownRoads, inBox, placeSites, placeTown } from './placement.js';
+import { SIDEWALK, cityBox, generateTownRoads, inBox, pickRoad, placeSites, placeTown } from './placement.js';
 import { Work } from './work.js';
 import { generateLakes, generateRails, generateRivers, isSwimming, onIce, pushOutOfWater, waterDistance } from './water.js';
 import { Bullet, Food, Pickup, Player, STARTER_WEAPON, makeWeapon, massToRadius } from './entities.js';
@@ -39,6 +39,9 @@ import { Story } from './tutorial.js';
 import { Sisters } from './sister.js';
 import { Ordnance } from './ordnance.js';
 import { StreetArt } from './streetart.js';
+import { LEG, feetOf, placeBillboards } from './billboards.js';
+import { Casino } from './casino.js';
+import { edgeStrips, mountainLookup, mountainRects, placeMountains } from './mountains.js';
 
 /**
  * Pure simulation state. Knows nothing about sockets.
@@ -119,6 +122,11 @@ export class World {
 
     if (map) this.#sceneryFromMap(map);
     else this.#generateScenery();
+    // (Generated maps have theirs already: the forest grew round them. A saved one's trees make way.)
+    this.mountains ??= null;
+    if (map && !map.underground && !map.tutorial) this.mountains = this.#raiseMountains(map.lots ?? []);
+    const peaks = this.mountains ? mountainRects(this.mountains, this.width, this.height, 0) : []; // (nothing goes on these)
+    if (map && this.mountains) { const { inside } = mountainLookup(this.mountains, this.width, this.height); this.trees = this.trees.filter((t) => !inside(t.x, t.y, 12)); }
     this.paths = generatePaths(this.buildings, this.roads);
     this.rails = generateRails(this.roads, this.water);
     // Delivery bays outside places you trade at, and parking lots along the roads. Trees make way for them.
@@ -135,18 +143,33 @@ export class World {
     const ownLots = map?.lots ? map.lots.map((l) => ({ ...makeLot(l), building: l.building })) : this.businessLots;
     const railStrip = this.railwayY !== null ? [railCorridor(this.width, this.railwayY)] : [];
     // (Off the tracks too: the station's bay goes round the front, by the street door.)
-    this.bays = generateBays(this.buildings, this.width, this.height, Object.keys(config.factories), wetRect, [...fixtures, ...ownLots, ...roadZones, ...railStrip], ownLots);
+    this.bays = generateBays(this.buildings, this.width, this.height, Object.keys(config.factories), wetRect, [...fixtures, ...ownLots, ...roadZones, ...railStrip, ...peaks], ownLots);
     // A few more lots out along the country roads (town businesses have their own).
     this.lots = map?.lots
       ? ownLots
-      : [...ownLots, ...generateLots(this.roads, this.buildings, [...this.bays, ...ownLots], this.width, this.height, opts.parkingLots ?? 0, wetRect, [...fixtures, ...this.rails, ...railStrip, ...(this.city ? [this.city] : [])])];
+      : [...ownLots, ...generateLots(this.roads, this.buildings, [...this.bays, ...ownLots], this.width, this.height, opts.parkingLots ?? 0, wetRect, [...fixtures, ...this.rails, ...railStrip, ...(this.city ? [this.city] : []), ...peaks])];
     // A car pad outside every starter house: its garage.
-    this.pads = generatePads(this.buildings, config.homes.starterTypes, this.width, this.height, wetRect, [...fixtures, ...this.bays, ...this.lots, ...roadZones, ...railStrip]);
+    this.pads = generatePads(this.buildings, config.homes.starterTypes, this.width, this.height, wetRect, [...fixtures, ...this.bays, ...this.lots, ...roadZones, ...railStrip, ...peaks]);
     const paved = [...this.bays, ...this.lots, ...this.pads, ...railStrip];
     this.trees = this.trees.filter((t) => {
       const m = t.canopy * 0.7; // keep canopies mostly off them, so parked cars aren't hidden
       return !paved.some((r) => t.x > r.x - m && t.x < r.x + r.w + m && t.y > r.y - m && t.y < r.y + r.h + m);
     });
+
+    // The big propaganda billboards, by the roads and up on roofs (above ground only). Trees make way for them too.
+    // (Before the dumpsters, which land somewhere new each time a map's loaded: the billboards stay where they are.)
+    this.billboards = this.roads.length && opts.billboards && !map?.underground && !map?.tutorial
+      ? placeBillboards({
+          width: this.width, height: this.height, roads: this.roads, city: this.city, buildings: this.buildings, water: this.water, paths: this.paths, lamps: this.lamps,
+          railway: railStrip[0], avoid: [...peaks, ...this.lots, ...this.bays, ...this.pads, ...fixtures],
+        }, opts.billboards)
+      : [];
+    const boards = this.billboards.filter((b) => !b.roof);
+    if (boards.length) this.trees = this.trees.filter((t) => {
+      const m = t.canopy * 0.7;
+      return !boards.some((b) => t.x > b.x - m && t.x < b.x + b.w + m && t.y > b.y - m && t.y < b.y + b.h + LEG + m);
+    });
+    const signs = boards.map((b) => ({ x: b.x, y: b.y, w: b.w, h: b.h + LEG }));
 
     // Walls and tree trunks block players and bullets; they live in their own grid, built once.
     // Bridge rails are low: they stop people and cars but bullets fly over them.
@@ -155,7 +178,7 @@ export class World {
     this.dumpsters = generateDumpsters(this.buildings, this.city, (r) =>
       r.x > 50 && r.y > 50 && r.x + r.w < this.width - 50 && r.y + r.h < this.height - 50 &&
       !this.buildings.some((b) => r.x < b.x + b.w + 6 && b.x < r.x + r.w + 6 && r.y < b.y + b.h + 6 && b.y < r.y + r.h + 6) &&
-      ![...roadZones, ...this.lots, ...this.bays, ...this.pads, ...railStrip, ...fixtures].some((o) => r.x < o.x + o.w + 6 && o.x < r.x + r.w + 6 && r.y < o.y + o.h + 6 && o.y < r.y + r.h + 6) &&
+      ![...roadZones, ...this.lots, ...this.bays, ...this.pads, ...railStrip, ...fixtures, ...signs].some((o) => r.x < o.x + o.w + 6 && o.x < r.x + r.w + 6 && r.y < o.y + o.h + 6 && o.y < r.y + r.h + 6) &&
       !this.trees.some((t) => Math.abs(t.x - (r.x + r.w / 2)) < 40 && Math.abs(t.y - (r.y + r.h / 2)) < 40) && !wetRect(r));
     // Sewer vents in the road by the kerb, in town (E on one: a strange noise or smell, nothing more).
     this.vents = generateVents(this.roads, this.city, (r) =>
@@ -169,6 +192,7 @@ export class World {
       ...(this.railway?.smuggler ? [{ x: this.railway.smuggler.x - 14, y: this.railway.smuggler.y - 14, w: 28, h: 28, npc: true }] : []),
       ...this.atms.map((a) => ({ x: a.x - 12, y: a.y - 12, w: 24, h: 24, atm: true })),
       ...this.dumpsters.map((d) => ({ ...d, dumpster: true })),
+      ...this.billboards.flatMap(feetOf),
     ];
     // Underground: the rock is solid, and so are the pillars, bunks, crates and carts down there.
     if (map?.underground) this.blocks.push(...map.underground.decor.filter((d) => d.solid && d.k !== 'tnt').map(({ x, y, w, h }) => ({ x, y, w, h })));
@@ -176,7 +200,7 @@ export class World {
     this.tnt = (map?.underground?.decor ?? []).flatMap((d, i) => (d.k === 'tnt' ? [{ x: d.x, y: d.y, w: d.w, h: d.h, decor: i, blown: false, back: 0 }] : []));
     this.wallGrid = new SpatialGrid(opts.width, opts.height, opts.gridCellSize);
     for (const c of this.tnt) this.wallGrid.insert({ x: c.x + c.w / 2, y: c.y + c.h / 2, radius: Math.max(c.w, c.h) / 2, rect: c, tnt: c });
-    const solids = [...this.buildings.flatMap((b) => b.walls), ...this.trees.map((t) => t.trunk), ...this.blocks, ...(map?.underground ? rockRects(map.underground) : [])];
+    const solids = [...(this.mountains ? mountainRects(this.mountains, this.width, this.height) : []), ...this.buildings.flatMap((b) => b.walls), ...this.trees.map((t) => t.trunk), ...this.blocks, ...(map?.underground ? rockRects(map.underground) : [])];
     for (const w of solids) this.wallGrid.insert({ x: w.x + w.w / 2, y: w.y + w.h / 2, radius: Math.max(w.w, w.h) / 2, rect: w, low: Boolean(w.low) }); // (barbed wire: low, see-through)
     for (const w of this.rails) this.wallGrid.insert({ x: w.x + w.w / 2, y: w.y + w.h / 2, radius: Math.max(w.w, w.h) / 2, rect: w, low: true });
 
@@ -224,7 +248,8 @@ export class World {
     this.areTeammates = () => false; // (a, b) players on the same team (the room knows; set there)
     this.onCarBought = null; // (vehicle) a car bought at a dealership: save it to the owner's garage
     this.onCarLost = null; // (vehicle) a saved car blown up: what was in its trunk is gone
-    this.roadblocks = new Roadblocks(this, railStrip); // after vehicle ids start: their Militsiya cars are vehicles
+    this.roadblocks = new Roadblocks(this, [...railStrip, ...peaks]); // after vehicle ids start: their Militsiya cars are vehicles
+    this.casino = new Casino(this);
     this.hires = new Hires(this); // goons, guards and hitmen from the БАР
     this.fishing = new Fishing(this);
     this.wolves = new Wolves(this);
@@ -248,6 +273,7 @@ export class World {
     this.tutorial = map?.tutorial ? new Story(this, map.tutorial) : null; // (the tutorial world: each newcomer's story)
     this.sisters = new Sisters(this); // Katya: in her cell underground, then at home in town
     this.beasts = this.depths ? new Beasts(this, map.underground) : null; // (sea monsters, dinosaurs and the rest)
+    this.gameTime = 0; // seconds on the clock the seasons go by (set by the room)
     this.streetArt = new StreetArt(this); // spray paint
     this.ordnance = new Ordnance(this); // grenades, mines, tripwires and flamethrowers
     this.rebuildGrid();
@@ -266,6 +292,12 @@ export class World {
     this.businessLots = [];
     this.atms = map.atms ?? [];
     this.trails = map.trails;
+  }
+
+  /** The mountains round the edge of the map (none, if it's not that kind of map). */
+  #raiseMountains(lots = this.businessLots ?? []) {
+    if (!this.opts.mountains || !this.roads.length) return null;
+    return placeMountains({ width: this.width, height: this.height, roads: this.roads, railwayY: this.railwayY, things: [...this.buildings, ...lots.filter((l) => l.building)], lots: lots.filter((l) => !l.building) }, this.opts.mountains);
   }
 
   /** The current scenery as a map file (what the editor loads). */
@@ -306,10 +338,10 @@ export class World {
       return wet(x + w + 40, y + h + 40, 60);
     };
     this.city = terrain && opts.citySize ? cityBox(opts.width, opts.height, opts.citySize) : null;
-    this.roads = terrain ? generateTownRoads(opts.width, opts.height, this.city) : [];
+    this.roads = terrain ? generateTownRoads(opts.width, opts.height, this.city, { wild: opts.wildEdges }) : [];
     // The essentials of a town first (so they always find a spot), then one city-run factory of each
     // kind (players build their own in warehouses), warehouses, and the rest.
-    const fixed = { panelka: 0, governor: 1, laundry: 0, police: 2, bar: 1, bank: 3, market: 3, gunstore: 2, dealership: 2, shop: 8, gas: 6, church: 1, office: 4, powerplant: 1 }; // panel blocks first: they need the most room
+    const fixed = { panelka: 0, governor: 1, laundry: 0, police: 2, bar: 1, casino: 1, bank: 3, market: 3, gunstore: 2, dealership: 2, shop: 8, gas: 6, church: 1, office: 4, powerplant: 1 }; // panel blocks first: they need the most room
     for (const t of Object.keys(config.factories)) fixed[t] = 1;
     for (const [type, size] of Object.entries(WAREHOUSE_SIZES)) fixed[type] = config.warehouses.sizes[size].count;
     // A Soviet town: apartment blocks, street kiosks, lock-up garages (more of them on bigger maps).
@@ -320,18 +352,20 @@ export class World {
     // The railway runs right across, between two roads; the freight station sits beside it.
     const plan = terrain && this.roads.length ? planRailway(opts.width, opts.height, this.roads, wetRect) : null;
     const corridor = plan ? [railCorridor(opts.width, plan.y), plan.station] : [];
+    const edges = opts.mountains && this.roads.length ? edgeStrips(opts.width, opts.height, opts.mountains.depth[1] + 130) : []; // (nothing's built where the mountains go)
     this.railwayY = plan?.y ?? null;
     // Every building fronts onto a road (city types in town, the rest in the country); shacks hide in the woods.
     // The mine, lumberyards, farms and oil fields first: each fills a whole country block.
     const sites = this.roads.length ? placeSites({ width: opts.width, height: opts.height, roads: this.roads, city: this.city, counts: config.work.sites, avoid: corridor, isWet: wetRect, prison: Boolean(config.prison) }) : [];
     ({ buildings: this.buildings, lots: this.businessLots } = this.roads.length
-      ? placeTown({ width: opts.width, height: opts.height, roads: this.roads, city: this.city, count: (opts.buildingCount ?? 0) + sites.length, fixed, remote: new Set(['shack']), avoid: corridor, isWet: wetRect, pre: sites })
+      ? placeTown({ width: opts.width, height: opts.height, roads: this.roads, city: this.city, count: (opts.buildingCount ?? 0) + sites.length, fixed, remote: new Set(['shack']), avoid: [...corridor, ...edges], isWet: wetRect, pre: sites })
       : { buildings: generateBuildings(opts.width, opts.height, opts.buildingCount ?? 0, 120, corridor, 40, wetRect, fixed, new Set(['shack'])), lots: [] });
     if (plan) this.buildings.push(buildBuilding('station', plan.station.x, plan.station.y, 0, this.buildings.length + 1));
     if (this.roads.length) this.#attachLaundry([...corridor, ...(this.businessLots ?? [])]);
     const paths = terrain ? generatePaths(this.buildings, this.roads) : [];
+    this.mountains = terrain ? this.#raiseMountains() : null;
     ({ trees: this.trees, forests: this.forests } = terrain
-      ? generateTrees(opts.width, opts.height, { roads: [...this.roads, ...corridor], buildings: this.buildings, paths, inWater: wet, forests: opts.forests, scattered: opts.scatteredTrees })
+      ? generateTrees(opts.width, opts.height, { roads: [...this.roads, ...corridor], buildings: this.buildings, paths, inWater: wet, forests: opts.forests, scattered: opts.scatteredTrees, mountains: this.mountains && mountainLookup(this.mountains, opts.width, opts.height), edge: opts.mountains })
       : { trees: [], forests: [] });
     // Street lamps only in town.
     this.lamps = terrain ? generateLamps(this.roads, this.water).filter((l) => !this.city || inBox(this.city, l.x, l.y)) : [];
@@ -356,7 +390,7 @@ export class World {
   spawnVehicle(type = null) {
     type ??= this.#randomVehicleType();
     for (let attempt = 0; attempt < 50; attempt++) {
-      const road = this.roads[Math.floor(Math.random() * this.roads.length)];
+      const road = pickRoad(this.roads);
       const horizontal = road.w > road.h;
       const size = horizontal ? road.h : road.w;
       const lane = Math.floor(Math.random() * 6);
@@ -370,7 +404,7 @@ export class World {
       const crossRoad = this.roads.some((r) =>
         horizontal ? r.h > r.w && Math.abs(x - (r.x + r.w / 2)) < r.w / 2 + 120 : r.w > r.h && Math.abs(y - (r.y + r.h / 2)) < r.h / 2 + 120,
       );
-      if (crossRoad) continue;
+      if (crossRoad || this.isBlocked(x, y, 80)) continue; // (nor under the mountains)
       if ([...this.vehicles.values()].some((v) => Math.hypot(v.x - x, v.y - y) < 220)) continue;
       const v = new Vehicle(this.nextEntityId++, type, x, y, angle);
       this.vehicles.set(v.id, v);
@@ -886,7 +920,7 @@ export class World {
 
   isOnIce(x, y) {
     if (this.depths) return this.depths.onIce(x, y);
-    return onIce(this.water, x, y, this.frozen);
+    return onIce(this.water, this.roads, x, y, this.frozen);
   }
 
   /** A random dry spot a circle of radius r fits, optionally inside a random building. */
@@ -967,6 +1001,7 @@ export class World {
     const p = this.players.get(id);
     if (!p) return;
     this.tutorial?.drop(p);
+    this.casino?.leaving(p); // (chips and bets not yet played: cash again, on them or on the body)
     if (p.vehicle) this.leaveSeat(p);
     if (p.holdingCat) this.cats.putDown(p);
     p.alive = false;
@@ -1064,6 +1099,12 @@ export class World {
       if (!p.alive) continue;
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name: 'a townsperson' } });
+    }
+    this.casino.step();
+    for (const p of this.casino.kills.splice(0)) {
+      if (!this.players.has(p.id)) continue;
+      this.removePlayer(p.id);
+      deaths.push({ victim: p, killer: { name: 'Russian roulette' } });
     }
     this.labour.step(dt);
     this.cats.step(dt);

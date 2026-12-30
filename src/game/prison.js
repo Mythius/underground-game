@@ -496,18 +496,27 @@ export class Prison {
    * F next to a guard, as a prisoner: from behind you lift his key; face to face he catches you, and
    * that's more coal on your quota. Null if no guard is close (so F does what it always does).
    */
-  liftKey(p) {
+  /** The guard close enough for a prisoner to reach his belt, or null. */
+  guardNear(p) {
     if (!p.jailed?.prison) return null;
+    return this.world.police.prisonGuards().find((o) => Math.hypot(o.x - p.x, o.y - p.y) < config.prison.keyReach + p.radius + 16) ?? null;
+  }
+
+  /** He caught p at it: more coal. */
+  caughtLifting(p) {
     const c = config.prison;
-    const guard = this.world.police.prisonGuards().find((o) => Math.hypot(o.x - p.x, o.y - p.y) < c.keyReach + p.radius + 16);
+    p.jailed.quota += c.caughtCoal;
+    this.#saveSentence(p);
+    this.events.push({ player: p, kind: 'key_caught', extra: c.caughtCoal, quota: p.jailed.quota });
+  }
+
+  liftKey(p, guard = this.guardNear(p)) {
     if (!guard) return null;
     if ((p.pickpocketReady ?? 0) > this.time) return 'too_soon';
     p.pickpocketReady = this.time + config.pickpocket.cooldownSec;
     const behind = (p.x - guard.x) * Math.cos(guard.angle ?? 0) + (p.y - guard.y) * Math.sin(guard.angle ?? 0) < 0;
     if (!behind) {
-      p.jailed.quota += c.caughtCoal;
-      this.#saveSentence(p);
-      this.events.push({ player: p, kind: 'key_caught', extra: c.caughtCoal, quota: p.jailed.quota });
+      this.caughtLifting(p);
       return {};
     }
     if (p.inventory.some((s) => s?.type === 'key')) return 'have_key';

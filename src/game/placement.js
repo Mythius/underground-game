@@ -10,10 +10,10 @@ import { makeLot } from './parking.js';
 export const SIDEWALK = 40;
 
 /** Building types that belong in the city; everything else goes in the countryside. */
-export const CITY_TYPES = new Set(['laundry', 'shop', 'kiosk', 'bar', 'bank', 'police', 'market', 'gunstore', 'dealership', 'panelka', 'office', 'church', 'garages', 'house', 'garage']);
+export const CITY_TYPES = new Set(['laundry', 'shop', 'kiosk', 'bar', 'casino', 'bank', 'police', 'market', 'gunstore', 'dealership', 'panelka', 'office', 'church', 'garages', 'house', 'garage']);
 /** Types that get parking spaces of their own. */
 export const BUSINESS_TYPES = new Set([
-  'shop', 'kiosk', 'bank', 'police', 'market', 'gunstore', 'dealership', 'office', 'gas',
+  'shop', 'kiosk', 'casino', 'bank', 'police', 'market', 'gunstore', 'dealership', 'office', 'gas',
   'logging', 'farm', 'mine', 'oilwell', 'scrapyard', 'quarry', 'smallwarehouse', 'warehouse', 'bigwarehouse',
   'sawmill', 'furniture', 'flourmill', 'bakery', 'foundry', 'machineshop', 'refinery', 'glassworks', 'carfactory', 'gunfactory',
 ]);
@@ -29,17 +29,74 @@ export function onAsphalt(roads, city, x, y) {
 }
 
 /**
+ * The outskirts, less like graph paper: of a grid of long roads (`ys`, `xs`: where they start across the map), drops
+ * stretches of the outer ones at random, and most of the ends that run off the map. What's left is all joined up, with no
+ * dead ends (but for the tunnels at the edge). Returns the roads, each as long as it runs without a gap.
+ */
+function wildEdges(ys, xs, width, height, wide) {
+  const R = ys.length, C = xs.length, ring = (i, n) => Math.min(i, n - 1 - i), node = (r, c) => r * C + c;
+  const links = []; // { across, line (which road), k (which stretch of it), a, b (the crossings it joins; b null: off the map) }
+  const add = (across, line, k, n, lines, at) => {
+    const off = k === 0 || k === n, outer = ring(line, lines), end = off ? 0 : ring(k - 1, n - 1); // (0: at the very edge)
+    const chance = off ? (outer ? 0.32 : 0.1) : outer === 0 ? 0.48 : end === 0 ? 0.7 : outer === 1 ? 0.86 : 1;
+    const ends = [k - 1, k].filter((i) => i >= 0 && i < n).map(at);
+    links.push({ across, line, k, a: ends[0], b: ends[1] ?? null, keep: Math.random() < chance });
+  };
+  for (let r = 0; r < R; r++) for (let k = 0; k <= C; k++) add(true, r, k, C, R, (c) => node(r, c));
+  for (let c = 0; c < C; c++) for (let k = 0; k <= R; k++) add(false, c, k, R, C, (r) => node(r, c));
+  // A way through the mountains on every side.
+  for (const [across, lines, n] of [[true, R, C], [false, C, R]]) for (const k of [0, n]) {
+    const line = 2 + Math.floor(Math.random() * Math.max(1, lines - 4));
+    for (const l of links) if (l.across === across && l.line === line && (l.k === k || l.k === (k ? n - 1 : 1))) l.keep = true;
+  }
+  // Dead ends go, till there are none; then anything not joined to the middle.
+  for (let again = true; again;) {
+    again = false;
+    const meet = new Map();
+    for (const l of links) if (l.keep) for (const e of [l.a, l.b]) if (e !== null) meet.set(e, (meet.get(e) ?? 0) + 1);
+    for (const l of links) if (l.keep && [l.a, l.b].some((e) => e !== null && meet.get(e) < 2)) { l.keep = false; again = true; }
+  }
+  const reached = new Set([node(R >> 1, C >> 1)]);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const l of links) if (l.keep && l.b !== null && reached.has(l.a) !== reached.has(l.b)) { reached.add(l.a).add(l.b); grew = true; }
+  }
+  const roads = [];
+  for (const [across, lines, n, starts, crossed, size] of [[true, R, C, ys, xs, width], [false, C, R, xs, ys, height]]) {
+    for (let line = 0; line < lines; line++) {
+      const kept = links.filter((l) => l.across === across && l.line === line).map((l) => l.keep && reached.has(l.a)); // (in order along it)
+      for (let k = 0; k <= n; k++) {
+        if (!kept[k]) continue;
+        const first = k;
+        while (kept[k + 1]) k++;
+        const from = first === 0 ? 0 : crossed[first - 1], to = k === n ? size : crossed[k] + wide;
+        roads.push(across ? { x: from, y: starts[line], w: to - from, h: wide } : { x: starts[line], y: from, w: wide, h: to - from });
+      }
+    }
+  }
+  return roads;
+}
+
+/** A road at random: short ones (stretches out at the edge) come up less often than long ones. */
+export function pickRoad(roads) {
+  for (let i = 0; i < 50; i++) { const r = roads[Math.floor(Math.random() * roads.length)]; if (!r || Math.random() < Math.max(r.w, r.h) / 8000) return r; }
+  return roads[0];
+}
+
+/**
  * Roads: long country roads across the whole map every ~2200 (gravel outside the city), plus a ring
  * road round the city and a tighter grid of city streets inside it.
  */
-export function generateTownRoads(width, height, city, { mainWidth = 270, streetWidth = 220, spacing = 2200, streetSpacing = 900 } = {}) {
-  const roads = [];
+export function generateTownRoads(width, height, city, { mainWidth = 270, streetWidth = 220, spacing = 2200, streetSpacing = 900, wild = false } = {}) {
+  let roads = [];
   const across = (size) => {
     const n = Math.max(2, Math.round(size / spacing));
     return Array.from({ length: n }, (_, k) => Math.round(((k + 0.5) / n + randRange(-0.12, 0.12) / n) * size - mainWidth / 2));
   };
-  for (const y of across(height)) roads.push({ x: 0, y, w: width, h: mainWidth });
-  for (const x of across(width)) roads.push({ x, y: 0, w: mainWidth, h: height });
+  const ys = across(height), xs = across(width);
+  for (const y of ys) roads.push({ x: 0, y, w: width, h: mainWidth });
+  for (const x of xs) roads.push({ x, y: 0, w: mainWidth, h: height });
+  if (wild && ys.length > 5 && xs.length > 5) roads = wildEdges(ys, xs, width, height, mainWidth);
   if (!city) return roads;
   const main = [...roads];
   const clear = (r, gap) => !main.concat(roads).some((o) => (o.w > o.h) === (r.w > r.h) && (r.w > r.h ? Math.abs(o.y - r.y) < gap : Math.abs(o.x - r.x) < gap));
@@ -70,8 +127,11 @@ export function generateTownRoads(width, height, city, { mainWidth = 270, street
  * long gravel roads, its gate facing one of them. `counts`: { type: n }. Returns the buildings.
  */
 export function placeSites({ width, height, roads, city, counts, avoid = [], isWet = () => false, prison = false }) {
-  const horizontal = roads.filter((r) => r.w >= width - 1).sort((a, b) => a.y - b.y);
-  const vertical = roads.filter((r) => r.h >= height - 1).sort((a, b) => a.x - b.x);
+  // (The long country roads, stretches of which may be missing out at the edge: each once, all the way across.)
+  const once = (list) => list.filter((r, i) => list.findIndex((o) => o.x === r.x && o.y === r.y) === i);
+  const outside = (r) => !city || r.x < city.x || r.y < city.y || r.x + r.w > city.x + city.w || r.y + r.h > city.y + city.h;
+  const horizontal = once(roads.filter((r) => r.w > r.h && outside(r)).map((r) => ({ x: 0, y: r.y, w: width, h: r.h }))).sort((a, b) => a.y - b.y);
+  const vertical = once(roads.filter((r) => r.h > r.w && outside(r)).map((r) => ({ x: r.x, y: 0, w: r.w, h: height }))).sort((a, b) => a.x - b.x);
   const M = 70; // keep off the roads
   const blocks = [];
   for (let i = 0; i + 1 < vertical.length; i++) {
@@ -82,7 +142,11 @@ export function placeSites({ width, height, roads, city, counts, avoid = [], isW
       if (b.w < 900 || b.h < 900) continue;
       if (city && overlaps(b, city, 400)) continue;
       if (avoid.some((a) => overlaps(b, a, 20)) || isWet(b)) continue;
-      blocks.push({ ...b, roads: { n: horizontal[j], s: horizontal[j + 1], w: vertical[i], e: vertical[i + 1] } });
+      // Which sides of it have a road all along (as rotations: 0 = south, 1 = west, 2 = north, 3 = east).
+      const has = (strip) => roads.some((r) => strip.x >= r.x && strip.y >= r.y && strip.x + strip.w <= r.x + r.w && strip.y + strip.h <= r.y + r.h);
+      const gates = [{ x: b.x, y: b.y + b.h + M + 9, w: b.w, h: 1 }, { x: b.x - M - 9, y: b.y, w: 1, h: b.h }, { x: b.x, y: b.y - M - 9, w: b.w, h: 1 }, { x: b.x + b.w + M + 9, y: b.y, w: 1, h: b.h }]
+        .flatMap((strip, rot) => (has(strip) ? [rot] : []));
+      if (gates.length) blocks.push({ ...b, gates });
     }
   }
   blocks.sort(() => Math.random() - 0.5);
@@ -100,7 +164,7 @@ export function placeSites({ width, height, roads, city, counts, avoid = [], isW
     const block = type === 'prison' && blocks.length ? blocks.splice(blocks.indexOf(blocks.reduce((a, b) => (nearTown(b) < nearTown(a) ? b : a))), 1)[0] : blocks.shift();
     if (!block) break;
     // Gate toward one of its roads: rot 0 = south, 1 = west, 2 = north, 3 = east.
-    const rot = Math.floor(Math.random() * 4);
+    const rot = block.gates[Math.floor(Math.random() * block.gates.length)];
     let size = rot % 2 ? { w: Math.round(block.h), h: Math.round(block.w) } : { w: Math.round(block.w), h: Math.round(block.h) };
     let { x, y } = block;
     if (type === 'oilwell' || type === 'prison') {
@@ -170,7 +234,7 @@ export function placeTown({ width, height, roads, city, count, fixed = {}, remot
     const inCityType = Boolean(city) && CITY_TYPES.has(type);
     const pool = inCityType ? cityRoads : roads;
     for (let attempt = 0; attempt < (inCityType ? 1500 : 500); attempt++) {
-      const road = pool[Math.floor(Math.random() * pool.length)];
+      const road = inCityType ? pool[Math.floor(Math.random() * pool.length)] : pickRoad(pool);
       if (!road) break;
       const horizontal = road.w > road.h;
       const side = Math.random() < 0.5 ? -1 : 1; // which side of the road (−1: above / left)

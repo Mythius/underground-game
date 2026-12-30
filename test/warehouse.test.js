@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { config } from '../src/config.js';
 config.crime.newcomer.crimes = 0; // (no newcomer fines: crimes give stars straight away; they have their own test)
 import { World } from '../src/game/World.js';
+import { playSkill } from '../src/game/skillchecks.js';
 import { validateMap } from '../src/game/mapFile.js';
 import { hotbarOf } from '../src/game/cargo.js';
 import { generateBuildings } from '../src/game/buildings.js';
@@ -223,10 +224,9 @@ test('locked to everyone but the owner; picking the lock opens it and stealing f
   assert.equal(door.open, false, 'locked');
   assert.equal(world.warehouses.action(thief, { id: wh.id, action: 'take' }), 'locked');
 
-  // Hold F at the door to pick the lock.
+  // F at the door to pick the lock.
   world.police.witnessed = () => true; // someone's watching
-  thief.applyInput({ seq: 1, angle: 0, throttle: 0, rob: true });
-  for (let i = 0; i < Math.ceil(config.warehouses.lockpickSec * 30) + 5; i++) world.step(1 / 30);
+  playSkill(world, thief);
   assert.equal(door.open, true, 'picked and opened');
   assert.ok(thief.wanted >= 1, 'seen breaking in');
 

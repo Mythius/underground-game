@@ -40,8 +40,10 @@ export class Beasts {
       const c = config.depths.beasts[kind];
       if (c.world !== layout.theme) continue;
       const [groups, size] = c.groups;
+      // Every other landmark has a pack (or in the lava land, a golem) about it.
+      const guards = c.way === 'pack' || kind === 'golem' ? (layout.landmarks ?? []).filter((_, k) => k % 2 === 0) : [];
       for (let g = 0; g < groups; g++) {
-        const home = c.way === 'boss' ? layout.lair : this.#findHome(c);
+        const home = c.way === 'boss' ? layout.lair : (guards[g] && this.#homeBy(guards[g], c)) ?? this.#findHome(c);
         if (home) for (let i = 0; i < size; i++) this.#spawn(kind, { x: home.x, y: home.y, pack: `${kind}${g}` });
       }
     }
@@ -52,6 +54,15 @@ export class Beasts {
     if (w.isBlocked(x, y, r)) return false;
     if (w.isSwimming(x, y) && !c.swims) return false;
     return c.fireproof || !d.inLava(x, y);
+  }
+
+  /** Somewhere open round a landmark. */
+  #homeBy(site, c) {
+    for (let i = 0; i < 60; i++) {
+      const a = Math.random() * Math.PI * 2, d = 250 + Math.random() * 450, x = site.x + Math.cos(a) * d, y = site.y + Math.sin(a) * d;
+      if (!this.quiet.some((q) => Math.hypot(q.x - x, q.y - y) < q.r) && this.ok(x, y, c, c.radius + 6)) return { x, y };
+    }
+    return null;
   }
 
   #findHome(c) {

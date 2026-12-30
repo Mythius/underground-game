@@ -12,6 +12,7 @@ import { validateMap } from '../src/game/mapFile.js';
 import { makeWeapon } from '../src/game/entities.js';
 import { CELL, UG, generateUnderground, rockRects, undergroundMap } from '../src/game/underground.js';
 import { World } from '../src/game/World.js';
+import { playSkill } from '../src/game/skillchecks.js';
 
 test('the underground is dug the same every time, and every bit of it can be walked to from the first ladder', () => {
   const anchors = [{ x: 1500, y: 1500 }, { x: 6000, y: 2000 }, { x: 3000, y: 6000 }];
@@ -82,8 +83,7 @@ test("doors where the shafts come out into built places; the oil hall's are lock
   world.step(1 / 30);
   assert.equal(d.open, false, "E won't open it");
   assert.equal(world.lockedDoorNear(p), d);
-  p.input.rob = true;
-  for (let t = 0; t < config.underground.lockpickSec + 1; t += 1 / 30) world.step(1 / 30);
+  playSkill(world, p);
   assert.equal(d.open, true, 'picked: it swings open');
   assert.ok(!world.isBlocked(d.x + d.w / 2, d.y + d.h / 2, 5));
   p.input.rob = false;

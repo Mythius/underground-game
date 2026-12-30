@@ -1,6 +1,7 @@
 // A private copy to try things in: everyone who joins is signed in and an admin, so every page and world is open.
 //   node scripts/try.js            then http://localhost:5055
-// In the chat, "give grenade 5" puts that in your hotbar (any weapon or good), and "give money 5000" is cash in hand (most shops only take cash) and the same in your bank.
+// In the chat, "give grenade 5" puts that in your hotbar (any weapon or good), "skip season" goes on to the
+// next one ("skip season 4": a year), and "give money 5000" is cash in hand (most shops only take cash) and the same in your bank.
 // It only answers this machine, and won't start in the live game's folder. Its accounts are in this copy's data/.
 import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,8 @@ AccountStore.prototype.linkedLogin = () => ({ provider: 'google', email: config.
 
 const chat = Room.prototype.chat;
 Room.prototype.chat = function (client, text) {
+  const skip = /^skip seasons? ?(\d+)?$/i.exec(text.trim());
+  if (skip) { this.env.time += Number(skip[1] ?? 1) * config.environment.seasonSec; return; }
   const [, what, n] = /^give (\w+) ?(\d+)?$/i.exec(text.trim()) ?? [];
   const p = client.player;
   if (!what || !p?.alive) return chat.call(this, client, text);

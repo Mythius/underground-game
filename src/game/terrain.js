@@ -73,7 +73,7 @@ export function generatePaths(buildings, roads) {
   return paths;
 }
 
-function nearPath(x, y, paths, margin) {
+export function nearPath(x, y, paths, margin) {
   return paths.some((p) => {
     const reach = (p.width / 2 + margin) ** 2;
     let prev = p.from;
@@ -147,7 +147,7 @@ export function generateVents(roads, city, isClear) {
  * Forests (dense patches with a darker floor) plus scattered single trees, clear of roads,
  * buildings, paths, water and each other. Returns { trees, forests }.
  */
-export function generateTrees(width, height, { roads, buildings, paths, inWater = () => false, forests = 7, perForest = 16, scattered = 45 }) {
+export function generateTrees(width, height, { roads, buildings, paths, inWater = () => false, forests = 7, perForest = 16, scattered = 45, mountains = null, edge = null }) {
   const trees = [];
   const forestAreas = [];
   // Buckets (400-unit cells) so each candidate only checks the paths, buildings and trees near it.
@@ -178,17 +178,19 @@ export function generateTrees(width, height, { roads, buildings, paths, inWater 
   for (const b of buildings) bucket(buildingGrid, b.x - 40, b.y - 40, b.x + b.w + 40, b.y + b.h + 40, b);
   const treeGrid = new Map();
 
-  const tryPlace = (x, y) => {
+  const tryPlace = (atX, atY, canopy = null, apart = 70) => {
+    const x = Math.round(atX), y = Math.round(atY); // (as it's kept: checked where it will really stand)
     if (x < 60 || y < 60 || x > width - 60 || y > height - 60) return;
+    if (mountains?.inside(x, y, 26)) return;
     const trunk = { x: Math.round(x - TRUNK / 2), y: Math.round(y - TRUNK / 2), w: TRUNK, h: TRUNK };
     if (roads.some((r) => overlaps(trunk, r, 20))) return;
     if (near(buildingGrid, x, y).some((b) => overlaps(trunk, b, 30))) return;
     if (near(pathGrid, x, y).some((s) => segmentDistSq(s.a[0], s.a[1], s.b[0], s.b[1], x, y) < s.reach)) return;
     if (inWater(x, y, 40)) return;
-    if (near(treeGrid, x, y).some((t) => Math.hypot(t.x - x, t.y - y) < 70)) return;
-    const tree = makeTree(x, y, randRange(48, 78));
+    if (near(treeGrid, x, y).some((t) => Math.hypot(t.x - x, t.y - y) < apart)) return;
+    const tree = makeTree(x, y, canopy ?? randRange(48, 78));
     trees.push(tree);
-    bucket(treeGrid, x - 70, y - 70, x + 70, y + 70, tree);
+    bucket(treeGrid, x - 100, y - 100, x + 100, y + 100, tree);
   };
 
   for (let f = 0; f < forests; f++) {
@@ -204,6 +206,16 @@ export function generateTrees(width, height, { roads, buildings, paths, inWater 
       tryPlace(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
     }
     if (trees.length - before >= 6) forestAreas.push({ x: Math.round(cx), y: Math.round(cy), r: Math.round(spread * 1.3) });
+  }
+  // The thick forest at the foot of the mountains: big trees, crown to crown, thinning out at the far side.
+  if (mountains && edge) {
+    const most = trees.length + edge.trees;
+    for (let i = 0; i < edge.trees * 4 && trees.length < most; i++) {
+      const side = 'nswe'[i % 4], along = Math.random() * (side === 'n' || side === 's' ? width : height);
+      const off = mountains.depth(side, along) + 30 + Math.random() ** 1.35 * edge.forest;
+      const [x, y] = side === 'n' ? [along, off] : side === 's' ? [along, height - off] : side === 'w' ? [off, along] : [width - off, along];
+      tryPlace(x, y, randRange(64, 96), 96);
+    }
   }
   for (let i = 0; i < scattered * 3; i++) tryPlace(randRange(0, width), randRange(0, height));
   return { trees, forests: forestAreas };
