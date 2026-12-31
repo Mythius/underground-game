@@ -327,7 +327,6 @@ export class Townsfolk {
     person.health -= amount;
     if (person.health > 0) return false;
     this.people.splice(this.people.indexOf(person), 1);
-    if (person.talk) this.hush(person.talk.with);
     if (person.job) person.job.owner.jobLost?.(person);
     else this.arrivals.push(config.townsfolk.replaceSec);
     return true;
@@ -436,7 +435,6 @@ export class Townsfolk {
         }
         continue;
       }
-      if (person.talk && (person.fight || person.flee)) this.hush(person.talk.with);
       if (person.fight) {
         this.#fight(person, dt);
         continue;
@@ -446,8 +444,8 @@ export class Townsfolk {
         continue;
       }
       if (person.talk) {
-        if (this.#talking(person)) continue;
         person.stuck = null;
+        continue;
       }
       if (person.job) {
         person.job.owner.stepJob(person, dt);
@@ -484,37 +482,6 @@ export class Townsfolk {
         person.inside = config.townsfolk.minStaySec + Math.random() * (config.townsfolk.maxStaySec - config.townsfolk.minStaySec);
       }
     }
-  }
-
-  /** E: p stops them for a talk. They stand still and look at p till it's over. Returns an error, or null. */
-  talk(p, id) {
-    const c = config.talk, person = this.people.find((o) => o.id === id);
-    if (p.vehicle || p.hidden || p.robbing) return 'busy';
-    if (!person || person.inside > 0 || Math.hypot(person.x - p.x, person.y - p.y) > c.reach + p.radius + 40) return 'nobody_there';
-    if (person.fight || person.flee || person.job?.kind === 'cook') return 'no_talk';
-    if (person.talk && person.talk.with !== p && this.#talking(person)) return 'talking_already';
-    this.hush(p);
-    person.talk = { with: p, until: this.time + c.sec };
-    p.talkingTo = person;
-    return null;
-  }
-
-  /** p's done talking. */
-  hush(p) {
-    if (p.talkingTo?.talk?.with === p) p.talkingTo.talk = null;
-    p.talkingTo = null;
-  }
-
-  /** Still talking? (Not once p's gone, in a car, or dead; nor if it's gone on too long.) */
-  #talking(person) {
-    const { with: p, until } = person.talk;
-    const on = p.talkingTo === person && p.alive && !p.vehicle && !p.hidden && this.world.players.get(p.id) === p && this.time < until && Math.hypot(p.x - person.x, p.y - person.y) < config.talk.leave;
-    if (on) person.angle = Math.atan2(p.y - person.y, p.x - person.x);
-    else {
-      person.talk = null;
-      if (p.talkingTo === person) p.talkingTo = null;
-    }
-    return on;
   }
 
   /** What they buy where they've arrived. Paying over the odds sours their mood, bargains lift it. */

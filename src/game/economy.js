@@ -64,6 +64,8 @@ export class Economy {
         this.markets.set(b.id, { ...at, kind: 'gunstore', goods: { guns: { stock: 12, target: 20 } } });
       } else if (b.type === 'dealership') {
         this.markets.set(b.id, { ...at, kind: 'dealership', goods: { car: { stock: 3, target: 6 } } });
+      } else if (b.type === 'junkyard') {
+        this.markets.set(b.id, { ...at, kind: 'junkyard', goods: { scrap: { stock: 60, target: 80 }, parts: { stock: 10, target: 20 } } });
       } else if (config.factories[b.type]) {
         this.factories.set(b.id, at); // city-run: anyone pays a toll to process their own goods here
       }
@@ -87,7 +89,7 @@ export class Economy {
   }
   /** Goods a player can buy here as goods (gun stores and dealers sell guns and vehicles instead). */
   sells(market, good) {
-    return (market.kind === 'raw' || market.kind === 'depot') && Boolean(market.goods[good]);
+    return (market.kind === 'raw' || market.kind === 'depot' || market.kind === 'junkyard') && Boolean(market.goods[good]);
   }
   buys(market, good) {
     if (market.kind === 'depot') return true;
@@ -501,6 +503,41 @@ export class Economy {
     return null;
   }
 
+  /** The car p came to the dealer in, if it's still close by, and what he'd pay for one like it. */
+  carToSell(p, dealer) {
+    const v = p.lastVehicle, { vehicles, sellReach, buysAt } = config.dealership;
+    if (!v || !this.world.vehicles.has(v.id) || v.driver || v.passenger || Math.hypot(v.x - p.x, v.y - p.y) > sellReach) return null;
+    if (dealer.kind === 'junkyard') return { v, type: v.type, price: Math.round((vehicles[v.type] ?? vehicles.sedan) * (v.broken ? config.junkyard.brokenAt : config.junkyard.buysAt)) };
+    if (v.broken) return null;
+    // (his price once it's in his yard, one more in stock: buying one and selling it back never pays)
+    const e = dealer.goods.car;
+    e.stock += 1;
+    const price = Math.round(this.vehiclePrice(dealer, vehicles[v.type] ? v.type : 'sedan') * buysAt);
+    e.stock -= 1;
+    return { v, type: v.type, price };
+  }
+
+  /** Sell him that car. He only takes one p bought or built; for any other he calls the Militsiya. */
+  sellVehicle(p, id) {
+    const dealer = this.markets.get(id);
+    if (dealer?.kind !== 'dealership' && dealer?.kind !== 'junkyard') return 'unknown';
+    if (!this.#near(p, dealer, config.markets.reach)) return 'too_far';
+    const car = this.carToSell(p, dealer);
+    if (!car) return 'no_car_to_sell';
+    const { v, price } = car;
+    if (!v.owner || v.owner !== p.account || v.police) {
+      this.world.police.crime(p, v.police ? 'steal_police_car' : 'steal_car', true, null, config.dealership.stolenStars);
+      return 'car_not_yours';
+    }
+    if (v.cargo.some(Boolean)) return 'trunk_not_empty';
+    this.world.takeCarAway(v, true);
+    p.lastVehicle = null;
+    p.account.bank += price;
+    if (dealer.goods.car) dealer.goods.car.stock += 1;
+    this.world.onBankChange?.(p.account);
+    return { price, type: v.type };
+  }
+
   /** A repaint at a car dealer: p has to be at one, and pays from the bank. (The room changes the car.) */
   paintCar(p, color) {
     if (!config.dealership.paintColors.includes(color)) return 'unknown';
@@ -658,6 +695,8 @@ export class Economy {
               bonus: config.work.saleBonus,
             }
           : null,
+        ...(market.kind === 'junkyard' && this.world.junkyard?.view()),
+        ...(player && (market.kind === 'dealership' || market.kind === 'junkyard') && { sells: (({ type, price }) => type && { type, price })(this.carToSell(player, market) ?? {}) }),
         closed: this.isClosed(market) ? Math.round(market.closedUntil - this.time) : 0,
         heat: Math.round(market.heat ?? 0),
         // What they'll quietly take off your hands (only offered for things you're carrying).

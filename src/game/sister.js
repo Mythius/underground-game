@@ -84,6 +84,7 @@ export class Sisters {
         this.homes.set(a.id ?? a, h);
       }
       h.poor = at.poor;
+      if (h.talk) continue; // (talking to you: talk.js)
       if (h.wait > 0) { h.wait -= dt; continue; }
       h.to ??= this.#spotIn(h.b);
       if (!h.to || Math.hypot(h.to.x - h.x, h.to.y - h.y) < 6 || this.#walk(h, h.to.x, h.to.y, c.homeSpeed * dt, 0)) {

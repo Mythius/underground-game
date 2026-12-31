@@ -14,7 +14,7 @@ export const CITY_TYPES = new Set(['laundry', 'shop', 'kiosk', 'bar', 'casino', 
 /** Types that get parking spaces of their own. */
 export const BUSINESS_TYPES = new Set([
   'shop', 'kiosk', 'casino', 'bank', 'police', 'market', 'gunstore', 'dealership', 'office', 'gas',
-  'logging', 'farm', 'mine', 'oilwell', 'scrapyard', 'quarry', 'smallwarehouse', 'warehouse', 'bigwarehouse',
+  'logging', 'farm', 'mine', 'oilwell', 'scrapyard', 'junkyard', 'quarry', 'smallwarehouse', 'warehouse', 'bigwarehouse',
   'sawmill', 'furniture', 'flourmill', 'bakery', 'foundry', 'machineshop', 'refinery', 'glassworks', 'carfactory', 'gunfactory',
 ]);
 
@@ -218,6 +218,15 @@ export function placeTown({ width, height, roads, city, count, fixed = {}, remot
     placed.some((b) => overlaps(r, b, gap)) || lots.some((l) => overlaps(r, l, 12)) || avoid.some((a) => overlaps(r, a, 30)) ||
     roads.some((o) => o !== ignoreRoad && overlaps(r, o, roadGap(o))) || isWet(r);
 
+  /** A free spot for a `type` right beside building (or rect) s, the same way round and as near the road; or undefined. */
+  const besideOf = (type, s) => {
+    const f = facings(type).find((o) => o.rot === s.rot);
+    const x = f.nx > 0 ? s.x + s.w - f.w : s.x, y = f.ny > 0 ? s.y + s.h - f.h : s.y;
+    return (f.nx ? [[x, s.y + s.h + 30], [x, s.y - f.h - 30]] : [[s.x + s.w + 30, y], [s.x - f.w - 30, y]])
+      .map(([ax, ay]) => ({ x: Math.round(ax), y: Math.round(ay), w: f.w, h: f.h, rot: s.rot }))
+      .find((r) => !blocked(r, 25) && !(city && overlaps(r, city, 20)));
+  };
+
   for (const type of order.slice(0, Math.max(count, 0))) {
     const id = placed.length + 1;
     if (remote.has(type)) {
@@ -231,6 +240,12 @@ export function placeTown({ width, height, roads, city, count, fixed = {}, remot
       }
       continue;
     }
+    if (type === 'junkyard') { // (it went in with a scrapyard; if not: beside any of them, or wherever there's room)
+      if (placed.some((b) => b.type === type)) continue;
+      const spot = placed.filter((b) => b.type === 'scrapyard').map((b) => besideOf(type, b)).find(Boolean);
+      if (spot) { placed.push(buildBuilding(type, spot.x, spot.y, spot.rot, id)); continue; }
+    }
+    const withJunkyard = type === 'scrapyard' && fixed.junkyard > 0 && !placed.some((b) => b.type === 'junkyard');
     const inCityType = Boolean(city) && CITY_TYPES.has(type);
     const pool = inCityType ? cityRoads : roads;
     for (let attempt = 0; attempt < (inCityType ? 1500 : 500); attempt++) {
@@ -244,7 +259,7 @@ export function placeTown({ width, height, roads, city, count, fixed = {}, remot
       const f = options[Math.floor(Math.random() * options.length)];
       const sidewalk = inCityType ? SIDEWALK : 0;
       // Setback from the road edge: snug in town; in the country often well back up a gravel path.
-      const yard = /warehouse|^farm$|logging|mine|oilwell|scrapyard|quarry/.test(type) ? 200 : 100;
+      const yard = /warehouse|^farm$|logging|mine|oilwell|scrapyard|junkyard|quarry/.test(type) ? 200 : 100;
       // Warehouses need room in front for a truck at the loading bay; other suppliers for a bay by the door.
       const near = /warehouse/.test(type) ? 195 : BUSINESS_TYPES.has(type) ? 100 : yard * 0.4;
       const setback = type === 'governor' ? Math.round(randRange(170, 220)) : Math.round(sidewalk + (inCityType ? randRange(8, 70) : Math.random() < 0.55 ? randRange(near, Math.max(near, yard) + 40) : randRange(Math.max(near, yard), 650)));
@@ -258,8 +273,11 @@ export function placeTown({ width, height, roads, city, count, fixed = {}, remot
       if (city && !inCityType && overlaps(r, city, 60)) continue;
       if (city && type === 'governor' && !overlaps(r, city, 1200)) continue; // the governor lives just outside town
       if (blocked(r, inCityType ? 40 : 110)) continue;
+      const junk = withJunkyard ? besideOf('junkyard', { ...r, rot: f.rot }) : null;
+      if (withJunkyard && !junk && attempt < 400) continue; // (somewhere with room for both)
       const building = buildBuilding(type, r.x, r.y, f.rot, id);
       placed.push(building);
+      if (junk) placed.push(buildBuilding('junkyard', junk.x, junk.y, junk.rot, id + 1));
       if (BUSINESS_TYPES.has(type)) addParking(building, road, horizontal, side, sidewalk);
       break;
     }

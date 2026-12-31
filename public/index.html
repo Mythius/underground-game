@@ -181,7 +181,7 @@
     #film { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; object-position: 70% 50%; z-index: 1; display: none; }
     body.inmenu #film, body.loading #film { display: block; }
     body.editing #film { display: none; }
-    body.inmenu:not(.editing) :is(#chat, #vitals, #minimap, #clock, #hint, #touch, #side, #yours, #pop) { display: none !important; }
+    body.inmenu:not(.editing) :is(#chat, #vitals, #coins, #minimap, #clock, #hint, #touch, #side, #yours, #pop) { display: none !important; }
     #menu { position: fixed; inset: 0; z-index: 2; font: 500 calc(24 * var(--u))/1.3 var(--strip); color: var(--cream); text-align: left; }
     #menu[hidden], #menu [hidden] { display: none !important; }
     #menu p { margin: 0; color: inherit; }
@@ -443,10 +443,13 @@
   <div id="talkers" role="status" hidden></div>
   <div id="vitals" hidden>
     <div id="hp"><i data-sym="heart"></i><span><i></i></span><b></b></div>
-    <div id="coins"></div>
   </div>
+  <div id="coins" hidden></div>
+  <div id="book" role="status" hidden></div>
+  <button id="ask" type="button" hidden><i data-sym="talk"></i>Talk</button>
   <div id="place" class="sheet theirs" hidden role="dialog" aria-label="Market or factory"></div>
   <div id="wh" class="sheet" hidden role="dialog" aria-label="Warehouse"></div>
+  <div id="build" hidden role="dialog" aria-label="Build"></div>
   <div id="homepanel" class="sheet" hidden role="dialog" aria-label="Home"></div>
   <div id="trunk" class="sheet" hidden role="dialog" aria-label="Vehicle trunk"></div>
   <div id="bodypanel" class="sheet" hidden role="dialog" aria-label="Body"></div>
@@ -516,6 +519,7 @@
   <script src="/public/symbols.js"></script>
   <script src="/public/film.js"></script>
   <script src="/public/hud.js"></script>
+  <script src="/public/build.js"></script>
   <script>
     const dot = document.getElementById('dot');
     const status = document.getElementById('status');
@@ -680,6 +684,7 @@
     let clockOffset = null; // client time minus server time, for the fastest-arriving snapshot
     const info = new Map(); // player id -> { name, color }
     const camera = { x: world.width / 2, y: world.height / 2 };
+    let buildShift = 0;
 
     // My player is predicted locally so it responds instantly; the server's position is blended in.
     let me = null; // { x, y, mass, aim, hp, cx, cy } where cx/cy is correction still to apply
@@ -984,6 +989,9 @@
           if (msg.kind === 'homeless_attack') { addShake(2); toast(msg.behind ? '🔪 Someone\'s right behind you — a homeless man, knife out!' : '🔪 A homeless man comes at you with a knife!'); }
           if (msg.kind === 'bear_killed') toast('🐻 The albino bear is down. Whatever it ate is lying there.');
           if (msg.kind === 'wolves') { sfx('growl'); addShake(2); toast('🐺 Wolves! They\'re faster than you — get in a car, or fight them off'); }
+          if (msg.kind === 'dog') { sfx('growl'); addShake(1.5); toast('🐾 The junkyard dog has seen you. Get out of the yard, or give him something to eat'); }
+          if (msg.kind === 'wreck_needs' || msg.kind === 'wreck_part') { sfx(msg.kind === 'wreck_part' ? 'cabinet' : 'error'); toast(`🔧 ${msg.kind === 'wreck_part' ? 'In it goes. Still needs' : 'It won\'t run. Bring it'} ${Object.entries(msg.needs).map(([g, n]) => `${n} ${econ.goods[g]?.name ?? g}`).join(', ')}`); }
+          if (msg.kind === 'wreck_mended') { sfx('coin'); toast(`🚗 It runs! Your ${vehicleTypes[msg.type]?.name ?? 'car'} is in your garage from now on`, 5000); }
           if (msg.kind === 'hooked_by') { sfx('hooked'); toast(`🪝 ${msg.name} has hooked you with a fishing line! Walk away to snap it before they reel something in`); }
           if (msg.kind === 'hook_free') toast(msg.escaped ? '🪝 You pulled free of the line' : '🪝 The line came off you');
           if (msg.kind === 'hooked_robbed') { sfx('error'); toast(`🪝 ${msg.name} reeled in your ${econ.goods[msg.item]?.name ?? shop.menu[msg.item]?.name ?? weapons[msg.item]?.name ?? (msg.item === 'rod' ? 'fishing rod' : msg.item)}${msg.qty > 1 ? ` ×${msg.qty}` : ''}!`); }
@@ -1104,6 +1112,8 @@
         case 'whlive':
           for (const l of msg.list) wh.live.set(l.id, { ...l, machines: new Map(l.machines.map((m) => [m[0], m])), at: performance.now() });
           break;
+        case 'ledger': showBook(msg); break;
+        case 'crush': crushing.set(msg.id, { from: performance.now(), sec: msg.sec }); break;
         case 'place':
           if (econ.open && econ.open.id === msg.id) { econ.open.data = msg; renderPlace(); }
           if (msg.kind === 'market' && (msg.market === 'gas' || msg.market === 'shop')) econ.gas = msg;
@@ -1160,7 +1170,12 @@
           if (msg.what === 'work_take') { sfx('pickup'); toast(`📦 Took ${Object.entries(msg.took ?? {}).map(([g, q]) => `${q} ${econ.goods[g]?.name ?? g}`).join(', ')} — free, it's yours`); }
           if (msg.what === 'body_carry') toast('🫳 Carrying a body — F to put it down. A dumpster, water or a tree hides it.');
           if (msg.what === 'body_drop') { sfx('drop'); toast({ dumpster: '🗑 Into the dumpster. Nobody will find it.', water: '🌊 It sinks out of sight.', tree: '🌲 Hidden under the tree.', ground: 'You put the body down.' }[msg.how]); }
-          if (msg.what === 'wh_chop') toast('🔧 Car stripped — the parts are on your IN pallet');
+          if (msg.what === 'junk_buy') { sfx('coin'); toast('🔧 It\'s outside, with your name on it. Stand by it and press E to put in what it needs', 6000); }
+          if (msg.what === 'junk_crush') { sfx('cabinet'); toast('🔧 The crusher bites. What\'s left will be lying on it in a moment'); }
+          if (msg.what === 'junk_feed') { sfx('eat'); toast('🐾 He wags his tail. You\'re friends till morning'); }
+          if (msg.what === 'wh_scrap') { sfx('cabinet'); toast('🔧 The scrapper is taking it apart'); }
+          if (msg.what === 'car_built') { sfx('coin'); toast(`🚗 Your ${vehicleTypes[msg.type]?.name ?? 'car'} is finished. It is in your warehouse, and saved in your garage`, 6000); }
+          if (msg.what === 'sellcar') { sfx('coin'); toast(`💰 Sold your ${vehicleTypes[msg.type]?.name ?? 'car'} for ${money(msg.price)}, paid into your bank`); }
           if (msg.what === 'train_deliver' || msg.what === 'black_sell' || msg.what === 'under') { sfx('coin'); toast(`💰 Sold ${msg.qty} ${econ.goods[msg.good]?.name ?? msg.good} for ${money(msg.paid)}`); }
           if (msg.what === 'buygun') toast(`🔫 Bought a ${weapons[msg.type]?.name ?? msg.type}`);
           if (msg.what === 'buycar') toast(`🚗 Your new ${vehicleTypes[msg.type]?.name ?? 'vehicle'} is parked outside`);
@@ -1525,9 +1540,23 @@
         'm:mixer': (g) => { R(g, 8, 40, 48, 16, '#5b3a5e'); RR(g, 12, 14, 14, 28, 4, 'rgba(225,238,245,.9)'); RR(g, 38, 14, 14, 28, 4, 'rgba(255,170,90,.9)'); L(g, 19, 14, 32, 6, '#8e44ad', 3); L(g, 45, 14, 32, 6, '#8e44ad', 3); C(g, 32, 30, 6, '#f1c40f'); }, // two vessels into a shaker
         'm:still': (g) => { C(g, 26, 38, 18, '#c87533'); C(g, 22, 33, 5, '#e8a06a'); L(g, 26, 20, 26, 12, '#a85f25', 5); L(g, 26, 12, 50, 20, '#a85f25', 3); L(g, 50, 20, 50, 40, '#a85f25', 3); bottle(g, 50, 'rgba(225,238,245,.9)', '#c0392b', '#b0b6bc'); },
         'm:printer': (g) => { RR(g, 8, 26, 48, 26, 3, '#5d6d7e'); R(g, 14, 14, 36, 14, '#b8c9a4'); R(g, 8, 36, 48, 6, '#3a3d42'); C(g, 46, 32, 3, '#e74c3c'); },
+        // Cars from above, and pieces of a factory floor: the same drawings as in the town.
+        ...Object.fromEntries([['sedan', '#d8c8a0'], ['pickup', '#6b7448'], ['sports', '#1f3f7a'], ['truck', '#e07a1f']].map(([type, color]) => [`car:${type}`, (g) => onCanvas(g, 60 / 150, () => { ctx.rotate(-Math.PI / 5); drawVehicle({ type, color, x: 0, y: 0, angle: 0 }); })])),
+        ...Object.fromEntries([['sedan', '#d8c8a0'], ['pickup', '#6b7448'], ['sports', '#1f3f7a'], ['truck', '#e07a1f']].map(([type, color]) => [`wreck:${type}`, (g) => onCanvas(g, 60 / 150, () => { ctx.rotate(-Math.PI / 5); drawVehicle({ type, color, x: 0, y: 0, angle: 0, broken: [] }); })])),
+        ...Object.fromEntries(['belt', 'turnL', 'turnR', 'merger', 'splitter', 'filter', 'invfilter'].map((kind) => [`b:${kind}`, (g) => onCanvas(g, 58 / 40, () => drawBelt({ kind, x: 0, y: 0, dir: 0 }, new Map(), 0, 0, 1, 0, 0))])),
+        'b:container': (g) => onCanvas(g, 58 / 40, () => drawContainer(-20, -20, null)),
+        ...Object.fromEntries(['dockIn', 'dockOut'].map((kind) => [`b:${kind}`, (g) => onCanvas(g, 58 / 80, () => drawPallet({ kind }, -40, -40, null, 0))])),
+        ...Object.fromEntries(['carbuilder', 'scrapper'].map((kind) => [`m:${kind}`, (g) => onCanvas(g, 62 / 200, () => drawBigMachine({ kind, dir: 0 }, 0, 0, null, 0, 0))])),
         'm:gunsmith': (g) => { R(g, 6, 34, 52, 8, '#6b4a2b'); R(g, 10, 42, 5, 16, '#5a3e1f'); R(g, 49, 42, 5, 16, '#5a3e1f'); P(g, [[14, 22], [46, 22], [46, 28], [30, 28], [28, 34], [22, 34], [24, 28], [14, 28]], '#1e1f22'); },
       };
     })();
+
+    /** Something the game draws in the world, drawn on a small picture instead: its middle is (0, 0). */
+    function onCanvas(g, scale, draw) {
+      const was = ctx;
+      ctx = g;
+      try { g.save(); g.translate(32, 32); g.scale(scale, scale); draw(); g.restore(); } finally { ctx = was; }
+    }
 
     const itemIcons = new Map(); // (gunIcon() has its own cache)
     /** The icon for `key` as a canvas (64×64), drawn once. */
@@ -1974,8 +2003,8 @@
     };
     const placeEl = document.getElementById('place');
     const fuelEl = document.getElementById('fuel-gauge');
-    const RAW_NAMES = { station: '🚂 Freight station', logging: '🌲 Lumberyard', farm: '🌾 Farm', mine: '⛏️ Mine', oilwell: '🛢️ Oil field', scrapyard: '🔩 Scrapyard', quarry: '🏖️ Quarry', market: '🏪 Market', gas: '⛽ Gas station', gunstore: '🔫 Gun store', dealership: '🚗 Car dealer', bar: '🍺 Bar — hire goons, guards, hitmen', casino: '🎰 Casino — poker, roulette, slots, darts, Hnefatafl', police: '🚔 Militsiya — join the force', prison: '⛓ Gulag — the warden (bail, sentences)', laundry: '🧺 Laundry' };
-    const PLACE_ROLES = new Set(['market', 'factory', 'gunshop', 'dealer', 'station', 'barman', 'police', 'warden', 'laundry']);
+    const RAW_NAMES = { station: '🚂 Freight station', logging: '🌲 Lumberyard', farm: '🌾 Farm', mine: '⛏️ Mine', oilwell: '🛢️ Oil field', scrapyard: '🔩 Scrapyard', junkyard: '🚗 Junkyard', quarry: '🏖️ Quarry', market: '🏪 Market', gas: '⛽ Gas station', gunstore: '🔫 Gun store', dealership: '🚗 Car dealer', bar: '🍺 Bar — hire goons, guards, hitmen', casino: '🎰 Casino — poker, roulette, slots, darts, Hnefatafl', police: '🚔 Militsiya — join the force', prison: '⛓ Gulag — the warden (bail, sentences)', laundry: '🧺 Laundry' };
+    const PLACE_ROLES = new Set(['market', 'factory', 'gunshop', 'dealer', 'station', 'barman', 'police', 'warden', 'laundry', 'junkman']);
     let workNodes = new Map(); // rocks, trees and wheat at the work sites: id -> { kind, x, y, r, hp, max }
     const prisonCells = { doors: new Set(), locked: false }; // the cell doors' ids, and whether they're locked for the night
     const prisonWall = { door: null, hits: 0, max: 1 }; // the inner fence's concrete section (its door id) and how far the digging's got
@@ -2046,6 +2075,9 @@
       no_car: 'Park your car by the pumps first',
       already_have: 'You already have one of those',
       no_parking: "No space to park a new car outside right now",
+      not_your_wreck: "That's someone else's broken car",
+      sold_out: 'Someone just bought that one',
+      nothing_to_eat: 'Hold something to eat, and the dog will take it',
       already_on_job: 'Finish or abandon your current job first',
       job_gone: 'Someone else took that job',
       no_job: "You don't have a job",
@@ -2094,7 +2126,9 @@
       cant_drop_rod: "That's your fishing rod — you keep it",
       no_work_here: 'No work here',
       already_carrying: 'Your hands are full — put the body down first (E)',
-      no_car_inside: 'Drive a car that isn’t yours inside first',
+      no_car_to_sell: '🚗 Park the car you want to sell close by first',
+      trunk_not_empty: '🧳 Empty the trunk first',
+      car_not_yours: '🚨 "This car has no papers." He is calling the Militsiya!',
       shack_illegal_only: 'Shacks only take illegal machines (still, printing press, gunsmith)',
       cant_drop_starter: "You can't drop your knife",
       robbed_atm: "You just robbed this ATM — they'd notice. Use another ATM or a bank teller.",
@@ -2264,6 +2298,7 @@
           depot: 'Buys and sells everything. Prices move with what people trade.',
           gunstore: 'Cash only. Prices rise when stock runs low.',
           dealership: '',
+          junkyard: 'Scrap, parts, and cars that don\'t run yet.',
           gas: 'Fuel.',
         }[d.market] ?? '';
         const forSale = [...d.goods.filter((r) => r.buy !== null && r.stock > 0).map((r) => ({ price: r.buy, room: r.room > 0 })), ...(d.market === 'gunstore' ? d.catalog ?? [] : []).map((g) => ({ price: g.price + (g.tax ?? 0), room: inv.includes(null) }))];
@@ -2280,7 +2315,7 @@
         }
         const wants = d.goods.filter((r) => r.sell !== null && r.buy === null);
         const buying = wants.length ? Object.assign(document.createElement('div'), { className: 'sub', innerHTML: iconize(`They buy ${wants.map((r) => `${gi(r.good)} ${money(r.sell)}${trendMark(r.trend)}`).join('  ')}`) }) : '';
-        placeEl.append(h, sub, jobSection(d.id) ?? '', cargo, workSection(d) ?? '', catalogSection(d) ?? '', shelf, about, buying, paintSection(d) ?? '');
+        placeEl.append(h, sub, jobSection(d.id) ?? '', cargo, workSection(d) ?? '', catalogSection(d) ?? '', junkSection(d) ?? '', shelf, about, buying, paintSection(d) ?? '');
       } else {
         const def = econ.factories[d.type];
         h.textContent = `🏭 ${d.name}`;
@@ -2525,19 +2560,69 @@
 
     // ---- gun stores, dealers and delivery jobs ---------------------------------------
 
+    /** The car I came in, if this one would have it. */
+    const sellCar = (d) => (d.sells ? make('div', { className: 'sellcar' }, make('h4', { textContent: 'Sell the car you came in' }), picked(vehicleTypes[d.sells.type]?.name ?? 'A car', 'He only buys cars you bought or built.', button(`Sell for ${money(d.sells.price)}`, () => send({ t: 'sellcar', id: d.id }), { cls: 'go' }))) : '');
     function catalogSection(d) {
       if (!d.catalog) return null;
       const guns = d.market === 'gunstore', cost = (c) => c.price + (guns ? c.tax ?? 0 : 0), purse = guns ? coins : bankBalance;
       const name = (c) => (guns ? weapons : vehicleTypes)[c.type]?.name ?? c.type;
       const box = document.createElement('div'), c = d.catalog.find((x) => x.type === placePick);
-      box.append(tiles(d.catalog.map((x) => ({ pic: guns ? `<img src="${gunIcon(x.type)}" alt="">` : sym('car'), name: name(x), price: money(cost(x)), dim: purse < cost(x), on: x.type === placePick, onclick: () => { placePick = placePick === x.type ? null : x.type; renderPlace(); } }))));
+      box.append(tiles(d.catalog.map((x) => ({ pic: guns ? `<img src="${gunIcon(x.type)}" alt="">` : iconHTML(`car:${x.type}`, 64), name: name(x), price: money(cost(x)), dim: purse < cost(x), on: x.type === placePick, onclick: () => { placePick = placePick === x.type ? null : x.type; renderPlace(); } }))));
       if (c && guns) {
         const w = weapons[c.type];
         box.append(picked(name(c), [w?.melee ? 'Hits harder the bigger you are, and smashes cash machines.' : `${w?.magazineSize ?? '?'} rounds.`, c.tax ? `${money(c.price)}, and ${money(c.tax)} licence tax.` : ''], button(`Buy for ${money(cost(c))}`, () => send({ t: 'buygun', id: d.id, type: c.type }), { disabled: coins < cost(c), cls: 'go' })));
       } else if (c) {
         box.append(picked(name(c), [`Top speed ${vehicleTypes[c.type]?.maxSpeed ?? '?'}, trunk for ${econ.cargo.vehicles?.[c.type] ?? '?'} things.`, 'Paid from your bank, parked outside with your name on.'], button(`Buy for ${money(c.price)}`, () => send({ t: 'buycar', id: d.id, type: c.type }), { disabled: bankBalance < c.price, cls: 'go' })));
       }
+      box.append(sellCar(d));
       return box;
+    }
+
+    // ---- the junkyard: broken cars, the crusher, and your own car ----
+
+    const crushing = new Map(); // junkyard id -> { from, sec }: its crusher is on a car
+    const needsHTML = (needs) => Object.entries(needs).map(([g, n]) => `${iconHTML(g, 22)} ${n}`).join('&ensp;');
+    function junkSection(d) {
+      if (d.market !== 'junkyard') return null;
+      const box = document.createElement('div'), name = (t) => vehicleTypes[t]?.name ?? t, w = d.wrecks[Number(String(placePick).match(/^wreck(\d+)$/)?.[1] ?? -1)];
+      box.append(make('h4', { textContent: 'Broken cars' }));
+      if (d.wrecks.length) box.append(tiles(d.wrecks.map((x, i) => ({ pic: iconHTML(`wreck:${x.type}`, 64), name: name(x.type), price: money(x.price), dim: bankBalance < x.price, on: placePick === `wreck${i}`, onclick: () => { placePick = placePick === `wreck${i}` ? null : `wreck${i}`; renderPlace(); } }))));
+      else box.append(make('p', { className: 'note', textContent: 'All sold. He drags in more every few minutes.' }));
+      if (w) {
+        const about = picked(name(w.type), ['Paid from your bank. Bring it these and it runs:'], button(`Buy for ${money(w.price)}`, () => { placePick = null; send({ t: 'junk', action: 'buy', i: d.wrecks.indexOf(w) }); }, { disabled: bankBalance < w.price, cls: 'go' }));
+        about.insertBefore(make('p', { className: 'needs', innerHTML: needsHTML(w.needs) }), about.lastChild);
+        box.append(about);
+      }
+      const c = d.crush;
+      box.append(make('h4', { textContent: 'The crusher' }), picked(c.busy ? 'Working' : c.type ? name(c.type) : 'Nothing on it', c.busy ? 'What\'s left drops on the plate.' : c.type ? 'You get scrap, glass and a few parts. It\'s gone for good.' : 'Drive a car in through the gate, stop on the plate and get out.',
+        button(`Crush it for ${money(c.fee)}`, () => send({ t: 'junk', action: 'crush' }), { disabled: c.busy || !c.type || coins < c.fee, cls: c.type && !c.busy ? 'go' : '' })));
+      box.append(sellCar(d), make('h4', { textContent: 'Scrap and parts' }));
+      return box;
+    }
+
+    /** The crusher in the yard (over whatever's standing on it, once it's going), and the dog asleep by his kennel in the day. */
+    function drawJunkyards(now, night) {
+      for (const b of buildings) {
+        if (b.type !== 'junkyard' || !b.spots || b.x > viewBox.r || b.x + b.w < viewBox.l || b.y > viewBox.b || b.y + b.h < viewBox.t) continue;
+        const r = b.spots.crusher, job = crushing.get(b.id), done = job ? (now - job.from) / (job.sec * 1000) : 0;
+        if (done >= 1) crushing.delete(b.id);
+        const at = { id: b.id, kind: 'scrapper', dir: r.w > r.h ? 0 : 1 };
+        drawBigMachine(at, r.x + r.w / 2, r.y + r.h / 2, job && done < 1 ? { machines: new Map([[b.id, [b.id, Math.max(0.01, done)]]]) } : null, 0, now);
+        if (!night && ![...shownWolves.values()].some((wf) => wf.dog)) drawWolf({ x: b.spots.kennel.x, y: b.spots.kennel.y, angle: 0.4, running: false, dog: 1, asleep: true }, 0, 0);
+      }
+    }
+
+    /** What a broken car still needs, over it when I'm near: a picture and how many. */
+    function drawWreckNeeds(v) {
+      if (!me || Math.hypot(v.x - me.x, v.y - me.y) > 260) return;
+      const n = v.broken.length, w = n * 50 + 14, l = v.x - w / 2, s = vehicleTypes[v.type], y = v.y - 76 - (Math.abs(Math.sin(v.angle)) * s.length + Math.abs(Math.cos(v.angle)) * s.width) / 2; // (clear of the owner's name)
+      ctx.fillStyle = 'rgba(29, 21, 18, .92)';
+      ctx.beginPath(); ctx.moveTo(l + 6, y - 17); ctx.lineTo(l + w + 6, y - 17); ctx.lineTo(l + w - 6, y + 17); ctx.lineTo(l - 6, y + 17); ctx.fill();
+      ctx.font = '700 16px Oswald, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      v.broken.forEach(([g, q], i) => {
+        ctx.drawImage(iconCanvas(g), l + 8 + i * 50, y - 13, 26, 26);
+        ctx.fillStyle = '#f0dcb4'; ctx.fillText(q, l + 37 + i * 50, y + 1);
+      });
     }
 
     // ---- the dealer repaints your saved cars ----
@@ -3372,7 +3457,9 @@
     // The server only stops them and turns them to face me (`you.talk`: who). Who they are goes by their number, and
     // what they say comes from the lines everyone can edit (src/smalltalk.js; GET /dialogue).
     const talkEl = document.getElementById('talk');
-    const talk = { id: 0, who: null, text: '', from: 0, blip: 0, menu: null };
+    // `id`: a townsperson's number, 'crew:5' and so on (src/game/talk.js), or 'here:…' for someone who never moves
+    // (behind a counter, in a cell, by his crate): the server needn't hold those, so only this page knows (`here`).
+    const talk = { id: 0, who: null, here: null, text: '', from: 0, blip: 0, menu: null };
     const talkAsked = new Map(); // person -> { at, news, money, life }: what I've had out of them already
     const talkBags = new Map(); // kind of line -> the ones I haven't heard yet
     const lineKinds = (id) => SPEECH[id]?.length ? SPEECH[id] : ['…'];
@@ -3385,7 +3472,7 @@
       talkBags.set(id, bag);
       return line;
     }
-    const personNo = (id, salt) => { let h = Math.imul(id + 7, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
+    const personNo = (key, salt) => { let id = key; if (typeof key === 'string') { id = 0; for (const c of key) id = (Math.imul(id, 31) + c.charCodeAt(0)) | 0; } let h = Math.imul(id + 7, 0x9e3779b1) ^ Math.imul(salt + 1, 0x85ebca6b); h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d); return (h ^ (h >>> 13)) >>> 0; };
     /** Who somebody is: { name, job, life, tip (what they have to tell), hello }. */
     function personOf(id, job) {
       const name = lines.names?.[personNo(id, 1) % lines.names.length] ?? 'Someone';
@@ -3393,6 +3480,42 @@
       if (job) return { name, job: ['', 'farm hand', 'lumberjack', 'miner'][job], life: 'lifeWorker', tip: 'workerTip', hello: 'talkWorker' };
       const does = lines.people?.[personNo(id, 2) % lines.people.length] ?? { id: 'Pensioner', job: '' };
       return { name, job: does.job, life: `life${does.id}`, tip: personNo(id, 3) % 100 < 65 ? 'talkTip' : 'talkGossip', hello: null };
+    }
+
+    /** The people with a trade or a name of their own (src/characters.js): who `who` is, for the talk box. */
+    function characterOf(key, who) {
+      const c = lines.who?.[who];
+      return c && { name: c.name ?? lines.names?.[personNo(key, 1) % lines.names.length] ?? 'Someone', job: c.job, hello: c.hello, asks: c.asks, who };
+    }
+    const CREW_WHO = ['goon', 'guard', null, 'gangster', 'governor', 'govguard', 'inspector'];
+    /** Everybody I could stop for a talk who isn't a townsperson: { key, who, x, y, say (their speech bubble's key) }. */
+    function charactersAbout() {
+      const s = snapshots.at(-1), out = [];
+      if (!s) return out;
+      const add = (key, who, o, say) => { if (who && lines.who?.[who]) out.push({ key, who, x: o.x, y: o.y, say }); };
+      for (const [id, h] of s.crew ?? []) if (!h.aiming && !h.drinking && !(under && h.role > 4)) add(`crew:${id}`, CREW_WHO[h.role], h, `h${id}`);
+      if (!(crimeState.wanted > 0)) for (const [id, o] of s.cops ?? []) add(`cop:${id}`, o.mike ? 'mike' : o.guard ? 'prisonGuard' : 'cop', o, `c${id}`);
+      for (const [id, k] of s.sisters ?? []) if (k.owner === wh.account) add(`sister:${id}`, k.poor ? 'katyaPoor' : 'katya', k, `k${id}`);
+      for (const [id, f] of s.oilfolk ?? []) if (f.state !== 1) add(`oil:${id}`, f.prisoner ? 'prisoner' : 'oilWorker', f, `o${id}`);
+      if (mySis && mySisDraw && (mySis[0] === 2 || mySis[0] === 3)) add('here:sis', mySis[0] === 3 ? 'katyaCell' : 'katyaOut', mySisDraw, 'mysis');
+      if (under?.miner && !flood?.minerGone) add('here:miner', 'miner', under.miner, 'oldminer');
+      return out;
+    }
+    /** Who I'm dealing with at a counter, if they've anything to say: { key, who, x, y, say, back (their sheet again) }. */
+    function counterPerson() {
+      const at = (key, who, o, say, back) => (o && lines.who?.[who] ? { key: `here:${key}`, who, x: o.x, y: o.y, say, back } : null);
+      if (!shopEl.hidden && traderOpen) { const t = nearTrader(60), i = under?.traders?.indexOf(t); return at(`trader${i}`, 'trader', t, `trader${i}`, openTrader); }
+      if (!shopEl.hidden) { const k = nearestShopkeeper(); return at(`k${k?.x},${k?.y}`, 'shop', k, `k${k?.x},${k?.y}`, openShop); }
+      if (!bankEl.hidden) { const k = nearestBanker(); return k?.kind === 'teller' ? at(`t${k.x},${k.y}`, 'teller', k, `t${k.x},${k.y}`, () => openBank(k)) : null; }
+      const p = econ.open && econ.places.find((x) => x.id === econ.open.id && x.role === econ.open.role);
+      return p ? at(`p${p.id}`, p.role, p, `p${p.id}`, () => openPlace(p)) : null;
+    }
+    /** E on someone who isn't a townsperson, or Talk at a counter. */
+    function talkTo(c) {
+      if (!c.key.startsWith('here:')) return send({ t: 'talk', id: c.key });
+      if (talk.id) talkBye();
+      stopTrading();
+      talkOpen(c.key, c);
     }
 
     const TALK_PLACES = [['market', 'The market'], ['bank', 'The bank'], ['shop', 'A shop'], ['bar', 'The bar'], ['gunstore', 'The gun store'], ['dealership', 'The car dealer'], ['casino', 'The casino'], ['station', 'The train station']];
@@ -3430,7 +3553,24 @@
       had[topic]++;
       talkSay(had[topic] > most ? freshLine('talkDone') : freshLine(kind()));
     }
+    /** What you can say to a character: their business first, then their own questions. */
+    function talkCharacter() {
+      const { who, here } = talk;
+      const act = (label, go) => [[label, () => { talkBye(); go(); }]];
+      const pick0 = inv.some((w) => w?.[1] === 'pickaxe');
+      const business = here?.back ? act(who.who === 'trader' ? 'Show me what you have' : 'Back to business', here.back)
+        : who.who === 'miner' ? act(pick0 ? 'About your pickaxe…' : 'Can I borrow your pickaxe?', () => send({ t: 'miner' }))
+          : who.who === 'gangster' ? act(`I have vodka to sell${vodkaCarried() ? `: ${vodkaCarried()}` : ''}`, () => { const id = Number(String(talk.lastId).split(':')[1]); send({ t: 'gangster', id, action: 'sell' }); }) : [];
+      const answer = (q, kind) => {
+        if (kind) return freshLine(kind);
+        if (who.who === 'mike') return freshLine('mike');
+        const way = wayHint().replace(/<br>|"/g, ''); // (the trader: the way on down)
+        return way || 'Water. Under the lake there is a deeper place. You want a mask and a tank for it, and I am a man who has both.';
+      };
+      talkMenu([...business, ...who.asks.map(([q, kind]) => [q, () => talkSay(answer(q, kind))]), ['Goodbye', () => talkBye()]]);
+    }
     function talkMain() {
+      if (talk.who.asks) return talkCharacter();
       const { who } = talk, wanted = crimeState.wanted > 0, camp = who.life === 'lifeConvict';
       const season4 = { winter: 'talkWinter', spring: 'talkSpring', summer: 'talkSummer', autumn: 'talkAutumn' }[season.main];
       talkMenu([
@@ -3441,39 +3581,44 @@
         ['Goodbye', () => talkBye()],
       ]);
     }
-    function talkOpen(id) {
+    function talkOpen(id, here = null) {
       const n = snapshots.at(-1)?.npcs?.get(id), t = performance.now() / 1000;
-      Object.assign(talk, { id, who: personOf(id, n?.job ?? 0) });
+      const c = here ?? (typeof id === 'string' ? charactersAbout().find((x) => x.key === id) : null);
+      const who = c ? characterOf(id, c.who) : personOf(id, n?.job ?? 0);
+      if (!who) return;
+      Object.assign(talk, { id, who, here, say: c?.say ?? `n${id}`, lastId: id });
+      const said = speech.get(talk.say);
+      if (said) said.until = 0; // (the box, not a bubble as well)
       const had = talkAsked.get(id), again = had && t - had.at < 120;
       if (!had || t - had.at > 900) talkAsked.set(id, { at: t, news: 0, money: 0, life: 0 }); // (a quarter of an hour on, they've something new)
       else had.at = t;
       const head = talkEl.querySelector('header');
       head.replaceChildren(talk.who.name, Object.assign(document.createElement('small'), { textContent: talk.who.job }));
       talkEl.hidden = false;
-      talkSay(freshLine(crimeState.wanted > 0 && !talk.who.hello ? 'talkHelloWanted' : again ? 'talkHelloAgain' : talk.who.hello ?? (clockNow() >= env.daySec ? 'talkHelloNight' : 'talkHello')));
+      talkSay(talk.who.asks ? freshLine(talk.who.hello) : freshLine(crimeState.wanted > 0 && !talk.who.hello ? 'talkHelloWanted' : again ? 'talkHelloAgain' : talk.who.hello ?? (clockNow() >= env.daySec ? 'talkHelloNight' : 'talkHello')));
       talkMain();
     }
     function talkBye() {
       if (!talk.id) return;
-      const t = performance.now() / 1000, s = speech.get(`n${talk.id}`);
-      if (s) Object.assign(s, { text: pick(lineKinds('talkBye')), until: t + SAY_SEC });
-      send({ t: 'talk', id: 0 });
+      const t = performance.now() / 1000, s = speech.get(talk.say);
+      if (s) Object.assign(s, { text: pick(lineKinds(talk.who.asks ? 'bye' : 'talkBye')), until: t + SAY_SEC });
+      if (!talk.here) send({ t: 'talk', id: 0 });
       talkClose();
     }
     function talkClose() {
-      Object.assign(talk, { id: 0, who: null, closedAt: performance.now() });
+      Object.assign(talk, { id: 0, who: null, here: null, closedAt: performance.now() });
       talkEl.hidden = true;
     }
     /** From each snapshot: who the server says I'm talking to. */
     function talkUpdate(id) {
-      if (id === talk.id) return;
+      if (id === talk.id || (!id && talk.here)) return;
       if (!id) talkClose();
       else if (performance.now() - (talk.closedAt ?? 0) > 400) talkOpen(id); // (a snapshot from before I said goodbye)
     }
     /** The words come out one after another, with a murmur. */
     function drawTalk(now) {
       if (!talk.id) return;
-      if (!playing) return talkClose();
+      if (!playing || (talk.here && (!me || me.car || Math.hypot(me.x - talk.here.x, me.y - talk.here.y) > 290))) return talkClose();
       const p = talkEl.querySelector('p'), n = Math.min(talk.text.length, Math.floor((now - talk.from) / 20));
       if (p.textContent.length === n) return;
       p.textContent = talk.text.slice(0, n);
@@ -3555,6 +3700,9 @@
       not_carrying: "You're not carrying any of that",
       nothing_there: 'Nothing there',
       nothing_to_take: 'Nothing there to take',
+      no_car_on_it: '🚗 Park a car on the scrapper first, and get out',
+      scrapper_busy: 'The scrapper is still working on the last car',
+      scrapper_full: 'Empty the scrapper first',
       need_account: 'Guests cannot own warehouses',
     };
 
@@ -3648,188 +3796,30 @@
       whKey = '';
       wh.tool = 'select';
       wh.selected = null;
-      whEl.hidden = false;
+      buildKey = '';
       renderWarehouse();
       clearInterval(whTimer);
       whTimer = setInterval(() => wh.open && renderWarehouse(), 500); // dock stock and machine progress
     }
     function closeWarehouse() {
       wh.open = null;
-      whEl.hidden = true;
+      whEl.hidden = buildEl.hidden = true;
+      document.body.classList.remove('building');
+      whEl.classList.remove('near');
       clearInterval(whTimer);
     }
 
-    let whKey = '';
-    /** Rebuilt only when something shown changes (rebuilding under the mouse eats clicks and drags). */
-    function renderWarehouse() {
-      const l = wh.layouts.get(wh.open);
-      if (!l) return closeWarehouse();
-      if (pickingIn(whEl)) return; // (a dropdown is open: refresh once it's closed)
-      const size = wh.cfg.sizes[l.size] ?? {};
-      const live = wh.live.get(l.id);
-      const mine = whMine(l);
-      const selLive = live?.machines.get(wh.selected);
-      const docks = l.pieces.filter((p) => p.kind.startsWith('dock')).map((p) => live?.machines.get(p.id)?.[2]);
-      const key = JSON.stringify([l.version, l.owner, wh.tool, wh.selected, insideWarehouse(l), live?.unpaid, docks, selLive?.[2], selLive?.[3], cargoSummary(), bankBalance >= size.price, storedFactories.join()]);
-      const progress = document.getElementById('wh-progress');
-      if (progress && selLive) progress.textContent = `⚙️ ${Math.round(selLive[1] * 100)}%`;
-      if ((key === whKey && whEl.childElementCount) || dragging) return;
-      whKey = key;
-      whEl.replaceChildren();
-      const h = document.createElement('h2');
-      h.textContent = `🏬 ${size.name ?? 'Warehouse'} · ${l.cols}×${l.rows}`;
-      const sub = document.createElement('div');
-      sub.className = 'sub';
-      whEl.append(h, sub);
-      const section = (title) => {
-        const div = document.createElement('div');
-        div.className = 'sec';
-        if (title) { const b = document.createElement('b'); b.textContent = title; div.append(b, document.createElement('br')); }
-        whEl.append(div);
-        return div;
-      };
-
-      if (!l.owner) {
-        sub.textContent = `For sale: ${money(size.price)} from your bank · property tax ${money(size.taxPerHour)}/hour`;
-        const s = section();
-        s.append('Build your own factory: place machines and conveyor belts on the floor grid. Goods go in on the IN pallet and come out on the OUT pallet. Your warehouse is saved, and locked to everyone else.');
-        if (storedFactories.includes(l.size)) {
-          const note = section();
-          note.append(`📦 You have a saved ${size.name ?? 'factory'} from before the restart — load it in here, machines, belts, stock and all, free.`);
-          whEl.append(button('📦 Load my saved factory here', () => whSend('bring'), { cls: 'big go' }));
-        }
-        whEl.append(button(`Buy for ${money(size.price)}`, () => whSend('buy'), { disabled: bankBalance < size.price, cls: storedFactories.includes(l.size) ? 'big' : 'big go' }));
-      } else if (!mine) {
-        sub.textContent = `🔒 Owned by ${l.owner}`;
-        const s = section();
-        s.append('Locked. Press F at a door to pick the lock — if anyone sees you, the Militsiya will come. Once inside you can take what is waiting on the OUT pallet.');
-        whEl.append(button('🫳 Steal from the OUT pallet', () => whSend('take')));
-      } else {
-        sub.textContent = live?.unpaid
-          ? `⚠️ Property tax unpaid — everything has stopped. Put money in the bank (${money(size.taxPerHour)}/hour).`
-          : `★ Yours · property tax ${money(size.taxPerHour)}/hour from your bank${live?.heat ? ` · 🔥 Militsiya attention ${live.heat}%` : ''}`;
-        const docks = section('Pallets (click one on the floor to take or put single goods)');
-        const stock = (kind) => {
-          const d = l.pieces.find((p) => p.kind === kind);
-          return bagText(d && live?.machines.get(d.id)?.[2]);
-        };
-        docks.append(rich(`📥 IN: ${stock('dockIn')}`), document.createElement('br'),
-          button('Unload my cargo here', () => whSend('load')), button('Take back', () => whSend('take', { dock: 'in' })), document.createElement('br'),
-          rich(`📤 OUT: ${stock('dockOut')}`), document.createElement('br'),
-          button('Take finished goods', () => whSend('take'), { cls: 'go' }));
-        docks.append(Object.assign(document.createElement('div'), { className: 'note', innerHTML: iconize(`${cargoSummary()} — park your truck by the loading doors.`) }));
-
-        const build = section('Build');
-        if (!insideWarehouse(l)) build.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Walk inside to build.' }));
-        const tools = document.createElement('div');
-        tools.className = 'tools';
-        const tool = (id, label, title) => {
-          const b = button(label, () => { wh.tool = id; wh.selected = null; renderWarehouse(); }, { cls: wh.tool === id ? 'on' : '' });
-          b.title = title;
-          tools.append(b);
-        };
-        tool('select', '👆 Select', 'Click a machine or belt to set it up');
-        for (const [k, m] of Object.entries(wh.cfg.machines)) {
-          if (size.illegalOnly && !m.illegal) continue; // shacks: illegal machines only
-          tool(k, `⟦m:${k}⟧ ${m.name}${m.illegal ? ' 🚫' : ''} ${money(m.price)}`, `${m.illegal ? 'ILLEGAL — makes contraband and draws the Militsiya.\n' : ''}${m.recipes.map((r) => recipeText(whRecipe(r))).join('\n')}`);
-        }
-        const BELT_ICONS = { belt: '➡️', turnL: '↰', turnR: '↱', merger: '⤵', splitter: '⑂', filter: '⛛', invfilter: '⛉', container: '📦' };
-        const BELT_TIPS = {
-          belt: 'Carries goods forward: takes them in at the back, out of the front.',
-          merger: 'Takes goods from behind and both sides, and sends them out of the front.',
-          splitter: 'Takes goods from behind and deals them out left, forward and right in turn (only to ways where something can take them).',
-          filter: 'Its chosen good goes out to the left and right in turn; everything else straight on.',
-          invfilter: 'The opposite of a filter: its chosen good goes straight on; everything else out to the left and right in turn.',
-          container: 'Stores goods: belts feed it from any side, belts leading away take from it.',
-        };
-        for (const [k, b] of Object.entries(wh.cfg.belts)) tool(k, `${BELT_ICONS[k] ?? ''} ${b.name} ${money(b.price)}`, BELT_TIPS[k] ?? '');
-        build.append(tools, Object.assign(document.createElement('div'), { className: 'note', textContent: 'Click to place · R rotate · right-click removes (full refund) · machines take inputs from the back and put outputs out of the front (arrow). Load a machine by hand: drag goods from your hotbar onto it, or select it and use its Input / Output slots.' }));
-
-        const sel = wh.selected && l.pieces.find((p) => p.id === wh.selected);
-        if (sel) {
-          const s = section(isStore(sel) ? storeName(sel) : `${wh.cfg.machines[sel.kind]?.name ?? wh.cfg.belts[sel.kind]?.name ?? ''}`);
-          const m = live?.machines.get(sel.id);
-          if (wh.cfg.machines[sel.kind]) {
-            // Two slots: drag goods from the hotbar into Input; click or drag either back to the hotbar.
-            const slots = document.createElement('div');
-            slots.className = 'mslots';
-            const slot = (label, bag, which) => {
-              const b = document.createElement('button');
-              b.type = 'button';
-              b.className = 'mslot';
-              b.innerHTML = '<small></small><span></span>';
-              b.firstChild.textContent = label;
-              b.lastChild.innerHTML = iconize(bagText(bag));
-              b.title = which === 'in' ? 'Drag goods from your hotbar here · click to take them back' : 'Click (or drag to the hotbar) to take';
-              b.onclick = () => whSend('mtake', { x: sel.x, y: sel.y, dock: which });
-              dragSource(b, `m${which}:${sel.id}`);
-              if (which === 'in') dropTarget(b, (from, i) => from === 'hot' && whSend('mload', { x: sel.x, y: sel.y, slot: i }));
-              return b;
-            };
-            const progress = document.createElement('div');
-            progress.id = 'wh-progress';
-            progress.textContent = `⚙️ ${Math.round((m?.[1] ?? 0) * 100)}%`;
-            slots.append(slot('📥 Input', m?.[2], 'in'), progress, slot('📤 Output', m?.[3], 'out'));
-            s.append(slots);
-            for (const key of wh.cfg.machines[sel.kind].recipes) {
-              s.append(button(`${sel.recipe === key ? '● ' : ''}${recipeText(whRecipe(key))}`, () => whSend('configure', { x: sel.x, y: sel.y, value: key }), { cls: sel.recipe === key ? 'on' : '' }), document.createElement('br'));
-            }
-          }
-          if (isStore(sel)) {
-            // What's on it (click: take all of that good · shift-click: take one), and what I could put on.
-            const on = Object.entries(m?.[2] ?? {}).filter(([, q]) => q >= 1);
-            const row = document.createElement('div');
-            row.className = 'mslots';
-            if (!on.length) row.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Empty.' }));
-            for (const [g, q] of on) {
-              const b = button('', (e) => whSend('ptake', { x: sel.x, y: sel.y, good: g, qty: e?.shiftKey ? 1 : Math.floor(q) }));
-              b.innerHTML = iconize(`${gi(g)} ${Math.floor(q)}`);
-              b.title = `Take the ${econ.goods[g]?.name ?? g} (shift-click: just one)`;
-              row.append(b);
-            }
-            s.append(row);
-            const mine = tally([...Object.entries(hotbarGoods()), ...Object.entries(trunkGoods()), ...inv.filter((w) => w?.[0] === 'food' && shop.menu[w[1]]?.good).map((w) => [shop.menu[w[1]].good, w[2]])]); // (shop energy drinks go on as energy drinks)
-            const put = document.createElement('div');
-            put.append('Put on: ');
-            if (!Object.keys(mine).length) put.append('(you’re not carrying any goods)');
-            for (const [g, q] of Object.entries(mine)) {
-              const b = button('', (e) => whSend('pput', { x: sel.x, y: sel.y, good: g, qty: e?.shiftKey ? 1 : q }));
-              b.innerHTML = iconize(`${gi(g)} ${q}`);
-              b.title = `Put your ${econ.goods[g]?.name ?? g} on it (shift-click: just one)`;
-              put.append(b);
-            }
-            dropTarget(s, (from, i) => { const st = from === 'hot' && inv[i]; const g = asGood(st); if (g) whSend('pput', { x: sel.x, y: sel.y, good: g, qty: st[2] }); });
-            s.append(put, Object.assign(document.createElement('div'), { className: 'note', textContent: sel.kind === 'container' ? 'Belts going in fill it; belts leading away take from it. Drag goods from your hotbar here too.' : 'Drag goods from your hotbar here too.' }));
-          }
-          if (sel.kind === 'filter' || sel.kind === 'invfilter') {
-            const select = document.createElement('select');
-            for (const [g, def] of Object.entries(econ.goods)) select.add(new Option(def.name, g, false, g === sel.filter)); // (options can't hold pictures)
-            select.onchange = () => whSend('configure', { x: sel.x, y: sel.y, value: select.value });
-            if (sel.kind === 'filter') s.append('Sorts out: ', select, ' — sent left and right in turn; everything else goes straight on', document.createElement('br'));
-            else s.append('Lets through: ', select, ' — straight on; everything else goes left and right in turn', document.createElement('br'));
-          }
-          if (!sel.kind.startsWith('dock')) s.append(sel.kind === 'container' ? '' : button('↻ Rotate', () => whSend('rotate', { x: sel.x, y: sel.y })), button('🗑 Remove', () => whSend('remove', { x: sel.x, y: sel.y })));
-        }
-        // Chop shop: strip a car that isn't yours, parked inside.
-        const chop = section('🔧 Chop shop');
-        chop.append('Drive a car that isn’t yours in through the loading doors, then strip it: stolen parts (contraband) and whatever was in its trunk go onto the IN pallet.', document.createElement('br'),
-          button('Strip the car inside', () => whSend('chop'), { cls: 'go' }));
-        if (size.illegalOnly) chop.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'A shack only takes the illegal machines: still (vodka), printing press (counterfeit rubles) and gunsmith bench (unregistered guns). Out here the Militsiya rarely notice.' }));
-        const sell = section();
-        sell.append(button(`Sell warehouse (${Math.round(wh.cfg.sellBack * 100)}% back)`, () => confirm('Sell this warehouse and everything in it?') && whSend('sell')));
-      }
-      whEl.append('');
-    }
+    let whKey = ''; // (the panel is only rebuilt when something shown changes: see renderWarehouse in build.js)
 
     function whClick(e) {
       const l = wh.layouts.get(wh.open);
       const { x, y } = mouseTile(l);
       if (x < 0 || y < 0 || x >= l.cols || y >= l.rows) return;
-      if (e.button === 2) return whSend('remove', { x, y });
+      if (e.button === 2) { if (wh.tool !== 'select' && !pieceAt(l, x, y)) { wh.tool = 'select'; return renderWarehouse(); } return whSend('remove', { x, y }); } // (on bare floor: put the thing in hand away)
       const there = pieceAt(l, x, y);
       if (wh.tool === 'select' && there?.w === 1 && wh.live.get(l.id)?.items.some(([ix, iy]) => ix === x && iy === y)) { whSend('grab', { x, y }); sfx('grab'); } // something riding it: take it off
-      if (wh.tool === 'select' || (there && isStore(there))) { // pallets and containers: click to open, whatever the tool
-        wh.selected = there?.id ?? null;
+      if (wh.tool === 'select' || there) { // something's there: open it, whatever's in hand
+        wh.selected = there?.id === wh.selected ? null : there?.id ?? null;
         return renderWarehouse();
       }
       whSend('place', { kind: wh.tool, x, y, dir: wh.dir });
@@ -4063,6 +4053,53 @@
       }
     }
 
+    // The big ones, 5×3 tiles. The car builder is a lift on a concrete slab, with a welding gantry running up and down
+    // the car it's putting together (which appears from the back to the front). The scrapper is a pit with two toothed rollers.
+    function drawBigMachine(p, cx, cy, live, age, now) {
+      const T = WH_TILE, W = 5 * T, H = 3 * T, m = live?.machines.get(p.id), done = Math.min(1, m?.[1] ?? 0), running = done > 0;
+      const [dx, dy] = DIRV[p.dir], builder = p.kind === 'carbuilder';
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.atan2(dy, dx));
+      ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(-W / 2 + 6, -H / 2 + 8, W - 6, H - 6);
+      ctx.fillStyle = builder ? '#6f6a62' : '#4d4f52'; ctx.fillRect(-W / 2 + 3, -H / 2 + 3, W - 6, H - 6);
+      for (let k = 0; k < 26; k++) { ctx.fillStyle = k % 2 ? '#f4c430' : '#1d1d1d'; ctx.fillRect(-W / 2 + 3 + k * ((W - 6) / 26), -H / 2 + 3, (W - 6) / 26, 5); ctx.fillRect(-W / 2 + 3 + k * ((W - 6) / 26), H / 2 - 8, (W - 6) / 26, 5); } // hazard stripes down both sides
+      if (builder) {
+        ctx.fillStyle = '#2c2e31'; for (const s of [-1, 1]) ctx.fillRect(-W / 2 + 14, s * 17 - 5, W - 28, 10); // the lift's two tracks
+        ctx.fillStyle = '#8d949b'; for (const s of [-1, 1]) ctx.fillRect(-W / 2 + 14, s * 17 - 5, W - 28, 2);
+        ctx.fillStyle = '#b8241a'; for (const [ox, oy] of [[-60, -46], [60, -46], [-60, 40], [60, 40]]) ctx.fillRect(ox - 7, oy, 14, 8); // the lift's posts
+        const type = p.recipe && whRecipe(p.recipe)?.vehicle, stats = type && vehicleTypes[type];
+        if (stats && running) {
+          const L = stats.length, edge = -L / 2 + L * Math.min(1, done + age / whRecipe(p.recipe).sec);
+          ctx.save(); ctx.beginPath(); ctx.rect(-W / 2, -H / 2, edge + W / 2, H); ctx.clip();
+          drawVehicle({ type, x: 0, y: 0, angle: 0, color: '#8a9097' });
+          ctx.restore();
+          ctx.fillStyle = '#e07a1f'; ctx.fillRect(edge - 5, -H / 2 + 10, 10, H - 20); // the gantry
+          ctx.fillStyle = '#f0a04a'; ctx.fillRect(edge - 5, -H / 2 + 10, 3, H - 20);
+          if (done < 1) for (let k = 0; k < 5; k++) { // sparks
+            const a = now / 40 + k * 2.4, sy = 26 * Math.sin(now / 230);
+            circle(edge + Math.cos(a) * (4 + (now / 7 + k * 9) % 15), sy + Math.sin(a) * (4 + (now / 7 + k * 9) % 15), 1.6, k % 2 ? '#fff3b0' : '#ffb03a');
+          }
+        } else { ctx.fillStyle = '#e07a1f'; ctx.fillRect(-W / 2 + 16, -H / 2 + 10, 10, H - 20); }
+      } else {
+        ctx.fillStyle = '#1b1c1e'; ctx.fillRect(-W / 2 + 14, -H / 2 + 14, W - 28, H - 28); // the pit
+        const spin = running ? now / 160 : 0;
+        for (const s of [-1, 1]) {
+          ctx.fillStyle = '#6b7178'; ctx.fillRect(-W / 2 + 18, s * 20 - 13, W - 36, 26);
+          ctx.fillStyle = 'rgba(255, 255, 255, .16)'; ctx.fillRect(-W / 2 + 18, s * 20 - 13, W - 36, 4);
+          ctx.fillStyle = '#c3c8cd';
+          for (let k = 0; k < 9; k++) for (let j = 0; j < 3; j++) { const t = ((j / 3 + spin * 0.16 * -s) % 1 + 1) % 1; ctx.fillRect(-W / 2 + 26 + k * 17 + (j % 2) * 7, s * 20 - 12 + t * 22, 7, 4); } // teeth going round
+        }
+        if (running) for (let k = 0; k < 6; k++) circle(Math.sin(now / 90 + k * 1.9) * W * 0.34, Math.cos(now / 70 + k * 2.7) * 8, 3, ['#8a5a3a', '#7fa6c9', '#9aa1a8'][k % 3]); // bits of car
+        const left = -W / 2 + 18;
+        ctx.fillStyle = '#111'; ctx.fillRect(left, H / 2 - 13, W - 36, 4);
+        if (running) { ctx.fillStyle = '#f4c430'; ctx.fillRect(left, H / 2 - 13, (W - 36) * done, 4); }
+      }
+      // Which way goods go through it.
+      ctx.fillStyle = 'rgba(244, 196, 48, .85)'; ctx.beginPath(); ctx.moveTo(W / 2 - 5, 0); ctx.lineTo(W / 2 - 13, -6); ctx.lineTo(W / 2 - 13, 6); ctx.fill();
+      ctx.restore();
+    }
+
     function drawWarehouses(now) {
       const T = WH_TILE;
       for (const l of wh.layouts.values()) {
@@ -4086,6 +4123,8 @@
           const [dx, dy] = DIRV[p.dir];
           if (p.kind === 'dockIn' || p.kind === 'dockOut') {
             drawPallet(p, x, y, live?.machines.get(p.id)?.[2], now);
+          } else if (wh.cfg.machines[p.kind]?.w) {
+            drawBigMachine(p, cx, cy, live, age, now);
           } else if (p.w === 2) {
             drawMachine(p, x, y, cx, cy, dx, dy, live, age, now);
           } else if (p.kind === 'container') {
@@ -4115,23 +4154,24 @@
         // What I'm about to place.
         if (wh.open === l.id && whBuildMode() && wh.tool !== 'select') {
           const { x: tx, y: ty } = mouseTile(l);
-          const n = wh.cfg.machines[wh.tool] ? 2 : 1;
-          let free = tx >= 0 && ty >= 0 && tx + n <= l.cols && ty + n <= l.rows;
-          for (let a = 0; a < n && free; a++) for (let c = 0; c < n && free; c++) if (pieceAt(l, tx + a, ty + c)) free = false;
+          const [n, nh] = whTiles(wh.tool, wh.dir);
+          let free = tx >= 0 && ty >= 0 && tx + n <= l.cols && ty + nh <= l.rows;
+          for (let a = 0; a < n && free; a++) for (let c = 0; c < nh && free; c++) if (pieceAt(l, tx + a, ty + c)) free = false;
           // A see-through one of the real thing, the way it'll face (tinted red where it won't go).
           const [dx, dy] = DIRV[wh.dir];
-          const x = ox + tx * T, y = oy + ty * T, gx = x + (n * T) / 2, gy = y + (n * T) / 2;
-          const ghost = { id: -1, kind: wh.tool, x: tx, y: ty, w: n, h: n, dir: wh.dir, recipe: null };
+          const x = ox + tx * T, y = oy + ty * T, gx = x + (n * T) / 2, gy = y + (nh * T) / 2;
+          const ghost = { id: -1, kind: wh.tool, x: tx, y: ty, w: n, h: nh, dir: wh.dir, recipe: null };
           ctx.save();
           ctx.globalAlpha = 0.5;
-          if (n === 2) drawMachine(ghost, x, y, gx, gy, dx, dy, null, 0, now);
+          if (n > 2 || nh > 2) drawBigMachine(ghost, gx, gy, null, 0, now);
+          else if (n === 2) drawMachine(ghost, x, y, gx, gy, dx, dy, null, 0, now);
           else if (wh.tool === 'container') drawContainer(x, y, null);
           else drawBelt(ghost, tiles, gx, gy, dx, dy, now);
           ctx.restore();
-          if (!free) { ctx.fillStyle = 'rgba(230, 25, 75, .4)'; ctx.fillRect(x, y, n * T, n * T); }
+          if (!free) { ctx.fillStyle = 'rgba(230, 25, 75, .4)'; ctx.fillRect(x, y, n * T, nh * T); }
           ctx.strokeStyle = free ? 'rgba(255, 255, 255, .7)' : 'rgba(230, 25, 75, .9)'; ctx.lineWidth = 2;
-          ctx.setLineDash([6, 4]); ctx.strokeRect(x + 1, y + 1, n * T - 2, n * T - 2); ctx.setLineDash([]);
-          if (n === 2) { // which way the output faces
+          ctx.setLineDash([6, 4]); ctx.strokeRect(x + 1, y + 1, n * T - 2, nh * T - 2); ctx.setLineDash([]);
+          if (n === 2 && nh === 2) { // which way the output faces
             ctx.strokeStyle = '#fff'; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.moveTo(gx + dx * 26, gy + dy * 26); ctx.lineTo(gx + dx * 36, gy + dy * 36); ctx.stroke();
             ctx.beginPath(); ctx.arc(gx + dx * 36, gy + dy * 36, 4, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill();
@@ -5368,7 +5408,7 @@
     // Minimap icons by building type. Factories (any type in econ.factories) get 🏭.
     const MAP_ICONS = {
       police: '🚓', bank: '🏦', shop: '🛒', kiosk: '🛒', gas: '⛽', market: '🏪', gunstore: '🔫', dealership: '🚗', bar: '🍺', casino: '🎰',
-      farm: '🌾', logging: '🪵', mine: '⛏️', oilwell: '🛢️', quarry: '🏖️', scrapyard: '🔩', station: '🚂', church: '⛪', powerplant: '⚡', prison: '⛓',
+      farm: '🌾', logging: '🪵', mine: '⛏️', oilwell: '🛢️', quarry: '🏖️', scrapyard: '🔩', junkyard: '🚙', station: '🚂', church: '⛪', powerplant: '⚡', prison: '⛓',
     };
     const MAP_NAMES = {
       police: 'Militsiya station', bank: 'Bank', shop: 'Shop', kiosk: 'Kiosk', church: 'Church', powerplant: 'Power plant', bar: 'Bar — hire goons, guards and hitmen', prison: 'Prison camp — the warden takes bail at the gatehouse',
@@ -5632,30 +5672,30 @@
 
     /** A wolf from above: tail, body, legs (trotting), head with ears and snout. */
     function drawWolf(wf, id, now) {
-      const R = 16;
+      const R = wf.dog ? 13 : 16, coat = wf.dog ? ['#4a2f1a', '#5e3b20', '#94602f', '#2e2119', '#a06a36', '#2a1c12'] : ['#4f4b47', '#5d5853', '#7d7770', '#5f5a54', '#6a655f', '#4a4642']; // (the junkyard dog: brown, a black back)
       ctx.save();
       ctx.translate(wf.x, wf.y);
       ctx.rotate(wf.angle);
       const gait = Math.sin(now / (wf.running ? 55 : 160) + id) * (wf.running ? 1 : 0.5);
       ctx.fillStyle = 'rgba(0, 0, 0, .25)';
       ctx.beginPath(); ctx.ellipse(2, 3, R * 1.5, R * 0.75, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#4f4b47';
+      ctx.fillStyle = coat[0];
       for (const [lx, side] of [[R * 0.8, 1], [R * 0.8, -1], [-R * 0.8, 1], [-R * 0.8, -1]]) { // legs
         const swing = gait * R * 0.35 * side * (lx > 0 ? 1 : -1);
         ctx.beginPath(); ctx.ellipse(lx + swing, side * R * 0.55, R * 0.28, R * 0.16, 0, 0, Math.PI * 2); ctx.fill();
       }
-      ctx.strokeStyle = '#5d5853'; ctx.lineWidth = R * 0.32; ctx.lineCap = 'round'; // tail
+      ctx.strokeStyle = coat[1]; ctx.lineWidth = R * 0.32; ctx.lineCap = 'round'; // tail
       ctx.beginPath(); ctx.moveTo(-R * 1.2, 0); ctx.quadraticCurveTo(-R * 1.8, gait * R * 0.4, -R * 2.3, gait * R * 0.2); ctx.stroke();
       const fur = ctx.createLinearGradient(0, -R * 0.6, 0, R * 0.6);
-      fur.addColorStop(0, '#7d7770'); fur.addColorStop(0.5, '#5f5a54'); fur.addColorStop(1, '#7d7770');
+      fur.addColorStop(0, coat[2]); fur.addColorStop(0.5, coat[3]); fur.addColorStop(1, coat[2]);
       ctx.fillStyle = fur;
       ctx.beginPath(); ctx.ellipse(0, 0, R * 1.35, R * 0.62, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#6a655f';
+      ctx.fillStyle = coat[4];
       ctx.beginPath(); ctx.arc(R * 1.25, 0, R * 0.5, 0, Math.PI * 2); ctx.fill(); // head
       ctx.beginPath(); ctx.ellipse(R * 1.75, 0, R * 0.38, R * 0.22, 0, 0, Math.PI * 2); ctx.fill(); // snout
       ctx.fillStyle = '#1c1a18';
       ctx.beginPath(); ctx.arc(R * 2.1, 0, R * 0.09, 0, Math.PI * 2); ctx.fill(); // nose
-      ctx.fillStyle = '#4a4642';
+      ctx.fillStyle = coat[5];
       for (const side of [1, -1]) { ctx.beginPath(); ctx.moveTo(R * 1.05, side * R * 0.2); ctx.lineTo(R * 0.95, side * R * 0.62); ctx.lineTo(R * 1.3, side * R * 0.36); ctx.closePath(); ctx.fill(); } // ears
       ctx.restore();
     }
@@ -5738,6 +5778,7 @@
       const toScreen = (x, y) => ({ x: (x + ox - w / 2) * viewZ + w / 2, y: (y + oy - h / 2) * viewZ + h / 2 });
       for (const [id, wf] of shownWolves) {
         if ((now / 1000 + id * 1.7) % 5 < 0.15) continue; // a blink
+        if (wf.dog === 2) continue;
         for (const e of wolfEyes(wf)) {
           const s = toScreen(e.x, e.y);
           if (s.x < -20 || s.y < -20 || s.x > w + 20 || s.y > h + 20) continue;
@@ -5755,7 +5796,8 @@
     /** A howl from the woods now and then; a snarl when they're running at me. */
     function wolfSounds(now) {
       if (!shownWolves.size) return;
-      const list = [...shownWolves.values()];
+      const list = [...shownWolves.values()].filter((wf) => !wf.dog || wf.running);
+      if (!list.length) return;
       if (now > wolfAudio.nextHowl) {
         if (wolfAudio.nextHowl) { const wf = list[Math.floor(Math.random() * list.length)]; if (!wf.running) sfx('howl', wf); }
         wolfAudio.nextHowl = now + 12000 + Math.random() * 20000;
@@ -7909,8 +7951,7 @@
         ctx.fillStyle = '#c99a4a'; ctx.beginPath(); ctx.ellipse(-12, 0, 7, 3.5, 0, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
         if (!hiddenUnderRoof(s.x, s.y) || insideBuilding(me?.x ?? 0, me?.y ?? 0)) {
-          ctx.font = '600 12px Oswald, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = '#ffd1dc'; ctx.fillText('Katya', s.x, s.y - 32);
+          nameTag('Katya', s.x, s.y - 34);
         }
         // The snowball: thrown from the doorway as you wake, then lying by the bed.
         if (st === 'wake' && me) {
@@ -7934,20 +7975,8 @@
       }
     }
 
-    /** A rounded speech bubble with wrapped text, its tail down to (x, y + 14). */
-    function speechBubble(x, y, text) {
-      ctx.font = '600 12px Oswald, system-ui, sans-serif';
-      const words = text.split(' '), lines = [];
-      let line = '';
-      for (const w of words) { const t = line ? `${line} ${w}` : w; if (ctx.measureText(t).width > 230 && line) { lines.push(line); line = w; } else line = t; }
-      lines.push(line);
-      const w = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 16, h = lines.length * 16 + 8;
-      ctx.fillStyle = 'rgba(0, 0, 0, .6)'; // see-through black, white writing (like everyone else's speech)
-      ctx.beginPath(); ctx.rect(x - w / 2, y - h, w, h); ctx.moveTo(x - 5, y); ctx.lineTo(x, y + 6); ctx.lineTo(x + 5, y); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      lines.forEach((l, i) => ctx.fillText(l, x, y - h + 5 + i * 16));
-      ctx.textBaseline = 'middle';
-    }
+    /** Katya, in the tutorial: her tail down to (x, y + 6). */
+    const speechBubble = (x, y, text) => bubble(text, x, y + 6, 1);
 
     // ---- Katya in the main game: in her cell in the oil hall (only I see her), then at home (everyone sees her) ----
     let mySis = null; // [state (0 running to me, 1 hugging me, 2 following, 3 in her cell), x, y, angle] or null
@@ -7956,8 +7985,7 @@
       if (!playing) return;
       const label = (x, y, text) => {
         if (hiddenUnderRoof(x, y) && !insideBuilding(me?.x ?? 0, me?.y ?? 0)) return;
-        ctx.font = '600 12px Oswald, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#ffd1dc'; ctx.fillText(text, x, y - 32);
+        nameTag(text, x, y - 34);
       };
       for (const [, k] of view.sisters ?? []) {
         if (k.x < viewBox.l - 100 || k.x > viewBox.r + 100 || k.y < viewBox.t - 100 || k.y > viewBox.b + 100) continue;
@@ -8297,7 +8325,7 @@
 
     const BUILDING_ICONS = { governor: '🏛️', laundry: '🧺', bar: '🍺', casino: '🎰', house: '🏠', cabin: '🛖', barn: '🌾', warehouse: '🏭', shop: '🏪', bunker: '🧱', church: '⛪', watchtower: '🗼', mansion: '🏛️', gas: '⛽', office: '🏢', garage: '🔧', bank: '🏦',
       sawmill: '🪚', furniture: '🛋️', flourmill: '🥡', bakery: '🍞', foundry: '🔥', machineshop: '⚙️', refinery: '🛢️', glassworks: '🪟', carfactory: '🚗', gunfactory: '🔫',
-      logging: '🌲', farm: '🌾', mine: '⛏️', oilwell: '🛢️', scrapyard: '🔩', quarry: '🏖️', market: '🏪' };
+      logging: '🌲', farm: '🌾', mine: '⛏️', oilwell: '🛢️', scrapyard: '🔩', junkyard: '🚙', quarry: '🏖️', market: '🏪' };
     const VEHICLE_TOOLS = [['sedan', '🚗', 'Car'], ['sports', '🏎️', 'Sports car'], ['pickup', '🛻', 'Pickup truck'], ['truck', '🚚', 'Box truck']];
     const CAR_COLORS = ['#c0392b', '#2e86de', '#f1c40f', '#27ae60', '#ecf0f1', '#2c3e50', '#8e44ad', '#e67e22'];
     const TOOL_HINTS = {
@@ -9429,18 +9457,17 @@
           else if (t?.kind === 'body') openBody(t.target);
           else if (t?.kind === 'garage') openGarage();
           else if (t?.kind === 'furnish') openFurnish(t.target);
-          else if (t?.kind === 'gangster') send({ t: 'gangster', id: t.target, action: 'sell' }); // "Got vodka?" — sell him some (up to 30 bottles)
           else if (t?.kind === 'cat') send({ t: 'cat', action: t.feed ? 'feed' : 'pickup', id: t.target }); // a fish for it, or up into my arms
+          else if (t?.kind === 'dog') send({ t: 'junk', action: 'feed' });
           else if (t?.kind === 'catDown') send({ t: 'cat', action: 'drop' });
           else if (t?.kind === 'crows') { send({ t: 'crows' }); feedCrows(t.target); }
           else if (t?.kind === 'vent') inspectVent(); // a sewer vent: listen at the grate
           else if (t?.kind === 'snowball') inspectSnowball(); // Katya's snowball, by the bed
           else if (t?.kind === 'trapdoor') rattleTrapdoor(); // a bunker's trapdoor: locked (or open: down the ladder)
-          else if (t?.kind === 'miner') send({ t: 'miner' }); // the old miner: his pickaxe, lent (or back)
           else if (t?.kind === 'trader') openTrader(); // the trader: vodka for things
           else if (t?.kind === 'pass') send({ t: 'trapdoor', id: 0, action: 'pass' }); // down (or up) to another world
           else if (t?.kind === 'casino') send({ t: 'casino', table: t.target, a: 'open' });
-          else if (t?.kind === 'talk') send({ t: 'talk', id: t.target }); // stop someone for a talk
+          else if (t?.kind === 'talk') typeof t.target === 'number' ? send({ t: 'talk', id: t.target }) : talkTo(t.target); // stop someone for a talk
           else if (t?.kind === 'ladder') { sfx('furnish'); send({ t: 'trapdoor', id: 0, action: 'up' }); } // underground: back up to town
           else if (!t && holdingPoster()) hangPoster();
           else if (!t && placeableHere()) placeFurniture(); // a cabinet, bed or sofa in hand: put it down
@@ -9452,7 +9479,7 @@
       if (e.code === 'Escape' && !shopEl.hidden) return closeShop();
       if (e.code === 'Escape' && !bankEl.hidden) return closeBank();
       if (e.code === 'Escape' && econ.open) return closePlace();
-      if (e.code === 'Escape' && wh.open) return closeWarehouse();
+      if (e.code === 'Escape' && wh.open) { if (wh.tool === 'select' && !wh.selected) return closeWarehouse(); wh.tool = 'select'; wh.selected = null; return renderWarehouse(); }
       if (e.code === 'Escape' && homeOpen) return closeHome();
       if (e.code === 'Escape' && bodyOpen) return closeBody();
       if (e.code === 'Escape' && garageCars !== null) return closeGarage();
@@ -9993,14 +10020,14 @@
       const bullets = new Map();
       for (const [id, x, y] of msg.bullets ?? []) bullets.set(id, { x, y });
       const vehicles = new Map();
-      for (const [id, type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, radio] of msg.vehicles ?? []) vehicles.set(id, { type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, radio: radio ? { song: radio[0], playing: radio[1], mine: radio[2] ?? null, at: performance.now() } : null });
+      for (const [id, type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, radio, broken] of msg.vehicles ?? []) vehicles.set(id, { type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, broken: broken || null, radio: radio ? { song: radio[0], playing: radio[1], mine: radio[2] ?? null, at: performance.now() } : null });
       soundsFromSnapshot(players, msg.bullets ?? []);
       const npcs = new Map();
       for (const [id, x, y, angle, state, job = 0, work = 0] of msg.npcs ?? []) npcs.set(id, { x, y, angle, armed: state === 1 || state === 3, robbed: state === 3, fleeing: state === 2, job, work });
       const cops = new Map();
       for (const [id, x, y, angle, guard] of msg.cops ?? []) cops.set(id, { x, y, angle, guard: guard === 1 || guard === 2, mike: guard === 2 });
-      const wolves = new Map();
-      for (const [id, x, y, angle, running] of msg.wolves ?? []) wolves.set(id, { x, y, angle, running: running === 1 });
+      const wolves = new Map(); // (dog: the junkyard's, 2 once he's been fed)
+      for (const [id, x, y, angle, running, dog = 0] of msg.wolves ?? []) wolves.set(id, { x, y, angle, running: running === 1, dog });
       const bears = new Map();
       for (const [id, x, y, angle, state, health, hurt] of msg.bears ?? []) bears.set(id, { x, y, angle, state, health, hurt: hurt === 1 });
       const homeless = new Map(); // the homeless underground: [id, x, y, angle, state (0 sitting, 1 walking, 2 creeping after someone, 3 fighting), health, stabbing]
@@ -13077,7 +13104,7 @@
      */
     const DOOR_LAST = 45; // px a door gives away: shopkeepers often stand right by one, and should keep their E
     function eTarget() {
-      if (!me || me.car || riding || hiddenSelf || fuelCar()) return null; // (fuel beside a car: E pours)
+      if (!me || me.car || riding || hiddenSelf || talk.id || fuelCar()) return null; // (fuel beside a car: E pours)
       const eating = edible(inv[selectedSlot]); // food or vodka in hand: E eats, unless you're at a counter
       const options = [];
       // Edge to edge (people are ~17 across), so a big car or door doesn't win just for being big.
@@ -13094,20 +13121,16 @@
       if (g && g.d < homesCfg.garageReach + radiusOf(me.mass)) options.push({ kind: 'garage', dist: g.d, x: g.x, y: g.y - 46 });
       const usable = nearestUsable();
       if (usable) options.push({ kind: 'use', dist: usable.dist + (usable.door ? DOOR_LAST : 0), x: usable.x, y: usable.y });
-      // A gangster within reach: E offers him your vodka.
-      for (const [id, h] of snapshots.at(-1)?.crew ?? []) {
-        if (h.role !== 3) continue;
-        const gd = Math.hypot(h.x - me.x, h.y - me.y) - radiusOf(me.mass) - 18;
-        if (gd < 110) options.push({ kind: 'gangster', target: id, dist: gd - 20, x: h.x, y: h.y - 52 });
-      }
       if (heldCat()) return { kind: 'catDown', dist: 0, x: me.x, y: me.y - 46 }; // a cat in my arms: E puts it down
+      if (isFood(inv[selectedSlot]) || (isGoods(inv[selectedSlot]) && ['bread', 'fish'].includes(inv[selectedSlot][1]))) for (const [, wf] of shownWolves) { // the junkyard dog, and something for him
+        if (wf.dog === 1 && Math.hypot(wf.x - me.x, wf.y - me.y) < 150) options.push({ kind: 'dog', dist: -60, x: wf.x, y: wf.y - 34 });
+      }
       const cat = nearestCat();
       if (cat && (holdingFish() || cat.knows)) options.push({ kind: 'cat', target: cat.id, dist: cat.d - 25, x: cat.x, y: cat.y - 32, feed: holdingFish() });
       const flock = crowsToFeed();
       if (flock) options.push({ kind: 'crows', target: flock, dist: 30, x: me.x, y: me.y - 46 });
       const vent = nearestVent();
       if (vent) options.push({ kind: 'vent', dist: d({ x: vent.x + vent.w / 2, y: vent.y + vent.h / 2 }) + 10, x: vent.x + vent.w / 2, y: vent.y - 18 });
-      if (under?.miner && !flood?.minerGone && Math.hypot(under.miner.x - me.x, under.miner.y - me.y) < 90 + radiusOf(me.mass)) options.push({ kind: 'miner', dist: d(under.miner) - 10, x: under.miner.x, y: under.miner.y - 56 });
       const trader = nearTrader();
       if (trader) options.push({ kind: 'trader', dist: d(trader) - 10, x: trader.x, y: trader.y - 56 });
       const ladder = nearestLadder();
@@ -13128,16 +13151,22 @@
         const nd = d(n);
         if (nd < 60 && (!eating || nd < 22)) options.push({ kind: 'talk', target: id, dist: nd + 35, x: n.x, y: n.y - 46 });
       }
+      if (!talk.id) for (const c of charactersAbout()) { // the governor, Katya, a man on patrol…
+        const cd = d(c), cell = c.who === 'katyaCell';
+        if (cell && inv.some((w) => w?.[1] === 'cellkey')) continue; // (I have the key: the door, then)
+        if (cd < (cell ? 215 : 70) && (!eating || cd < 22)) options.push({ kind: 'talk', target: c, dist: cell ? 45 : cd + (c.who === 'goon' ? 45 : c.who.startsWith('katya') ? -25 : 15), x: c.x, y: c.y - 50 });
+      }
       const placed = nearestFurnishing();
       if (placed) options.push({ kind: 'furnish', target: placed.f, dist: placed.d, x: placed.f[2] + placed.f[4] / 2, y: placed.f[3] - 14 });
       let best = null;
-      for (const o of options) if ((!best || o.dist < best.dist) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap', 'talk', 'casino'].includes(o.kind))) best = o;
+      for (const o of options) if ((!best || o.dist < best.dist) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap', 'talk', 'casino', 'dog'].includes(o.kind))) best = o;
+      if (best?.kind === 'talk' && holdingPoster()) return null; // (E hangs the poster)
       // Furniture in hand at my place: E puts it down (a small home has a cabinet or the door always in reach), unless I'm right at a door.
       if (placeableHere() && !(best?.kind === 'use' && usable.door && usable.dist < 20)) return null;
       return best;
     }
 
-    const E_SYMBOLS = { shop: 'cart', bank: 'rub', place: 'cart', body: 'skull', garage: 'car', gangster: 'vodka', cat: 'paw', catDown: 'paw', crows: 'bread', vent: 'eye', miner: 'pick', trader: 'vodka', ladder: 'up', trapdoor: 'down', pass: 'down', trap: 'hand', snowball: 'snow', casino: 'dice', talk: 'talk', furnish: 'hand', use: 'hand' };
+    const E_SYMBOLS = { shop: 'cart', bank: 'rub', place: 'cart', body: 'skull', garage: 'car', gangster: 'vodka', cat: 'paw', dog: 'bread', catDown: 'paw', crows: 'bread', vent: 'eye', miner: 'pick', trader: 'vodka', ladder: 'up', trapdoor: 'down', pass: 'down', trap: 'hand', snowball: 'snow', casino: 'dice', talk: 'talk', furnish: 'hand', use: 'hand' };
     /** A key to press, and (`symbol`) what for. `color` is the edge under it: whose business it is. */
     /** Writing on a slanted block (the poster look), its middle at (x, y), in the font that's set. */
     function plate(text, x, y, back = '#1d1512', color = '#f0dcb4', max = 1e4) {
@@ -13318,10 +13347,29 @@
     }
 
     // Top-down cars and trucks, pointing along +x in local space.
+    /** A car's colour gone brown and dull, as #rrggbb. */
+    const rustyOf = (hex) => `#${[1, 3, 5].map((i, k) => Math.round(parseInt(hex.slice(i, i + 2), 16) * 0.55 + [122, 90, 66][k] * 0.45).toString(16).padStart(2, '0')).join('')}`;
+    /** A car from the junkyard, not mended yet: off its wheels on bricks, no glass, rust all over it. */
+    function drawBrokenCar(v, id, L, W) {
+      drawVehicle({ ...v, color: rustyOf(v.color), broken: null, lights: 0, siren: 0, bricks: true }, id);
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.rotate(v.angle);
+      const rnd = seeded(Math.round(L * 31 + W * 7) + 1);
+      for (let k = 0; k < 16; k++) { // rust, in patches
+        ctx.fillStyle = ['rgba(122, 62, 28, .75)', 'rgba(92, 45, 20, .7)', 'rgba(150, 84, 40, .6)'][k % 3];
+        ctx.beginPath(); ctx.ellipse((rnd() - 0.5) * L * 0.86, (rnd() - 0.5) * W * 0.76, 4 + rnd() * 8, 2.5 + rnd() * 4.5, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = '#14100e'; ctx.beginPath(); ctx.roundRect(L * 0.24, -W * 0.28, L * 0.17, W * 0.56, 3); ctx.fill(); // the hood's gone, and most of the engine
+      ctx.strokeStyle = '#5a5f66'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L * 0.27, -W * 0.16); ctx.lineTo(L * 0.38, -W * 0.05); ctx.moveTo(L * 0.27, W * 0.12); ctx.lineTo(L * 0.37, W * 0.17); ctx.stroke();
+      ctx.restore();
+    }
+
     function drawVehicle(v, id = null) {
       const stats = vehicleTypes[v.type];
       if (!stats) return;
       const L = stats.length, W = stats.width;
+      if (v.broken) return drawBrokenCar(v, id, L, W);
       const body = v.color, dark = shade(v.color, 0.6), glass = '#1c2a38';
       ctx.save();
       ctx.translate(v.x, v.y);
@@ -13329,7 +13377,7 @@
 
       ctx.fillStyle = 'rgba(0, 0, 0, .35)';
       ctx.beginPath(); ctx.roundRect(-L / 2 + 6, -W / 2 + 8, L, W, 10); ctx.fill(); // shadow
-      ctx.fillStyle = '#141414'; // wheels
+      ctx.fillStyle = v.bricks ? '#a5553a' : '#141414'; // wheels (or bricks)
       for (const wx of [-L * 0.32, L * 0.3]) for (const s of [-1, 1]) ctx.fillRect(wx - 9, s * W / 2 - (s > 0 ? 4 : 2), 18, 6);
 
       if (v.type === 'police') {
@@ -13506,6 +13554,7 @@
       return behindBoard(x, y) || treesIn(x, y, x, y).some((i) => (canopyAlpha[i] ?? 0.92) > 0.5 && Math.hypot(x - terrain.trees[i].x, y - terrain.trees[i].y) < terrain.trees[i].canopy * 0.9);
     }
 
+    let ePrompt = null; // where the E is just now
     /** Update and draw everyone's lines. Each speaker says one thing at a time. */
     function drawSpeech(v, now) {
       const t = now / 1000;
@@ -13518,9 +13567,9 @@
         let s = speech.get(key);
         if (!s) speech.set(key, (s = { text: null, until: 0, near: false, next: t + 4 + Math.random() * 20 }));
         const d = mine ? Math.hypot(mine.x - x, mine.y - y) : Infinity;
-        const line = lines(s, d, t);
+        const line = talk.id && key === talk.say ? null : lines(s, d, t); // (talking to me: that's in the box)
         if (line?.text && (!s.text || line.urgent || s.until < t)) Object.assign(s, { text: line.text, until: t + SAY_SEC });
-        if (s.text && s.until > t && !hiddenUnderRoof(x, y)) bubble(s.text, x, y - head, Math.min(1, (s.until - t) / 0.4));
+        if (s.text && s.until > t && !hiddenUnderRoof(x, y)) bubble(s.text, x, ePrompt && Math.abs(ePrompt.x - x) < 6 && Math.abs(ePrompt.y - y) < 90 ? Math.min(y - head, ePrompt.y - 16) : y - head, Math.min(1, (s.until - t) / 0.4)); // (over the E on them)
       };
       // Walking into / out of earshot.
       const approach = (s, d, hi, lo) => {
@@ -13534,7 +13583,6 @@
           if (n.fleeing) return s.mode !== 'flee' ? ((s.mode = 'flee'), { text: pick(SPEECH.flee), urgent: true }) : null;
           if (n.armed) return s.mode !== 'fight' ? ((s.mode = 'fight'), { text: pick(n.job === 4 ? SPEECH.convictFight : n.robbed ? SPEECH.robbed : SPEECH.fight), urgent: true }) : null;
           s.mode = null;
-          if (id === talk.id) return null; // (talking to me)
           if (n.job) { // a site hand, a convict or the camp cook: their own lines, no small talk
             if (edge === 'in' && Math.random() < (n.job === 5 ? 0.8 : 0.06)) return { text: pick(SPEECH[['', 'worker', 'worker', 'worker', 'convict', 'cook'][n.job]]) };
             return null;
@@ -13587,7 +13635,7 @@
         if (said.until < t) { chatSaid.delete(id); continue; }
         const p = id === myId ? (me && playing && !hiddenSelf ? me : null) : v.players?.get(id);
         if (!p || hiddenUnderRoof(p.x, p.y)) continue;
-        bubble(said.text, p.x, p.y - 34, Math.min(1, (said.until - t) / 0.4));
+        bubble(said.text, p.x, p.y - 34, Math.min(1, (said.until - t) / 0.4), true);
       }
       // The homeless: muttering (in Russian) as you go by, swearing at you when they come at you; one
       // creeping up behind you keeps quiet.
@@ -13681,22 +13729,55 @@
       for (const key of speech.keys()) if (!seen.has(key)) speech.delete(key);
     }
 
-    /** A speech bubble: white rounded box with a little tail, its bottom at (x, y). */
-    function bubble(text, x, y, alpha) {
+    /** What somebody says, over their head, its tail's tip at (x, y): a cream block cut on the slant, ink writing (`chat`: dark, for players). */
+    function bubble(text, x, y, alpha, chat = false) {
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = '600 12px Oswald, system-ui, sans-serif';
+      ctx.font = '600 13px Oswald, system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const w = ctx.measureText(text).width + 16, h = 22;
-      ctx.fillStyle = 'rgba(0, 0, 0, .6)'; // see-through black, white writing
-      ctx.beginPath();
-      ctx.rect(x - w / 2, y - h - 6, w, h);
-      ctx.moveTo(x - 5, y - 6); ctx.lineTo(x, y); ctx.lineTo(x + 5, y - 6);
-      ctx.fill(); // (one fill, so the tail doesn't darken where it meets the box)
-      ctx.fillStyle = '#fff';
-      ctx.fillText(text, x, y - h / 2 - 6);
+      const rows = [];
+      let row = '';
+      for (const w of String(text).split(' ')) { const t = row ? `${row} ${w}` : w; if (row && ctx.measureText(t).width > 230) { rows.push(row); row = w; } else row = t; }
+      rows.push(row);
+      const w = Math.max(...rows.map((r) => ctx.measureText(r).width)) + 26, h = rows.length * 17 + 9, k = 5, l = x - w / 2, b = y - 7;
+      const block = (dx, dy, color) => {
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(l + k + dx, b - h + dy); ctx.lineTo(l + w + k + dx, b - h + dy); ctx.lineTo(l + w - k + dx, b + dy);
+        ctx.lineTo(x + 7 + dx, b + dy); ctx.lineTo(x - 2 + dx, y + dy); ctx.lineTo(x - 4 + dx, b + dy); ctx.lineTo(l - k + dx, b + dy);
+        ctx.fill(); // (one fill, tail and all)
+      };
+      block(3, 3, 'rgba(29, 21, 18, .55)');
+      block(0, 0, chat ? '#1d1512' : '#f0dcb4');
+      ctx.fillStyle = '#b8241a'; // a red edge down the left
+      ctx.beginPath(); ctx.moveTo(l + k, b - h); ctx.lineTo(l + k + 4, b - h); ctx.lineTo(l - k + 4, b); ctx.lineTo(l - k, b); ctx.fill();
+      ctx.fillStyle = chat ? '#f0dcb4' : '#1d1512';
+      rows.forEach((r, i) => ctx.fillText(r, x + 2, b - h + 14 + i * 17));
       ctx.restore();
+    }
+    /** The name of somebody there's only one of, over their head. */
+    function nameTag(text, x, y) {
+      ctx.save();
+      ctx.font = '600 11px Oswald, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(text).width + 16, h = 17, k = 4, l = x - w / 2;
+      ctx.fillStyle = '#b8241a';
+      ctx.beginPath(); ctx.moveTo(l + k, y - h / 2); ctx.lineTo(l + w + k, y - h / 2); ctx.lineTo(l + w - k, y + h / 2); ctx.lineTo(l - k, y + h / 2); ctx.fill();
+      ctx.fillStyle = '#f0dcb4';
+      ctx.fillText(text, x, y + 1);
+      ctx.restore();
+    }
+    const TAGGED = { governor: 'The Governor', inspector: 'Tax inspector', miner: 'The old miner' };
+    /** Name tags for them, close by, when they aren't saying something. */
+    function drawNameTags(now) {
+      if (!me || !playing) return;
+      for (const c of charactersAbout()) {
+        if (!TAGGED[c.who] || Math.hypot(c.x - me.x, c.y - me.y) > 420 || hiddenUnderRoof(c.x, c.y) || speech.get(c.say)?.until > now / 1000) continue;
+        nameTag(TAGGED[c.who], c.x, c.y - 42);
+      }
+      for (const [i, t] of (under?.traders ?? []).entries()) if (!flood?.gone.has(i) && Math.hypot(t.x - me.x, t.y - me.y) < 420 && !(speech.get(`trader${i}`)?.until > now / 1000)) nameTag('The trader', t.x, t.y - 42);
     }
 
     // ---- vodka visions: how the world looks for a couple of minutes after a drink ----------------------
@@ -17086,7 +17167,8 @@
         }
         // The camera locks to my player, so there's nothing to smooth twice.
         camera.x = me.x;
-        camera.y = me.y;
+        buildShift += ((wh.open && !buildEl.hidden ? (innerHeight - buildEl.getBoundingClientRect().top) / 2 / viewZ : 0) - buildShift) * k; // (building: the bar mustn't hide the near end of the floor)
+        camera.y = me.y + buildShift;
       } else if (editing) {
         editorFrame(dt);
       } else {
@@ -17178,6 +17260,7 @@
       const visibleBuildings = buildings.filter((b) => inView(b, viewL - 20, viewT - 20, viewR + 20, viewB + 20));
       for (const b of visibleBuildings) drawFloor(b);
       drawWarehouses(performance.now());
+      drawJunkyards(performance.now(), daylight(clockNow(performance.now())) < 0.35);
       drawPaint();
       if (playing && me) sprayFrame(frameTime, view.vehicles ?? new Map());
       for (const f of furn.list) if (!f[7] && f[1] === 'poster' && inView(furnRect(f), viewL - 60, viewT - 60, viewR + 60, viewB + 60)) drawPoster(furnRect(f), f[6], f[9] ?? 0); // posters up in the open
@@ -17286,6 +17369,7 @@
       }
       drawDust(frameTime);
       for (const [id, v] of cars) drawVehicle(v, id);
+      for (const v of cars.values()) if (v.broken) drawWreckNeeds(v);
       drawBlackCar(dt);
       for (const v of cars.values()) drawExhaustFire(v, frameTime); // (over the cars, so the jet shows)
       for (const v of cars.values()) if (v.radio) { // radio on: notes drifting up off the roof
@@ -17435,11 +17519,12 @@
         ctx.strokeStyle = 'rgba(0, 0, 0, .7)'; ctx.lineWidth = 3;
         ctx.strokeText('🚗 Garage', gx, gy - 92); ctx.fillText('🚗 Garage', gx, gy - 92); // (above a car parked there, and its 🔑 owner tag)
       }
+      if (playing) drawNameTags(frameTime);
       if (playing) drawSpeech(view, frameTime);
       const keeper = me && playing && !me.car ? nearestShopkeeper() : null; // for closing panels I walk away from
       const banker = me && playing && !me.car ? nearestBanker() : null;
       const place = me && playing && !me.car ? nearestPlace() : null;
-      const eNow = playing ? eTarget() : null;
+      const eNow = ePrompt = playing ? eTarget() : null;
       if (eNow) drawKeyPrompt(eNow.x, eNow.y, 'E', '', eNow.kind === 'pass' && nearestPassage()?.k === 'up' ? 'up' : E_SYMBOLS[eNow.kind]); // just the closest E
       if (playing && !touchMode) { // P: pet the cat in my arms, or one beside me that knows me
         const pc = heldCat() ? { x: me.x, y: me.y - 46 + 0 } : nearestCat();
@@ -17453,7 +17538,7 @@
         ctx.strokeStyle = 'rgba(0, 0, 0, .7)'; ctx.lineWidth = 3;
         const what = inv[selectedSlot]?.[1] === 'vodka' ? 'pour into car (boost)' : 'fill tank';
         ctx.strokeText(what, me.x - 4, me.y - 57); ctx.fillText(what, me.x - 4, me.y - 57);
-      } else if (me && playing && edible(inv[selectedSlot]) && !hiddenSelf && !me.car && !riding) { // food in hand: E eats
+      } else if (me && playing && edible(inv[selectedSlot]) && ePrompt?.kind !== 'dog' && !hiddenSelf && !me.car && !riding) { // food in hand: E eats
         drawKeyPrompt(me.x - 22, me.y - 58);
         ctx.font = '700 12px Oswald, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff';
         ctx.strokeStyle = 'rgba(0, 0, 0, .7)'; ctx.lineWidth = 3;
@@ -17552,6 +17637,7 @@
       const nearWh = me && playing && !me.car ? nearWarehouse() : null;
       if (wh.open && (!nearWh || nearWh.id !== wh.open)) closeWarehouse(); // walked off
       else if (nearWh && !wh.open) { const b = whBuilding(nearWh); drawKeyPrompt(b.x + b.w / 2, b.y - 58, 'B'); }
+      if (wh.open) placePiecePopup();
       updateCashHold(performance.now());
       if (!shopEl.hidden && !(traderOpen ? nearTrader(40) : keeper)) closeShop(); // walked away
       if (!shopEl.hidden && traderOpen && vodkaCarried() !== traderVodka) renderTrader(); // (a bottle spent or picked up)

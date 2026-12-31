@@ -24,6 +24,7 @@ import { Fishing } from './fishing.js';
 import { Labour } from './labour.js';
 import { Cats } from './cats.js';
 import { Wolves } from './wolves.js';
+import { Junkyard } from './junkyard.js';
 import { Bears } from './bear.js';
 import { Homeless } from './homeless.js';
 import { GiantRats } from './giantRats.js';
@@ -40,6 +41,8 @@ import { Sisters } from './sister.js';
 import { Ordnance } from './ordnance.js';
 import { StreetArt } from './streetart.js';
 import { LEG, feetOf, placeBillboards } from './billboards.js';
+import { Chats } from './talk.js';
+import { Ledger } from './ledger.js';
 import { Casino } from './casino.js';
 import { edgeStrips, mountainLookup, mountainRects, placeMountains } from './mountains.js';
 
@@ -249,10 +252,13 @@ export class World {
     this.onCarBought = null; // (vehicle) a car bought at a dealership: save it to the owner's garage
     this.onCarLost = null; // (vehicle) a saved car blown up: what was in its trunk is gone
     this.roadblocks = new Roadblocks(this, [...railStrip, ...peaks]); // after vehicle ids start: their Militsiya cars are vehicles
+    this.chats = new Chats(this);
+    this.ledger = new Ledger(this);
     this.casino = new Casino(this);
     this.hires = new Hires(this); // goons, guards and hitmen from the БАР
     this.fishing = new Fishing(this);
     this.wolves = new Wolves(this);
+    this.junkyard = new Junkyard(this);
     this.bears = new Bears(this); // (the underground's albino bear)
     this.night = false; // set by the room each tick (wolves come out at night)
     this.furnishings = new Furnishings(this); // cabinets, beds and sofas placed in homes and warehouses
@@ -347,7 +353,7 @@ export class World {
     // A Soviet town: apartment blocks, street kiosks, lock-up garages (more of them on bigger maps).
     // (These scale with the town, not the whole map.)
     const k = opts.citySize ? (opts.citySize / 4000) ** 2 : (opts.width * opts.height) / (9000 * 9000);
-    Object.assign(fixed, { panelka: Math.round(4 * k), kiosk: Math.round(2.5 * k), garages: Math.round(1.5 * k), scrapyard: 3, quarry: 3 });
+    Object.assign(fixed, { panelka: Math.round(4 * k), kiosk: Math.round(2.5 * k), garages: Math.round(1.5 * k), scrapyard: 3, junkyard: 1, quarry: 3 });
     for (const t of [...Object.keys(config.work.sites), 'prison']) fixed[t] = 0; // work sites and the prison: placed on whole blocks below
     // The railway runs right across, between two roads; the freight station sits beside it.
     const plan = terrain && this.roads.length ? planRailway(opts.width, opts.height, this.roads, wetRect) : null;
@@ -1079,9 +1085,13 @@ export class World {
     deaths.push(...this.#resolveCollisions(dt), ...this.#moveBullets(dt, explosions), ...this.meleeDeaths.splice(0), ...this.#burn(dt, explosions));
     this.ordnance.step(dt, deaths, explosions);
 
+    this.ledger.mark('found'); // (cash off the ground)
     this.economy.step(dt);
+    this.ledger.mark('sites');
     this.warehouses.step(dt);
+    this.ledger.mark('tax');
     this.homes.step(dt);
+    this.ledger.mark('rent');
     this.roadblocks.step(dt);
     if (this.railway) {
       const { killed, wrecked } = this.railway.step(dt);
@@ -1094,13 +1104,16 @@ export class World {
     }
     this.#digest(dt);
     this.fishing.step(dt);
+    this.chats.step(dt);
     this.townsfolk.step(dt);
     for (const p of this.townsfolk.kills.splice(0)) { // beaten by a townsperson who fought back
       if (!p.alive) continue;
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name: 'a townsperson' } });
     }
+    this.ledger.mark('trade');
     this.casino.step();
+    this.ledger.mark('casino');
     for (const p of this.casino.kills.splice(0)) {
       if (!this.players.has(p.id)) continue;
       this.removePlayer(p.id);
@@ -1140,16 +1153,21 @@ export class World {
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name } });
     }
+    this.junkyard.step(dt);
     this.wolves.step(dt);
     for (const p of this.wolves.kills.splice(0)) {
       if (!p.alive) continue;
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name: 'the wolves' } });
     }
+    this.ledger.mark('found');
     this.hires.step(dt);
+    this.ledger.mark('robbery');
     for (const p of this.players.values()) p.arrest = 0;
     this.police.step(dt);
+    this.ledger.mark('fines');
     this.prison.step(dt);
+    this.ledger.mark('fines');
     for (const { victim, killer } of deaths) this.bodies.setKiller(victim.id, killer);
     this.bodies.step(dt);
     this.furnishings.step(dt); // (the ovens bake)
@@ -1256,6 +1274,32 @@ export class World {
     return null;
   }
 
+  /** Is `v` a stolen car in p's hands: somebody else's, a delivery truck or a Militsiya car? (One nobody owns isn't.) */
+  isStolenFor(v, p) {
+    return Boolean(v.police || v.labourTruck || (v.owner && v.owner !== p.account));
+  }
+
+  /** A new car for `owner` right here. */
+  addVehicle(type, x, y, angle, owner) {
+    const v = new Vehicle(this.nextEntityId++, type, x, y, angle);
+    Object.assign(v, { owner, fuel: 100 });
+    this.vehicles.set(v.id, v);
+    this.grid.insert(v);
+    return v;
+  }
+
+  /** A car sold or scrapped. `forGood`: its owner did it, so it leaves their garage too (anyone else's comes back there, insured). */
+  takeCarAway(v, forGood) {
+    this.vehicles.delete(v.id);
+    if (!v.carId) {
+      if (!v.owner) this.vehicleRespawns.push(config.vehicles.respawnSec);
+    } else if (forGood) this.onCarGone?.(v);
+    else {
+      v.cargo.fill(null);
+      this.onCarLost?.(v);
+    }
+  }
+
   /** Someone else's car (or a Militsiya one) is locked to you (not their teammates) until its lock is picked. */
   carLockedFor(v, p) {
     if (v.storyOf) return v.storyOf !== p; // (a newcomer's Lada, in the tutorial: theirs alone)
@@ -1270,7 +1314,7 @@ export class World {
     let best = null;
     let bestDist = config.vehicles.reach;
     for (const v of this.vehicles.values()) {
-      if (v.driver || v.passenger || !this.carLockedFor(v, p)) continue;
+      if (v.driver || v.passenger || v.broken || !this.carLockedFor(v, p)) continue;
       const d = this.#vehicleDistance(v, p.x, p.y) - p.radius;
       if (d < bestDist) [best, bestDist] = [v, d];
     }
@@ -1433,6 +1477,10 @@ export class World {
       if (!best) continue;
       if (best.dumpster) {
         this.hideIn(p, best.dumpster);
+        continue;
+      }
+      if (best.broken) { // from the junkyard: it goes nowhere till it's mended
+        this.junkyard.mend(p, best);
         continue;
       }
       if (best.kind === 'vehicle' && this.carLockedFor(best, p)) {

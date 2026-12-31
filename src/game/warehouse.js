@@ -1,5 +1,6 @@
 import { config } from '../config.js';
 import { WAREHOUSE_GRIDS, WAREHOUSE_SIZES, WAREHOUSE_TILE } from './buildings.js';
+import { hotbarOf } from './cargo.js';
 
 // Player-built factories inside warehouses.
 //
@@ -37,10 +38,15 @@ function foodAs(p, good) {
 
 /** 'foundry:1' -> that recipe plus its factory's time per batch ('illegal:vodka' -> config.illegalRecipes). */
 export function recipeOf(key) {
+  if (!key) return null; // (a scrapper: nothing to choose)
   const [factory, index] = key.split(':');
   if (factory === 'illegal') {
     const r = config.illegalRecipes[index];
     return r ? { ...r, key, illegal: true } : null;
+  }
+  if (factory === 'car') {
+    const r = config.carRecipes[index];
+    return r ? { ...r, key, out: {}, vehicle: index } : null; // (a real car, not a good: see Warehouses.deliver)
   }
   const def = config.factories[factory];
   const recipe = def?.recipes[Number(index)];
@@ -51,6 +57,15 @@ const add = (bag, good, qty) => {
   bag[good] = (bag[good] ?? 0) + qty;
   if (bag[good] <= 0) delete bag[good];
 };
+/** How many tiles `kind` covers when it faces `dir`: [w, h]. */
+export function tilesOf(kind, dir = 0) {
+  const m = config.machines[kind];
+  if (!m) return kind?.startsWith('dock') ? [2, 2] : [1, 1];
+  const w = m.w ?? 2, h = m.h ?? 2;
+  return turn(dir, 0) % 2 ? [h, w] : [w, h];
+}
+/** The most of one input a machine's slot holds by hand. */
+const slotMax = (recipe, good) => Math.max(config.warehouses.machineSlot, recipe.in[good]);
 const total = (bag) => Object.values(bag).reduce((a, b) => a + b, 0);
 
 export class Warehouse {
@@ -136,21 +151,23 @@ export class Warehouse {
     return config.machines[kind]?.price ?? config.belts[kind]?.price ?? null;
   }
 
-  canPlace(kind, x, y) {
-    const n = config.machines[kind] ? 2 : 1;
-    for (let dy = 0; dy < n; dy++) for (let dx = 0; dx < n; dx++) if (this.at(x + dx, y + dy) !== null) return false;
+  /** Is there room for it? (`moving`: a piece that's about to leave, being turned.) */
+  canPlace(kind, x, y, dir = 0, moving = null) {
+    const [w, h] = tilesOf(kind, dir);
+    for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) { const there = this.at(x + dx, y + dy); if (there !== null && (!there || there !== moving)) return false; }
     const T = WAREHOUSE_TILE;
-    return !this.covered?.({ x: this.origin.x + x * T, y: this.origin.y + y * T, w: n * T, h: n * T }); // (a cabinet or bed in the way)
+    return !this.covered?.({ x: this.origin.x + x * T, y: this.origin.y + y * T, w: w * T, h: h * T }); // (a cabinet or bed in the way)
   }
 
   /** Puts a new piece down (already paid for). */
   place(kind, x, y, dir) {
     const machine = config.machines[kind];
     if (!machine && !config.belts[kind]) return 'unknown';
-    if (machine && !machine.illegal && config.warehouses.sizes[this.size].illegalOnly) return 'shack_illegal_only';
-    if (!this.canPlace(kind, x, y)) return 'blocked';
-    const piece = { id: this.nextPieceId++, kind, x, y, dir: turn(dir, 0), w: 1, h: 1, item: null, alt: 0 };
-    if (machine) Object.assign(piece, { w: 2, h: 2, recipe: machine.recipes[0], in: {}, out: {}, progress: 0, emitTimer: 0, next: 0 });
+    if (machine && !machine.illegal && !machine.inShack && config.warehouses.sizes[this.size].illegalOnly) return 'shack_illegal_only';
+    if (!this.canPlace(kind, x, y, dir)) return 'blocked';
+    const [w, h] = tilesOf(kind, dir);
+    const piece = { id: this.nextPieceId++, kind, x, y, dir: turn(dir, 0), w, h, item: null, alt: 0 };
+    if (machine) Object.assign(piece, { recipe: machine.recipes[0] ?? null, job: null, in: {}, out: {}, progress: 0, emitTimer: 0, next: 0 });
     if (kind === 'filter' || kind === 'invfilter') piece.filter = Object.keys(config.goods)[0];
     if (kind === 'container') Object.assign(piece, { stock: {}, emitTimer: 0, next: 0 });
     this.#put(piece);
@@ -172,18 +189,32 @@ export class Warehouse {
   rotateAt(x, y) {
     const piece = this.at(x, y);
     if (!piece || piece.kind.startsWith('dock')) return 'nothing_there';
-    piece.dir = turn(piece.dir, 1);
+    const dir = turn(piece.dir, 1), [w, h] = tilesOf(piece.kind, dir);
+    if (w !== piece.w) { // a long machine: it may need other tiles
+      if (!this.canPlace(piece.kind, piece.x, piece.y, dir, piece)) return 'blocked';
+      this.#remove(piece);
+      Object.assign(piece, { w, h });
+      this.#put(piece);
+    }
+    piece.dir = dir;
     this.version++;
     return null;
   }
 
   /** Choose a machine's recipe or a filter's good. */
-  configure(x, y, value) {
+  configure(x, y, value, holder = null) {
     const piece = this.at(x, y);
     if (!piece) return 'nothing_there';
     if (config.machines[piece.kind]) {
       if (!config.machines[piece.kind].recipes.includes(value)) return 'unknown';
-      if (piece.recipe !== value) Object.assign(piece, { recipe: value, in: {}, progress: 0 }); // unused inputs are lost
+      if (piece.recipe === value) return null;
+      const left = piece.in; // what was loaded goes back into p's hands; what doesn't fit comes out of the front
+      Object.assign(piece, { recipe: value, in: {}, progress: 0 });
+      for (const [good, qty] of Object.entries(left)) {
+        const back = holder ? Math.min(Math.floor(qty), holder.room(good)) : 0;
+        if (back > 0) holder.add(good, back);
+        if (qty - back > 0) add(piece.out, good, qty - back);
+      }
     } else if (piece.kind === 'filter' || piece.kind === 'invfilter') {
       if (!config.goods[value]) return 'unknown';
       piece.filter = value;
@@ -320,7 +351,7 @@ export class Warehouse {
     // A machine: only recipe inputs, only into its back, only while there's room.
     const recipe = recipeOf(target.recipe);
     if (m !== target.dir || !recipe?.in[good]) return false;
-    if ((target.in[good] ?? 0) >= recipe.in[good] * config.warehouses.machineBuffer) return false;
+    if ((target.in[good] ?? 0) >= recipe.in[good] * (recipe.vehicle ? 1 : config.warehouses.machineBuffer)) return false; // (a car takes plenty: one at a time)
     add(target.in, good, 1);
     return true;
   }
@@ -330,7 +361,7 @@ export class Warehouse {
     const out = [];
     for (const side of sides) {
       const [dx, dy] = DIRS[side];
-      for (let i = 0; i < piece.w; i++) {
+      for (let i = 0; i < (dx ? piece.h : piece.w); i++) {
         const x = dx === 1 ? piece.x + piece.w : dx === -1 ? piece.x - 1 : piece.x + i;
         const y = dy === 1 ? piece.y + piece.h : dy === -1 ? piece.y - 1 : piece.y + i;
         out.push({ x, y, m: side });
@@ -364,6 +395,14 @@ export class Warehouse {
   }
 
   #runMachine(piece, dt) {
+    if (piece.kind === 'scrapper') {
+      if (!piece.job) return void (piece.progress = 0);
+      piece.progress += dt;
+      if (piece.progress < config.warehouses.scrapSec) return;
+      for (const [g, q] of Object.entries(piece.job)) add(piece.out, g, q);
+      Object.assign(piece, { job: null, progress: 0 });
+      return;
+    }
     const recipe = recipeOf(piece.recipe);
     const ready = recipe && !(recipe.illegal && this.owner?.cop) && Object.entries(recipe.in).every(([g, q]) => (piece.in[g] ?? 0) >= q) && total(piece.out) < config.warehouses.machineSlot;
     if (!ready) {
@@ -372,6 +411,7 @@ export class Warehouse {
     }
     piece.progress += dt;
     if (piece.progress < recipe.sec) return;
+    if (recipe.vehicle && !this.deliver?.(piece, recipe.vehicle)) return void (piece.progress = recipe.sec); // (finished, but there's a car in the way)
     piece.progress = 0;
     for (const [g, q] of Object.entries(recipe.in)) add(piece.in, g, -q);
     for (const [g, q] of Object.entries(recipe.out)) add(piece.out, g, q);
@@ -462,7 +502,8 @@ export class Warehouse {
         machines.push([p.id, 0, p.stock]);
       } else {
         const recipe = recipeOf(p.recipe);
-        machines.push([p.id, recipe ? Math.round((p.progress / recipe.sec) * 100) / 100 : 0, p.in, p.out]);
+        const sec = p.kind === 'scrapper' ? config.warehouses.scrapSec : recipe?.sec;
+        machines.push([p.id, sec ? Math.round((p.progress / sec) * 100) / 100 : 0, p.in, p.out]);
       }
     }
     return { id: this.id, items, machines, unpaid: this.unpaid, heat: Math.round(this.heat) };
@@ -475,7 +516,7 @@ export class Warehouse {
       spent: this.spent,
       taxOwed: this.taxOwed,
       heat: this.heat,
-      pieces: [...this.pieces.values()].map(({ kind, x, y, dir, recipe, filter, stock, in: input, out, item }) => ({ kind, x, y, dir, recipe, filter, stock, in: input, out, item })),
+      pieces: [...this.pieces.values()].map(({ kind, x, y, dir, recipe, filter, stock, in: input, out, item, job }) => ({ kind, x, y, dir, recipe, filter, stock, in: input, out, item, job })),
     };
   }
 
@@ -497,6 +538,7 @@ export class Warehouse {
       if (p.filter && config.goods[p.filter]) piece.filter = p.filter;
       if (piece.in && p.in && piece.recipe === p.recipe) piece.in = { ...p.in }; // (a recipe no longer allowed resets, inputs and all)
       if (piece.out && p.out) piece.out = { ...p.out };
+      if (piece.kind === 'scrapper' && p.job) piece.job = { ...p.job };
       if (piece.w === 1 && p.item && config.goods[p.item.good]) piece.item = { good: p.item.good, p: p.item.p, from: piece.dir, to: piece.dir }; // (it carries on straight)
       if (piece.kind === 'container' && p.stock) piece.stock = { ...p.stock };
     }
@@ -511,11 +553,10 @@ export class Warehouse {
   #turnToFit(pieces) {
     const savedIn = pieces.find((p) => p.kind === 'dockIn'), savedOut = pieces.find((p) => p.kind === 'dockOut');
     const turned = (p, k) => {
-      const size = config.machines[p.kind] || p.kind.startsWith('dock') ? 2 : 1;
-      let { x, y } = p;
+      let { x, y } = p, [w, h] = tilesOf(p.kind, p.dir);
       let rows = k % 2 ? this.cols : this.rows; // the saved floor's height (sizes swap each turn)
       for (let i = 0; i < k; i++) {
-        [x, y] = [rows - y - size, x]; // 90° clockwise, as buildings turn
+        [x, y, w, h] = [rows - y - h, x, h, w]; // 90° clockwise, as buildings turn
         rows = rows === this.rows ? this.cols : this.rows;
       }
       return { ...p, x, y, dir: turn(p.dir ?? 0, k) };
@@ -529,13 +570,25 @@ export class Warehouse {
   }
 }
 
+/** What a car comes apart into, its trunk included. */
+export function scrapOf(car, stolen) {
+  const { chopParts, scrapParts } = config.warehouses;
+  if (car.broken) return { scrap: Math.round((scrapParts[car.type] ?? scrapParts.sedan).scrap / 2) }; // (there's nothing else left in it)
+  const bag = stolen ? { hotparts: chopParts[car.type] ?? 6 } : { ...(scrapParts[car.type] ?? scrapParts.sedan) };
+  for (const s of car.cargo) if (s?.good) add(bag, s.good, s.qty);
+  return bag;
+}
+
 /** Every warehouse in a world, and what players do with them. */
 export class Warehouses {
   constructor(world) {
     this.world = world;
     this.all = new Map(); // building id -> Warehouse
     for (const b of world.buildings) if (WAREHOUSE_SIZES[b.type] && b.grid) this.all.set(b.id, new Warehouse(b));
-    for (const w of this.all.values()) w.covered = (r) => world.furnishings?.covers(r) ?? false;
+    for (const w of this.all.values()) {
+      w.covered = (r) => world.furnishings?.covers(r) ?? false;
+      w.deliver = (piece, type) => this.#deliver(w, piece, type);
+    }
     this.taxTimer = 0;
     this.changed = false; // something worth saving happened
     this.events = []; // raids, for the room to tell the owner about
@@ -562,6 +615,11 @@ export class Warehouses {
       this.world.hires?.collectTax(paid); // (to whoever rules in the governor's place)
     }
     this.taxTimer = 0;
+  }
+
+  /** Property tax on account's warehouses, an hour. */
+  taxOf(account) {
+    return account ? [...this.all.values()].reduce((sum, w) => sum + (w.owner === account ? config.warehouses.sizes[w.size].taxPerHour : 0), 0) : 0;
   }
 
   /** The warehouse a point is inside, if any. */
@@ -689,7 +747,7 @@ export class Warehouses {
         const price = Warehouse.price(msg.kind);
         if (price === null) return 'unknown';
         if (config.machines[msg.kind]?.illegal && account.cop) return 'cop_no_illegal';
-        if (!w.canPlace(msg.kind, x, y)) return 'blocked';
+        if (!w.canPlace(msg.kind, x, y, msg.dir | 0)) return 'blocked';
         if (account.bank < price) return 'not_enough_bank';
         const error = w.place(msg.kind, x, y, msg.dir | 0);
         if (error) return error;
@@ -713,31 +771,45 @@ export class Warehouses {
         if (!this.#nearPiece(p, w, piece)) return 'too_far';
         return msg.action === 'mload' ? this.#loadMachine(p, piece, msg.slot | 0) : this.#takeFromMachine(p, piece, msg.dock === 'in' ? 'in' : 'out');
       }
-      if (msg.action === 'chop') return this.#chop(p, w);
+      if (msg.action === 'scrap') return this.#scrap(p, w, w.at(x, y));
       if (msg.action === 'rotate') return w.rotateAt(x, y);
-      if (msg.action === 'configure') return w.configure(x, y, String(msg.value ?? ''));
+      if (msg.action === 'configure') return w.configure(x, y, String(msg.value ?? ''), hotbarOf(p));
       return 'unknown';
     })();
     if (result === null) this.changed = true;
     return result;
   }
 
+  /** A finished car: standing on the builder, its owner's name on it (and in their garage). False if something's in the way. */
+  #deliver(w, piece, type) {
+    const r = w.rectOf(piece);
+    if (this.#carsOn(r, 40).length) return false;
+    const v = this.world.addVehicle(type, r.x + r.w / 2, r.y + r.h / 2, Math.atan2(DIRS[piece.dir][1], DIRS[piece.dir][0]), w.owner);
+    this.world.onCarBought?.(v);
+    this.events.push({ account: w.owner, kind: 'car_built', building: w.id, type });
+    this.changed = true;
+    return true;
+  }
+
+  /** Vehicles whose middle is on (or within `margin` of) a rect. */
+  #carsOn(r, margin = 0) {
+    return [...this.world.vehicles.values()].filter((v) => v.x > r.x - margin && v.x < r.x + r.w + margin && v.y > r.y - margin && v.y < r.y + r.h + margin);
+  }
+
   /**
-   * Chop shop: a car that isn't yours, parked inside your warehouse or shack, is stripped for stolen
-   * parts (contraband) — they and whatever was in its trunk go into the IN dock. The car is gone.
+   * The car scrapper: the car standing on it is taken apart. One of your own, or one nobody owns, gives scrap,
+   * glass and a few parts; a stolen one gives stolen parts (contraband). What was in its trunk comes out too.
    */
-  #chop(p, w) {
-    const b = w.building;
-    const car = [...this.world.vehicles.values()].find(
-      (v) => !v.driver && !v.roadblock && v.owner !== p.account && v.x > b.x && v.x < b.x + b.w && v.y > b.y && v.y < b.y + b.h,
-    );
-    if (!car) return 'no_car_inside';
-    const dock = w.dockIn.stock;
-    add(dock, 'hotparts', config.warehouses.chopParts[car.type] ?? 6);
-    for (const s of car.cargo) if (s?.good) add(dock, s.good, s.qty);
-    this.world.vehicles.delete(car.id);
-    this.world.vehicleRespawns.push(config.vehicles.respawnSec);
-    if (car.police) this.world.police.crime(p, 'steal_police_car'); // only if someone sees
+  #scrap(p, w, piece) {
+    if (piece?.kind !== 'scrapper') return 'nothing_there';
+    if (piece.job || total(piece.out) >= config.warehouses.machineSlot) return piece.job ? 'scrapper_busy' : 'scrapper_full';
+    const car = this.#carsOn(w.rectOf(piece)).find((v) => !v.driver && !v.passenger && !v.roadblock);
+    if (!car) return 'no_car_on_it';
+    const world = this.world;
+    piece.job = scrapOf(car, world.isStolenFor(car, p));
+    piece.progress = 0;
+    if (car.police) world.police.crime(p, 'steal_police_car'); // only if someone sees
+    world.takeCarAway(car, car.owner === p.account);
     return null;
   }
 
@@ -791,7 +863,7 @@ export class Warehouses {
     if (!good) return 'nothing_there';
     const recipe = recipeOf(piece.recipe);
     if (!recipe?.in[good]) return 'wrong_input';
-    const qty = Math.min(stack.qty, config.warehouses.machineSlot - (piece.in[good] ?? 0));
+    const qty = Math.min(stack.qty, slotMax(recipe, good) - (piece.in[good] ?? 0));
     if (qty <= 0) return 'machine_full';
     stack.qty -= qty;
     if (stack.qty <= 0) p.inventory[index] = null;

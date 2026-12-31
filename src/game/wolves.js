@@ -37,9 +37,10 @@ export class Wolves {
 
   /** Night falls: up to packsPerNight packs, each in its own forest where there are enough, away from everyone. */
   spawnNight() {
+    this.#letDogOut();
     const r = config.wolves;
     const dens = this.dens().sort(() => Math.random() - 0.5);
-    if (!dens.length) return;
+    if (!dens.length) return; // (the dog's out already)
     const players = [...this.world.players.values()];
     const clear = (d) => !players.some((p) => Math.hypot(p.x - d.x, p.y - d.y) < r.spawnClear);
     const order = [...dens.filter(clear), ...dens.filter((d) => !clear(d))]; // (crowded forests only if there's no choice)
@@ -78,9 +79,11 @@ export class Wolves {
     if (!this.list.length) return;
     const r = config.wolves;
     this.time = (this.time ?? 0) + dt;
+    this.#watchYard();
 
     // Each pack picks its prey: whoever comes within sight of any of them; it gives up past the leash.
     for (const pack of this.packs) {
+      if (pack.dog) continue; // (he has his own ideas: #watchYard)
       const members = this.list.filter((w) => w.pack === pack);
       if (pack.target && (!this.#prey(pack.target) || Math.hypot(pack.target.x - pack.den.x, pack.target.y - pack.den.y) > r.leash)) pack.target = null;
       if (pack.target) continue;
@@ -95,7 +98,7 @@ export class Wolves {
     }
 
     for (const w of [...this.list]) {
-      const t = w.pack.target;
+      const t = w.pack.target, r = w.pack.dog ? { ...config.wolves, ...config.junkyard.dog, wanderSpeed: config.junkyard.dog.walkSpeed } : config.wolves;
       w.bite = Math.max(0, w.bite - dt);
       if (t) {
         w.running = true;
@@ -151,6 +154,35 @@ export class Wolves {
     }
   }
 
+  /** Night at the junkyard: the dog's off his chain. */
+  #letDogOut() {
+    const b = this.world.junkyard?.building;
+    if (!b) return;
+    const yard = b.spots.yard, k = b.spots.kennel;
+    const pack = { id: 0, dog: yard, den: { x: yard.x + yard.w / 2, y: yard.y + yard.h / 2, r: Math.min(yard.w, yard.h) * 0.55 }, target: null, fed: false };
+    this.packs.push(pack);
+    this.list.push({ id: this.nextId++, pack, x: k.x, y: k.y, angle: 0, health: config.junkyard.dog.health, bite: 0, wander: null });
+  }
+
+  /** The dog goes for whoever's in his yard on foot (not once he's been fed), and gives up when they're well out of it. */
+  #watchYard() {
+    for (const pack of this.packs) {
+      if (!pack.dog) continue;
+      const y = pack.dog, inYard = (p, by) => p.x > y.x - by && p.x < y.x + y.w + by && p.y > y.y - by && p.y < y.y + y.h + by;
+      if (pack.target && (!this.#prey(pack.target) || !inYard(pack.target, config.junkyard.dog.leash))) pack.target = null;
+      if (pack.target || pack.fed || !this.list.some((w) => w.pack === pack)) continue;
+      const p = [...this.world.players.values()].find((o) => this.#prey(o) && inYard(o, 0));
+      if (!p) continue;
+      pack.target = p;
+      this.events.push({ player: p, kind: 'dog' });
+    }
+  }
+
+  /** The junkyard's dog, if he's within `reach` of p. */
+  dogNear(p, reach) {
+    return this.list.find((w) => w.pack.dog && Math.hypot(w.x - p.x, w.y - p.y) < reach + p.radius) ?? null;
+  }
+
   #remove(w) {
     this.list.splice(this.list.indexOf(w), 1);
   }
@@ -165,12 +197,13 @@ export class Wolves {
   damage(w, amount, attacker) {
     w.health -= amount;
     if (w.health <= 0) {
-      if (attacker?.kind === 'player') this.events.push({ player: attacker, kind: 'wolf_killed' }); // (the wolf-fur hat)
+      if (attacker?.kind === 'player' && !w.pack.dog) this.events.push({ player: attacker, kind: 'wolf_killed' }); // (the wolf-fur hat)
       return void this.#remove(w);
     }
     if (attacker?.kind === 'player' && this.#prey(attacker) && !w.pack.target) {
       w.pack.target = attacker;
-      this.events.push({ player: attacker, kind: 'wolves' });
+      w.pack.fed = false;
+      this.events.push({ player: attacker, kind: w.pack.dog ? 'dog' : 'wolves' });
     }
   }
 
@@ -179,7 +212,7 @@ export class Wolves {
     const out = [];
     for (const w of this.list) {
       if (Math.abs(w.x - x) > range || Math.abs(w.y - y) > range) continue;
-      out.push([w.id, Math.round(w.x), Math.round(w.y), Math.round(w.angle * 100) / 100, w.running ? 1 : 0]);
+      out.push([w.id, Math.round(w.x), Math.round(w.y), Math.round(w.angle * 100) / 100, w.running ? 1 : 0, w.pack.dog ? (w.pack.fed ? 2 : 1) : 0]);
     }
     return out;
   }

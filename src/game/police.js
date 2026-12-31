@@ -806,6 +806,7 @@ export class Police {
       return;
     }
     o.fireCooldown = Math.max(0, o.fireCooldown - dt);
+    if (o.talk) return; // (standing talking to someone: talk.js)
     if (u.post?.guard) return this.#guardDuty(u, dt);
     const t = u.target;
     const seen = t && t.lastSeen === this.time; // someone has eyes on them right now

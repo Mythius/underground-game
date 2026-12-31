@@ -88,6 +88,12 @@ function buyersFor(mode) {
   }
   return out;
 }
+/** Close whatever I'm trading with (the cross on "Yours": a phone has no Esc). */
+function stopTrading() {
+  if (trunkOpen) toggleTrunk();
+  closeShop(); closeBank(); closePlace(); closeFurnish();
+  renderYours();
+}
 function renderYours() {
   const mode = trading(), box = el$('yours');
   document.body.classList.toggle('trading', Boolean(mode));
@@ -97,7 +103,7 @@ function renderYours() {
   if (key === yoursKey || (dragging && !box.hidden)) return;
   yoursKey = key;
   box.hidden = false;
-  const parts = [make('h2', { textContent: 'Yours' }), make('div', { className: 'purse', innerHTML: symHTML(`<span>💵${money(coins)}</span><span>🏦${money(bankBalance)}</span>`) })];
+  const parts = [make('h2', { textContent: 'Yours' }, make('button', { type: 'button', className: 'shut', title: 'Close (Esc)', ariaLabel: 'Close', innerHTML: sym('close'), onclick: stopTrading })), make('div', { className: 'purse', innerHTML: symHTML(`<span>💵${money(coins)}</span><span>🏦${money(bankBalance)}</span>`) })];
   const repick = (id) => { yoursPick = yoursPick === id ? null : id; renderYours(); };
   if (mode === 'bank') {
     parts.push(make('p', { className: 'note', textContent: 'Cash you carry drops when you die. The bank keeps it.' }), button('Put it all in the bank', () => bankRequest('deposit', coins), { disabled: coins < 1, cls: 'big go' }));
@@ -311,13 +317,42 @@ function hintFrame(now) {
 
 // ---- each frame: what's worth showing ------------------------------------------------------------------------------
 
-const seen = { at: 0, hp: null, hpAt: 0, cash: null, cashAt: 0, slots: '', slotsAt: 0, goal: '', goalAt: 0, turn: 0 };
+const seen = { at: 0, hp: null, hpAt: 0, cash: null, goal: '', goalAt: 0, turn: 0 };
 /** Just come in: everything shows for a moment. */
-function hudWake() { const now = performance.now(); Object.assign(seen, { hpAt: now, cashAt: now, slotsAt: now, goalAt: now, turn: now }); el$('vitals').hidden = false; }
+function hudWake() { const now = performance.now(); Object.assign(seen, { hpAt: now, goalAt: now, turn: now }); el$('vitals').hidden = coinsEl.hidden = false; }
+// What came in and what went out, while the pointer is on my money (a tap, on a phone). The server keeps the book: src/game/ledger.js.
+const BOOK = {
+  jobs: 'Delivery jobs', trade: 'Buying and selling', factory: 'Warehouses, machines', shopping: 'Shops', tax: 'Property tax', sites: 'Farms and mines', cars: 'Cars and fuel', crew: 'Hired men',
+  casino: 'Casino', home: 'Homes', rent: 'Rent', fees: 'Laundry', found: 'Picked up', robbery: 'Robbery', fines: 'Fines and bribes', died: 'Lost when you died', lost: 'Dropped',
+};
+let bookTimer = 0;
+function askBook() { send({ t: 'ledger' }); }
+function openBook() { if (bookTimer || !playing) return; askBook(); bookTimer = setInterval(askBook, 1000); }
+function closeBook() { clearInterval(bookTimer); bookTimer = 0; el$('book').hidden = true; }
+el$('coins').onmouseenter = () => { if (!touchMode) openBook(); };
+el$('coins').onmouseleave = () => { if (!touchMode) closeBook(); };
+el$('coins').onclick = () => { if (touchMode) bookTimer ? closeBook() : openBook(); };
+function showBook({ in: got, out: spent, hourly }) {
+  if (!bookTimer) return;
+  const sum = (rows) => rows.reduce((n, [, v]) => n + v, 0), left = sum(got) - sum(spent);
+  const part = (title, rows, sign) => `<h3><span>${title}</span><b>${sign}${money(sum(rows))}</b></h3>${rows.length ? `<ul>${rows.map(([k, v]) => `<li><span>${k === 'tax' && sign === '+' ? 'Taxes, paid to you' : BOOK[k] ?? k}</span><b>${money(v)}</b></li>`).join('')}</ul>` : '<p>Nothing yet</p>'}`;
+  setHTML(el$('book'), `${part('Came in', got, '+')}${part('Went out', spent, '−')}<div class="sum ${left < 0 ? 'bad' : ''}"><span>${left < 0 ? 'Loss' : 'Profit'} since you came in</span><b>${money(Math.abs(left))}</b></div>${hourly.length ? `<p>Every hour from here on: ${hourly.map(([k, v]) => `${k === 'tax' ? 'tax' : 'wages'} ${money(v)}`).join(', ')}</p>` : ''}`);
+  el$('book').hidden = false;
+}
+// At a counter: a word with whoever's behind it.
+function askFrame() {
+  const btn = el$('ask'), mode = trading(), who = mode && mode !== 'trunk' && mode !== 'cabinet' ? counterPerson() : null;
+  btn.hidden = !who;
+  if (!who) return;
+  const r = (mode === 'shop' ? shopEl : mode === 'bank' ? bankEl : placeEl).getBoundingClientRect();
+  btn.style.left = `${r.right - btn.offsetWidth}px`; btn.style.top = `${r.top}px`;
+  btn.onclick = () => { btn.blur(); talkTo(who); };
+}
 function hudFrame(now) {
   if (now - seen.at < 80) return;
   seen.at = now;
   renderYours();
+  askFrame();
   document.body.classList.toggle('gaming', !casinoEl.hidden);
   if (sidePage) sideFrame();
   const mode = document.body.classList.contains('trading');
@@ -331,16 +366,8 @@ function hudFrame(now) {
     if (box.lastElementChild.textContent !== String(hp)) box.lastElementChild.textContent = hp;
   }
   const cash = `${Math.round(coins)}/${Math.round(bankBalance)}`;
-  if (cash !== seen.cash) { seen.cash = cash; seen.cashAt = now; }
+  if (cash !== seen.cash) { if (seen.cash) coinsEl.animate?.([{ background: '#f4c430' }, {}], 700); seen.cash = cash; } // (a flash: it changed)
   setHTML(coinsEl, `<span>💵${money(coins)}</span><span>🏦${money(bankBalance)}</span>`);
-  coinsEl.classList.toggle('off', now - seen.cashAt > 6000);
-  // The hotbar: all of it when something in it changes, when the mouse comes down to it, and while the trunk's open.
-  const slots = inv.map((w) => (w ? `${w[0]}${isGoods(w) || isFood(w) || isTool(w) ? w[1] : ''}${isGoods(w) || isFood(w) ? w[2] : ''}` : '-')).join() + selectedSlot;
-  if (slots !== seen.slots) { seen.slots = slots; seen.slotsAt = now; }
-  const near = mouse.y > innerHeight - 100 && Math.abs(mouse.x - innerWidth / 2) < 260 && !firing;
-  const full = touchMode || near || dragging || trunkOpen || !bodyEl.hidden || wh.open || now - seen.slotsAt < 4500;
-  hotbar.classList.toggle('small', !full);
-  hotbar.classList.toggle('none', !full && !inv[selectedSlot]);
   // The next thing to learn: for a moment, when it's new.
   const goal = nextAchEl.said ?? '';
   if (goal !== seen.goal) { seen.goal = goal; seen.goalAt = now; }
@@ -352,10 +379,10 @@ function hudFrame(now) {
 }
 /** Back to the main menu: nothing of the game's left up. */
 function hudAway() {
-  openSide(null); closePop();
-  for (const id of ['yours', 'hint', 'vitals']) el$(id).hidden = true;
+  openSide(null); closePop(); closeBook();
+  for (const id of ['ask', 'yours', 'hint', 'vitals', 'coins']) el$(id).hidden = true;
   document.body.classList.remove('trading');
-  Object.assign(seen, { hp: null, cash: null, slots: '', goal: '' });
+  Object.assign(seen, { hp: null, cash: null, goal: '' });
   yoursKey = '';
   hintOn.clear();
 }

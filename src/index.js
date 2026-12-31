@@ -5,6 +5,7 @@ import { AccountStore } from './accounts.js';
 import { BanList, ReportLog, censor } from './moderation.js';
 import { SoundStore } from './sounds.js';
 import { DialogueStore } from './dialogue.js';
+import { MESSAGE_KINDS } from './game/ledger.js';
 import { CHASE_MUSIC_DIR, FIGHT_MUSIC_DIR, MUSIC_DIR, PRISON_MUSIC_DIR, RadioStore } from './radio.js';
 import { PlayerSongs, SONG_LIMITS } from './playersongs.js';
 import { World } from './game/World.js';
@@ -37,7 +38,7 @@ const voiceIps = new Map(); // address -> voice connections open
 // ---- HTTP (page, map editor API, health checks) ----------------------------
 
 // Game modules the map editor runs in the browser, so placed buildings look exactly like the game's.
-const SHARED_MODULES = new Set(['/src/game/buildings.js', '/src/game/terrain.js', '/src/game/water.js', '/src/utils/math.js', '/public/film.js', '/public/symbols.js', '/public/hud.js', '/public/ui.css']);
+const SHARED_MODULES = new Set(['/src/game/buildings.js', '/src/game/terrain.js', '/src/game/water.js', '/src/utils/math.js', '/public/film.js', '/public/symbols.js', '/public/hud.js', '/public/build.js', '/public/ui.css']);
 const MAX_MAP_BYTES = 4 * 1024 * 1024;
 const MAX_SOUND_BYTES = 30 * 1024 * 1024; // a few minutes of music
 const sounds = new SoundStore();
@@ -451,6 +452,8 @@ wss.on('connection', (ws, req) => {
     const result = decodeClientMessage(data.toString());
     if (!result.ok) return penalize(client, result.error);
     handleMessage(client, result.msg);
+    const about = MESSAGE_KINDS[result.msg.t];
+    if (about) client.room?.world.ledger.mark(about);
   });
 
   ws.on('close', (code) => {
@@ -519,6 +522,7 @@ function handleMessage(client, msg) {
     case ClientMsg.WORK:
     case ClientMsg.REFUEL:
     case ClientMsg.BUY_GUN:
+    case ClientMsg.SELL_CAR:
     case ClientMsg.BUY_CAR:
     case ClientMsg.JOB:
       client.room?.economyAction(client, msg);
@@ -598,6 +602,12 @@ function handleMessage(client, msg) {
       break;
     case ClientMsg.CASINO:
       client.room?.casino(client, msg);
+      break;
+    case ClientMsg.JUNK:
+      client.room?.junk(client, msg);
+      break;
+    case ClientMsg.LEDGER:
+      if (client.player && client.room) client.send({ t: ServerMsg.LEDGER, ...client.room.world.ledger.view(client.player) });
       break;
     case ClientMsg.CROWS:
       client.room?.crows(client);

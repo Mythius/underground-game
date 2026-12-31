@@ -217,25 +217,37 @@ test('illegal machines: shacks take only them; making contraband builds heat unt
   assert.ok(raid.seized.vodka >= 7);
 });
 
-test('chop shop: a car that is not yours, parked inside, becomes stolen parts in the IN dock', () => {
-  const { world, player, byType } = town();
+test('car scrapper: a stolen car becomes stolen parts, your own or an abandoned one honest materials', () => {
+  const { world, player } = town();
   const w = [...world.warehouses.all.values()].find((x) => x.size === 'medium');
-  const c = w.tileCenter(5, 3);
+  const c = w.tileCenter(4, 3);
   Object.assign(player, { x: c.x - 100, y: c.y });
-  world.warehouses.action(player, { id: w.id, action: 'buy' });
-  assert.equal(world.warehouses.action(player, { id: w.id, action: 'chop' }), 'no_car_inside');
-  const mine = new Vehicle(9300, 'sedan', c.x, c.y, 0);
-  mine.owner = player.account;
-  world.vehicles.set(mine.id, mine);
-  assert.equal(world.warehouses.action(player, { id: w.id, action: 'chop' }), 'no_car_inside', 'not your own car');
-  world.vehicles.delete(mine.id);
-  const stolen = new Vehicle(9301, 'pickup', c.x, c.y, 0);
-  trunkOf(stolen).add('logs', 10);
-  world.vehicles.set(stolen.id, stolen);
-  assert.equal(world.warehouses.action(player, { id: w.id, action: 'chop' }), null);
-  assert.equal(world.vehicles.has(stolen.id), false);
-  assert.equal(w.dockIn.stock.hotparts, config.warehouses.chopParts.pickup);
-  assert.equal(w.dockIn.stock.logs, 10);
+  player.account.bank += 50000;
+  const act = (msg) => world.warehouses.action(player, { id: w.id, ...msg });
+  act({ action: 'buy' });
+  assert.equal(act({ action: 'place', kind: 'scrapper', x: 2, y: 2, dir: 0 }), null);
+  const machine = w.at(4, 3);
+  assert.deepEqual([machine.w, machine.h], [5, 3]);
+  assert.equal(act({ action: 'scrap', x: 4, y: 3 }), 'no_car_on_it');
+  const gone = [];
+  world.onCarGone = (v) => gone.push(v.carId);
+  const run = (type, props) => {
+    const v = Object.assign(new Vehicle(9300 + gone.length + world.vehicles.size, type, c.x, c.y, 0), props);
+    trunkOf(v).add('logs', 2);
+    world.vehicles.set(v.id, v);
+    assert.equal(act({ action: 'scrap', x: 4, y: 3 }), null);
+    assert.equal(world.vehicles.has(v.id), false);
+    assert.equal(act({ action: 'scrap', x: 4, y: 3 }), 'scrapper_busy');
+    for (let t = 0; t <= config.warehouses.scrapSec; t++) w.step(1);
+    const out = machine.out;
+    machine.out = {};
+    return out;
+  };
+  assert.deepEqual(run('sedan', {}), { ...config.warehouses.scrapParts.sedan, logs: 2 }, 'one nobody owns');
+  assert.deepEqual(run('sedan', { owner: player.account, carId: 77 }), { ...config.warehouses.scrapParts.sedan, logs: 2 }, 'your own');
+  assert.deepEqual(gone, [77], 'and it is out of the garage');
+  assert.deepEqual(run('pickup', { owner: { id: 5, name: 'other' }, carId: 78 }), { hotparts: config.warehouses.chopParts.pickup, logs: 2 }, "someone else's");
+  assert.deepEqual(gone, [77], 'theirs is insured');
 });
 
 test('most delivery jobs haul contract goods to the train', () => {

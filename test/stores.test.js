@@ -132,3 +132,34 @@ test('nobody can have licensed guns made: not at the gun factory, not on a wareh
   assert.ok(!Object.values(config.machines).some((m) => m.recipes.includes('gunfactory:0')), 'no machine makes them');
   assert.ok(config.machines.gunsmith.recipes.includes('illegal:blackguns'), 'unregistered ones still can be');
 });
+
+test('the dealer buys a car you bought or built, and calls the Militsiya over any other', () => {
+  const { world, eco, p, byType, standAt } = town();
+  const dealer = byType('dealership');
+  standAt(dealer);
+  assert.equal(eco.sellVehicle(p, dealer.id), 'no_car_to_sell');
+  const bank = p.account.bank;
+  assert.equal(eco.buyVehicle(p, dealer.id, 'sedan'), null);
+  p.lastVehicle.carId = 41;
+  const gone = [];
+  world.onCarGone = (v) => gone.push(v.carId);
+  p.lastVehicle.cargo[0] = { good: 'logs', qty: 1 };
+  assert.equal(eco.sellVehicle(p, dealer.id), 'trunk_not_empty');
+  p.lastVehicle.cargo[0] = null;
+  const offer = eco.describe(dealer.id, p.account, p).sells;
+  assert.deepEqual(eco.sellVehicle(p, dealer.id), offer);
+  assert.deepEqual(gone, [41], 'out of the garage too');
+  assert.ok(p.account.bank < bank, 'buying one and selling it back loses money');
+  assert.equal(p.wanted, 0);
+  for (const [owner, police] of [[null, false], [{ id: 9, name: 'other' }, false], [null, true]]) {
+    p.wanted = 0;
+    const before = p.account.bank;
+    p.lastVehicle = world.addVehicle(police ? 'police' : 'pickup', p.x + 200, p.y, 0, owner);
+    p.lastVehicle.police = police;
+    assert.ok(eco.describe(dealer.id, p.account, p).sells.price > 0, 'he does not warn you');
+    assert.equal(eco.sellVehicle(p, dealer.id), 'car_not_yours');
+    assert.ok(world.vehicles.has(p.lastVehicle.id), 'you still have it');
+    assert.equal(p.account.bank, before);
+    assert.equal(p.wanted, 2);
+  }
+});

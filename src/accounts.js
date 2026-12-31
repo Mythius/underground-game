@@ -387,6 +387,11 @@ export class AccountStore {
     this.db.prepare('UPDATE cars SET color = ? WHERE id = ?').run(color, id);
   }
 
+  /** Sold or scrapped. */
+  removeCar(id) {
+    this.db.prepare('DELETE FROM cars WHERE id = ?').run(id);
+  }
+
   /** A car's fuel and trunk, as they are now. */
   saveCar(id, { fuel, cargo }) {
     this.db.prepare('UPDATE cars SET fuel = ?, cargo = ? WHERE id = ?').run(fuel, JSON.stringify(cargo), id);

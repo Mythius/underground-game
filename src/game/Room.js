@@ -215,6 +215,10 @@ export class Room {
       const { player, ...rest } = e;
       this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
     }
+    for (const { all, player, ...rest } of this.world.junkyard.events.splice(0)) {
+      if (all) this.broadcast({ t: ServerMsg.CRUSH, ...rest });
+      else this.#clientForPlayer(player)?.send(rest.kind === 'error' ? { t: ServerMsg.ERROR, code: rest.code } : { t: ServerMsg.POLICE, ...rest });
+    }
     for (const e of this.world.wolves.events.splice(0)) {
       const { player, ...rest } = e;
       this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
@@ -245,7 +249,7 @@ export class Room {
       this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
     }
     for (const e of this.world.warehouses.events.splice(0)) {
-      for (const c of this.clients) if (c.account && c.account === e.account) c.send({ t: ServerMsg.POLICE, kind: 'warehouse_raid', building: e.building, seized: e.seized });
+      for (const c of this.clients) if (c.account && c.account === e.account) c.send(e.kind === 'car_built' ? { t: ServerMsg.DONE, what: 'car_built', type: e.type } : { t: ServerMsg.POLICE, kind: 'warehouse_raid', building: e.building, seized: e.seized });
     }
     for (const e of this.world.economy.events.splice(0)) this.broadcast({ t: ServerMsg.NEWS, ...e });
     if (this.world.railway && this.world.tick % 10 === 0) this.broadcast({ t: ServerMsg.TRAIN, ...this.world.railway.state() });
@@ -398,6 +402,7 @@ export class Room {
       v.carId = this.store.addCar(v.owner.id, { type: v.type, color: v.color, fuel: v.fuel, cargo: v.cargo });
     };
     w.onCarLost = (v) => this.#saveCar(v);
+    w.onCarGone = (v) => this.#store('removeCar', v.carId);
     w.onCopChange = (account) => !account.guest && this.#store('setCop', account.id, account.cop);
     w.hires.online = (account) => [...this.clients].some((c) => c.account === account);
     w.hires.onCrewChange = (account) => account.id && !account.guest && this.#store('setCrew', account.id, w.hires.crewSave(account));
@@ -608,6 +613,7 @@ export class Room {
       warehouses: {
         recipes: Object.fromEntries([
           ...Object.entries(config.factories).flatMap(([f, d]) => d.recipes.map((r, i) => [`${f}:${i}`, { ...r, sec: d.sec }])),
+          ...Object.entries(config.carRecipes).map(([k, r]) => [`car:${k}`, { ...r, out: {}, vehicle: k }]),
           ...Object.entries(config.illegalRecipes).map(([k, r]) => [`illegal:${k}`, { ...r, illegal: true }]),
         ]),
         sizes: config.warehouses.sizes,
@@ -737,6 +743,7 @@ export class Room {
       Object.assign(p, { cash: carry.cash, inventory: carry.inventory, selected: carry.selected, health: carry.health, mass: carry.mass, stamina: carry.stamina });
       this.#saveCarried(p);
     }
+    this.world.ledger.carryOn(p);
     this.world.rebuildGrid();
   }
 
@@ -770,6 +777,8 @@ export class Room {
       player.cash = account.cash ?? 0;
       restoreSlots(player, account.carried);
     }
+    if (!client.booked) this.world.ledger.open(player); // (what they earn and spend, from here on; the tutorial's doesn't count)
+    client.booked = this.kind !== 'tutorial';
     if (account?.prison && this.kind === 'town') this.world.prison.jail(player, 0, account.prison); // still serving a sentence
     if (this.kind === 'tutorial') this.world.tutorial.start(player); // waking up in the cabin: the story starts over
     client.player = player;
@@ -910,7 +919,11 @@ export class Room {
       return client.send({ t: ServerMsg.DONE, what: `wh_${msg.action}` });
     }
     if (msg.t === 'buygun') error = eco.buyGun(p, msg.id, msg.type);
-    else if (msg.t === 'buycar') error = eco.buyVehicle(p, msg.id, msg.type);
+    else if (msg.t === 'sellcar') {
+      const result = eco.sellVehicle(p, msg.id);
+      if (typeof result === 'string') error = result;
+      else extra = result;
+    } else if (msg.t === 'buycar') error = eco.buyVehicle(p, msg.id, msg.type);
     else if (msg.t === 'trade' && msg.side === 'under') {
       const result = eco.underTable(p, msg.id, msg.good, msg.qty);
       if (typeof result === 'string') error = result;
@@ -929,6 +942,15 @@ export class Room {
     const what = msg.t === 'factory' ? msg.action : msg.t === 'trade' ? msg.side : msg.t === 'refuel' ? (msg.can ? 'pour' : 'refuel') : msg.t;
     client.send({ t: ServerMsg.DONE, what, good: msg.good, qty: msg.qty, type: msg.type, ...extra }); // (a pour says which good went in)
     if (msg.id !== undefined) this.inspect(client, msg.id);
+  }
+
+  /** The junkyard: a broken car, the crusher, something for the dog. */
+  junk(client, msg) {
+    const p = client.player, yard = this.world.junkyard;
+    if (!p?.alive || p.vehicle) return;
+    const error = msg.action === 'buy' ? yard.buy(p, msg.i) : msg.action === 'crush' ? yard.crush(p) : yard.feed(p);
+    client.send(error ? { t: ServerMsg.ERROR, code: error } : { t: ServerMsg.DONE, what: `junk_${msg.action}` });
+    if (msg.action !== 'feed' && yard.building) this.inspect(client, yard.building.id);
   }
 
   /** Furniture: put it down, pick it up, and use a cabinet. */
@@ -1214,8 +1236,8 @@ export class Room {
       return;
     }
     if (msg.t === 'skill') return this.world.police.skillClick(p, msg.n, msg.at);
-    if (msg.t === 'talk' && !msg.id) return this.world.townsfolk.hush(p);
-    const error = msg.t === 'talk' ? this.world.townsfolk.talk(p, msg.id) : this.world.police.startPickpocket(p);
+    if (msg.t === 'talk' && !msg.id) return this.world.chats.stop(p);
+    const error = msg.t === 'talk' ? this.world.chats.start(p, msg.id) : this.world.police.startPickpocket(p);
     if (error) client.send({ t: ServerMsg.ERROR, code: error });
   }
 
@@ -1298,7 +1320,7 @@ export class Room {
       prison: me.jailed?.prison ? [me.jailed.coal, me.jailed.quota, me.jailed.bail] : 0, // [coal in, quota, bail]
       carry: me.carrying?.id ?? 0, // the body you're carrying
       hidden: me.hidden ? 1 : 0, // in a dumpster
-      talk: me.talkingTo?.id ?? 0, // the townsperson I'm talking to
+      talk: this.world.chats.keyOf(me), // who I'm talking to
       rob: me.robbing ? checkFor(me.robbing) : null, // the minigame I'm in (see skillchecks.js)
       arrest: Math.round(me.arrest * 100) / 100,
       // The vehicle whose trunk counts as yours: [id, type, slots as [good, qty] | [gunType, ammo, 'gun'] | ['rod', 1, 'rod'] | null].
@@ -1376,7 +1398,7 @@ export class Room {
       const vehicles = [];
       for (const e of this.world.queryView(cx, cy)) {
         if (e.kind === 'vehicle') {
-          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since), ...(e.radio.mine ? [e.radio.mine] : [])] : 0]);
+          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since), ...(e.radio.mine ? [e.radio.mine] : [])] : 0, e.broken ? Object.entries(e.broken) : 0]);
         } else if (e.kind === 'player') {
           if (e.vehicle) continue; // drawn as their vehicle
           if (e.hidden && e !== me) continue; // in a dumpster: nobody else sees them

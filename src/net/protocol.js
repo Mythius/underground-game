@@ -25,8 +25,11 @@ export const ClientMsg = Object.freeze({
   TEAM: 'team', // { t, action: 'invite' (id = player id) | 'accept' | 'decline' (id = inviter's client id) | 'leave', id? }
   BUY_GUN: 'buygun', // { t, id, type } at a gun store (cash)
   BUY_CAR: 'buycar', // { t, id, type } at a car dealership (bank)
+  SELL_CAR: 'sellcar', // { t, id } at a car dealership: the car you came in
   PICKPOCKET: 'pickpocket', // { t } F: try to lift cash from the nearest person (the minigame starts)
-  TALK: 'talk', // { t, id } E on a townsperson: stop them for a talk (id 0: done talking)
+  TALK: 'talk', // { t, id } E on someone: stop them for a talk (id: a townsperson's number, or 'crew:5', 'cop:5', 'sister:5', 'oil:5'; 0: done talking)
+  JUNK: 'junk', // { t, action: 'buy' (+ i: which broken car) | 'crush' (the car on the crusher) | 'feed' (the dog) } at the junkyard
+  LEDGER: 'ledger', // { t } what I've earned and spent (while the pointer's on my money)
   CASINO: 'casino', // { t, table, a: 'open' | 'close' | 'sit' (+ bet, vs, level, side, seats) | 'join' | 'begin' | 'leave' | 'flip' (+ i) | 'throw' (+ x, y, at, n) | 'move' (+ from, to) | 'pull' (+ bet, at the slots) | 'spin' | 'fold' | 'check' | 'call' | 'raise' (+ to) | 'rebuy' | 'bet' (+ i, bet) | 'clear' }
   SKILL: 'skill', // { t, n, at } stopped the minigame's marker at check n, `at` seconds in (left out: gave up)
   JOB: 'job', // { t, action: 'list' | 'accept' | 'pickup' | 'deliver' | 'abandon', id? } delivery jobs
@@ -77,6 +80,8 @@ export const ServerMsg = Object.freeze({
   BOOM: 'boom', // { t, x, y } a vehicle exploded
   BOUGHT: 'bought', // { t, item, cash }
   BANKED: 'banked', // { t, action, amount, cash, bank }
+  CRUSH: 'crush', // { t, id (the junkyard), sec } its crusher starts on a car
+  LEDGER: 'ledger', // { t, in: [[what, roubles]], out: [[what, roubles]], hourly: [[what, roubles]] }
   PLACE: 'place', // { t, ...economy.describe() } a market's prices or a factory's state
   OWNERS: 'owners', // { t, list: [[buildingId, ownerName | null]] } who owns each warehouse
   WAREHOUSE: 'wh', // { t, layout } a warehouse's pieces changed (see Warehouse.layout())
@@ -190,9 +195,9 @@ const validators = {
   [ClientMsg.FACTORY]: (m) => (Number.isInteger(m.id) && m.action === 'process' ? { t: m.t, id: m.id, action: m.action } : null),
 
   [ClientMsg.WAREHOUSE]: (m) => {
-    if (!Number.isInteger(m.id) || !['buy', 'bring', 'sell', 'place', 'remove', 'rotate', 'configure', 'load', 'take', 'mload', 'mtake', 'chop', 'ptake', 'pput', 'grab'].includes(m.action)) return null;
+    if (!Number.isInteger(m.id) || !['buy', 'bring', 'sell', 'place', 'remove', 'rotate', 'configure', 'load', 'take', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action)) return null;
     const tile = (v) => Number.isInteger(v) && v >= 0 && v < 64;
-    if (['place', 'remove', 'rotate', 'configure', 'mload', 'mtake', 'ptake', 'pput', 'grab'].includes(m.action) && !(tile(m.x) && tile(m.y))) return null;
+    if (['place', 'remove', 'rotate', 'configure', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action) && !(tile(m.x) && tile(m.y))) return null;
     if (['ptake', 'pput'].includes(m.action) && !(typeof m.good === 'string' && Object.hasOwn(config.goods, m.good) && Number.isInteger(m.qty) && m.qty > 0 && m.qty <= 10000)) return null;
     if (m.action === 'mload' && !(Number.isInteger(m.slot) && m.slot >= 0 && m.slot < 64)) return null;
     if (m.action === 'place' && !(typeof m.kind === 'string' && (Object.hasOwn(config.machines, m.kind) || Object.hasOwn(config.belts, m.kind)) && [0, 1, 2, 3].includes(m.dir))) return null;
@@ -216,7 +221,9 @@ const validators = {
 
   [ClientMsg.PICKPOCKET]: (m) => ({ t: m.t }),
 
-  [ClientMsg.TALK]: (m) => (Number.isInteger(m.id) && m.id >= 0 ? { t: m.t, id: m.id } : null),
+  [ClientMsg.LEDGER]: (m) => ({ t: m.t }),
+  [ClientMsg.JUNK]: (m) => (['buy', 'crush', 'feed'].includes(m.action) ? { t: m.t, action: m.action, i: Number.isInteger(m.i) && m.i >= 0 && m.i < 20 ? m.i : 0 } : null),
+  [ClientMsg.TALK]: (m) => ((Number.isInteger(m.id) && m.id >= 0) || (typeof m.id === 'string' && /^(crew|cop|sister|oil):\d{1,9}$/.test(m.id)) ? { t: m.t, id: m.id } : null),
 
   [ClientMsg.CASINO]: (m) => {
     const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
@@ -236,6 +243,7 @@ const validators = {
 
   [ClientMsg.BUY_GUN]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.gunstore.guns, m.type) ? { t: m.t, id: m.id, type: m.type } : null),
 
+  [ClientMsg.SELL_CAR]: (m) => (Number.isInteger(m.id) ? { t: m.t, id: m.id } : null),
   [ClientMsg.BUY_CAR]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.dealership.vehicles, m.type) ? { t: m.t, id: m.id, type: m.type } : null),
 
   [ClientMsg.JOB]: (m) =>

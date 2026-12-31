@@ -490,3 +490,50 @@ test('shop energy drinks go onto a pallet (and into a mixer) as energy drinks; a
   assert.equal(mixer.in.energy, 1);
   assert.equal(player.inventory.some((s) => s?.food === 'drink'), false);
 });
+
+test('car builder: 5 by 3 tiles, turns if there is room, and builds a real car its owner can drive', () => {
+  const { world, wh, player, act } = town();
+  act({ action: 'buy' });
+  player.account.bank = 100000;
+  assert.equal(act({ action: 'place', kind: 'carbuilder', x: 6, y: 0, dir: E }), 'blocked', 'off the edge');
+  assert.equal(act({ action: 'place', kind: 'carbuilder', x: 2, y: 1, dir: E }), null);
+  const m = wh.at(6, 3);
+  assert.equal(m.kind, 'carbuilder');
+  assert.equal(act({ action: 'rotate', x: 2, y: 1 }), null);
+  assert.deepEqual([m.w, m.h, m.dir], [3, 5, S]);
+  assert.equal(wh.at(6, 3), null);
+  assert.equal(wh.at(4, 5), m);
+  assert.equal(act({ action: 'configure', x: 2, y: 1, value: 'car:truck' }), null);
+  const bought = [];
+  world.onCarBought = (v) => bought.push(v);
+  const need = config.carRecipes.truck.in;
+  player.inventory[0] = { good: 'steel', qty: need.steel };
+  assert.equal(act({ action: 'mload', x: 2, y: 1, slot: 0 }), null, 'all the steel goes in, however much it takes');
+  assert.equal(m.in.steel, need.steel);
+  Object.assign(m.in, need);
+  const before = world.vehicles.size;
+  for (let t = 0; t <= config.carRecipes.truck.sec; t++) wh.step(1);
+  assert.equal(world.vehicles.size, before + 1);
+  assert.equal(bought[0].type, 'truck');
+  assert.equal(bought[0].owner, player.account);
+  assert.deepEqual(m.in, {});
+  // The next one waits until this one's driven off.
+  Object.assign(m.in, need);
+  for (let t = 0; t <= config.carRecipes.truck.sec + 5; t++) wh.step(1);
+  assert.equal(bought.length, 1);
+  world.vehicles.delete(bought[0].id);
+  wh.step(1);
+  assert.equal(bought.length, 2);
+  // Saved and loaded again, it's where it was.
+  const saved = JSON.parse(JSON.stringify(wh.save()));
+  wh.load(saved);
+  assert.deepEqual([wh.at(4, 5).kind, wh.at(4, 5).w, wh.at(4, 5).h, wh.at(4, 5).recipe], ['carbuilder', 3, 5, 'car:truck']);
+});
+
+test('building a car costs less than he pays for it, and scrapping one gives back less than building it', () => {
+  const worth = (bag) => Object.entries(bag).reduce((sum, [g, q]) => sum + config.goods[g].base * q, 0);
+  for (const [type, { in: need }] of Object.entries(config.carRecipes)) {
+    assert.ok(worth(need) < config.dealership.vehicles[type] * config.dealership.buysAt, type);
+    assert.ok(worth(config.warehouses.scrapParts[type]) < worth(need) / 2, type);
+  }
+});

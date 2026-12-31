@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { WHO, WHO_GROUP } from './characters.js';
 import { NAMES, PEOPLE, TALK_GROUP } from './smalltalk.js';
 
 // What NPCs say, in speech bubbles over their heads. Every kind of line has built-in defaults (here);
@@ -15,6 +16,7 @@ const LONG_CHARS = 240; // (talking to someone: there's a box for it, not a bubb
 /** The catalogue: groups of line kinds, each with when it's said and its built-in lines. */
 export const DIALOGUE = [
   TALK_GROUP,
+  WHO_GROUP,
   { group: 'Townsfolk', kinds: [
     { id: 'greet', name: 'Greeting', note: 'Once in a while, as you walk past.', lines: ['Privet.', 'Good day.', 'Zdravstvuyte.', 'Cold one today.', 'Watch where you walk.', 'Got a light?', 'Spare a few roubles?', 'Hm.'] },
     { id: 'chatter', name: 'Chatter', note: 'Every few minutes at most, to nobody in particular.', lines: ['Bread went up again…', 'They still haven\'t paid my pension.', 'My cousin\'s selling jeans, cheap.', 'Where is that bus?', 'Everything costs dollars now.', 'Did you see the match?', 'Such times, such times.'] },
@@ -161,7 +163,7 @@ export class DialogueStore {
   /** What the client needs: the catalogue (with defaults) and the replacements. */
   list() {
     const custom = Object.fromEntries(Object.entries(this.custom).filter(([k]) => KINDS.has(k)));
-    return { groups: DIALOGUE, custom, names: NAMES, people: PEOPLE };
+    return { groups: DIALOGUE, custom, names: NAMES, people: PEOPLE, who: WHO };
   }
 
   /** Replace `kind`'s lines. Returns an error string, or null. */

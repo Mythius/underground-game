@@ -28,7 +28,7 @@ test('every moving poster draws, at any moment, and has its slogan', () => {
 test('the server hands out the files the page loads', () => {
   const server = readFileSync(new URL('../src/index.js', import.meta.url), 'utf8');
   const files = [...page.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(files, ['/public/symbols.js', '/public/film.js', '/public/hud.js']); // (in this order: each uses the one before)
+  assert.deepEqual(files, ['/public/symbols.js', '/public/film.js', '/public/hud.js', '/public/build.js']); // (in this order: each uses the one before)
   assert.ok(page.includes('href="/public/ui.css"'));
   for (const f of [...files, '/public/ui.css']) assert.ok(server.includes(`'${f}'`), f);
 });
@@ -51,6 +51,6 @@ test('every emoji in the panels turns into a symbol that is drawn', () => {
 
 test('everything the look and the script name is on the page', () => {
   const ids = new Set([...page.matchAll(/\bid="([\w-]+)"/g)].map((m) => m[1]));
-  for (const [, id] of hud.matchAll(/el\$\('([\w-]+)'\)/g)) assert.ok(ids.has(id), `hud.js wants #${id}`);
+  for (const [, id] of (hud + read('build.js')).matchAll(/el\$\('([\w-]+)'\)/g)) assert.ok(ids.has(id), `hud.js wants #${id}`);
   assert.equal(look.split('{').length, look.split('}').length); // (a lost bracket kills everything after it)
 });

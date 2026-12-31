@@ -483,6 +483,7 @@ export class Hires {
       if (h.role !== 'gangster' && h.side !== 'state') h.health = Math.min(h.maxHealth, h.health + config.hires.regenPerSec * dt); // (gangsters don't heal)
       h.fireCooldown = Math.max(0, h.fireCooldown - dt);
       if (h.reload > 0 && (h.reload -= dt) <= 0) h.ammo = config.weapons[h.weapon].magazineSize;
+      if (h.talk) continue; // (standing talking to someone: talk.js)
       if (h.role === 'goon') this.#goon(h, dt);
       else if (h.role === 'guard') this.#guard(h, dt);
       else if (h.role === 'gangster') this.#gangster(h, dt);
@@ -495,6 +496,11 @@ export class Hires {
   }
 
   /** Every minute: goons' and guards' wages from the bank. Can't pay? They walk off. */
+  /** What account's goons and guards cost a minute. */
+  wagesOf(account) {
+    return account ? this.list.reduce((sum, h) => sum + (h.employer === account ? config.hires[h.role]?.wagePerMin ?? 0 : 0), 0) : 0;
+  }
+
   #wages(dt) {
     this.wageTimer += dt;
     if (this.wageTimer < 60) return;
@@ -1512,7 +1518,7 @@ export class Hires {
       }
       if (this.time >= h.nextTheft) {
         for (const v of w.vehicles.values()) {
-          if (!v.owner?.id || v.hitman || v.police || v.driver || v.passenger || v.stolenBy) continue;
+          if (!v.owner?.id || v.broken || v.hitman || v.police || v.driver || v.passenger || v.stolenBy) continue;
           if (Math.hypot(v.x - h.x, v.y - h.y) > g.sight || !w.lineOfSight(h.x, h.y, v.x, v.y)) continue;
           const owner = [...w.players.values()].find((p) => p.account === v.owner);
           if (owner && Math.hypot((owner.vehicle ?? owner).x - v.x, (owner.vehicle ?? owner).y - v.y) < g.ownerAwayRange) continue; // they're right there

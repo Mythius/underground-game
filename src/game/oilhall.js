@@ -115,6 +115,7 @@ export class OilHall {
     // Everyone: pumping, sitting, or running for the way out.
     for (const f of [...this.folk]) {
       if (f.kind === 'worker' && f.state === 'pump' && !watched) f.state = 'flee'; // (nobody watching: run!)
+      if (f.talk) continue; // (talking to someone: talk.js)
       if (f.state === 'pump') {
         const s = o.pumps[f.spot];
         if (Math.hypot(s.x - f.x, s.y - f.y) > 8) this.#step(f, s.x, s.y, c.walkSpeed * dt);

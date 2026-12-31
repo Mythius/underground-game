@@ -781,6 +781,18 @@ export const BUILDING_TYPES = {
   scrapyard: () => yard({ label: 'МЕТАЛЛОЛОМ', ground: '#5f5a52', fence: '#7a7a7a', props: [
     fit('scrap', 40, 40, 80, 60, '#6d6d6d'), fit('wreck', 150, 50, 70, 50, '#8a5a3a'), fit('scrap', 250, 40, 70, 70, '#5a6268'),
   ] }),
+  // Next to a scrapyard: rows of dead cars, the crusher straight in from the gate, the owner beside it, a kennel.
+  junkyard: () => ({
+    ...yard({ w: 620, h: 460, label: 'АВТОСВАЛКА', ground: '#57524a', fence: '#8a4b2e', props: [
+      ...[30, 110, 190, 270].map((y, i) => fit('wreck', 24, y + 8, 84, 54, ['#8a5a3a', '#5c6e78', '#7a3a32', '#6b6f4a'][i])),
+      ...[30, 110, 190].map((y, i) => fit('wreck', 510, y + 8, 84, 54, ['#4d6a4f', '#8a7a4a', '#7a4a5a'][i])),
+      ...[120, 200, 380].map((x, i) => fit('wreck', x, 18, 74, 50, ['#6d6d6d', '#8a5a3a', '#5a6268'][i])),
+      fit('scrap', 28, 370, 90, 64, '#6d6d6d'), fit('scrap', 420, 200, 60, 60, '#5a6268'),
+      { x: 520, y: 330, w: 58, h: 46, c: '#7a4a2a', small: true }, // the kennel
+    ], decor: [{ x: 250, y: 90, w: 120, h: 364, c: '#6a655c' }] }),
+    spots: { crusher: { x: 250, y: 100, w: 120, h: 200 }, kennel: { x: 549, y: 400 }, yard: { x: 0, y: 0, w: 620, h: 460 } },
+    npc: { x: 410, y: 392, angle: Math.PI / 2, role: 'junkman' },
+  }),
   quarry: () => yard({ label: 'КАРЬЕР', ground: '#c9b27a', fence: '#8a7a5a', props: [
     fit('blocks', 40, 40, 60, 50, '#9a8a6a'), fit('blocks', 260, 50, 60, 40, '#8a7a5a'),
   ], decor: [{ ...fit('heap', 110, 60, 130, 110, '#b89a5a'), round: true }] }),

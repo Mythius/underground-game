@@ -355,7 +355,7 @@ export const config = Object.freeze({
       small: { name: 'Small warehouse', price: 3000, taxPerHour: 60, count: 8 },
       medium: { name: 'Warehouse', price: 8000, taxPerHour: 150, count: 8 },
       large: { name: 'Large warehouse', price: 20000, taxPerHour: 360, count: 4 },
-      // Shacks in the woods: cheap, small, illegal machines only, and far less likely to be raided.
+      // Shacks in the woods: cheap, small, illegal machines (and a car scrapper) only, and far less likely to be raided.
       shack: { name: 'Shack', price: 2000, taxPerHour: 20, count: 10, illegalOnly: true },
     },
     dockCapacity: 200, // units each dock pallet holds (all goods together)
@@ -366,8 +366,16 @@ export const config = Object.freeze({
     machineSlot: 20, // its input slot holds this many of each input by hand, and its output slot this many in all
     emitEverySec: 0.5, // docks and machines put an item out this often
     sellBack: 0.5, // selling returns this share of what you paid (warehouse + everything placed)
-    // Chop shop: drive a car that isn't yours into your warehouse or shack and strip it for parts.
+    // The car scrapper: a stolen car (somebody else's, a delivery truck, a Militsiya car) gives this many stolen parts.
     chopParts: { sedan: 6, sports: 10, pickup: 8, truck: 12, police: 8 },
+    // A car of your own, or one nobody owns, gives honest materials: always less than building one takes.
+    scrapParts: {
+      sedan: { scrap: 10, glass: 2, parts: 2 },
+      pickup: { scrap: 16, glass: 2, parts: 3 },
+      sports: { scrap: 14, glass: 4, parts: 5 },
+      truck: { scrap: 28, glass: 3, parts: 6 },
+    },
+    scrapSec: 20, // the scrapper takes this long over a car
     // Heat from illegal production: each batch adds its value / heatPerValue (shacks: × shackHeat).
     // Heat fades by heatDecayPerMin; at 100 the Militsiya raid it and seize all contraband inside.
     heatPerValue: 300,
@@ -383,11 +391,22 @@ export const config = Object.freeze({
     furnace: { name: 'Furnace', icon: '🔥', price: 3000, recipes: ['foundry:0', 'foundry:1', 'glassworks:0', 'bakery:0'] },
     press: { name: 'Press', icon: '🛢️', price: 4000, recipes: ['refinery:0', 'machineshop:0'] },
     assembler: { name: 'Assembler', icon: '🏭', price: 7000, recipes: ['furniture:0', 'furniture:1', 'furniture:2', 'furniture:3', 'furniture:4', 'furniture:5', 'carfactory:0'] },
+    // The big ones (5×3 tiles). The builder turns materials into a car you can drive, standing on it when it's
+    // done; the scrapper takes the car parked on it apart.
+    carbuilder: { name: 'Car builder', icon: '🚗', price: 12000, w: 5, h: 3, recipes: ['car:sedan', 'car:pickup', 'car:sports', 'car:truck'] },
+    scrapper: { name: 'Car scrapper', icon: '🧰', price: 4000, w: 5, h: 3, recipes: [], inShack: true },
     // Illegal: their output is contraband, and running them draws the Militsiya (see `heat`).
     still: { name: 'Still', icon: '🍾', price: 1500, recipes: ['illegal:vodka'], illegal: true },
     mixer: { name: 'Mixing station', icon: '🍸', price: 2500, recipes: ['illegal:jetvodka', 'illegal:firewater', 'illegal:blackvodka'], illegal: true }, // vodka + energy drink / petrol / crude
     printer: { name: 'Printing press', icon: '💸', price: 5000, recipes: ['illegal:counterfeit'], illegal: true },
     gunsmith: { name: 'Gunsmith bench', icon: '🔫', price: 6000, recipes: ['illegal:blackguns'], illegal: true },
+  },
+  // What the car builder needs for each car (keys 'car:<type>'): about two thirds of what the dealer asks.
+  carRecipes: {
+    sedan: { in: { steel: 8, parts: 5, glass: 4, plastic: 4 }, sec: 60 },
+    pickup: { in: { steel: 14, parts: 8, glass: 4, plastic: 5 }, sec: 90 },
+    sports: { in: { steel: 14, parts: 16, glass: 8, plastic: 12 }, sec: 180 },
+    truck: { in: { steel: 30, parts: 22, glass: 6, plastic: 12 }, sec: 240 },
   },
   // Belt pieces (1 tile). Belts only take items from behind; turns from one side; mergers from behind and both sides.
   belts: {
@@ -451,9 +470,22 @@ export const config = Object.freeze({
   // Car dealerships sell new vehicles (paid from the bank); each uses one 'car' from their stock.
   dealership: {
     vehicles: { sedan: 1800, sports: 4500, pickup: 2800, truck: 6500 },
+    buysAt: 0.8, // he pays this share of his price for a car you bought or built
+    sellReach: 700, // the car has to stand this close to you
+    stolenStars: 2, // offer him any other car and he calls the Militsiya
     // Repainting one of your saved cars (talk to the dealer): any of these colours, from your bank.
     paintPrice: 100,
     paintColors: ['#d8c8a0', '#ecebe4', '#7a1f2b', '#b3261e', '#e07a1f', '#c9a43a', '#6b7448', '#2e6b3a', '#7fa6c9', '#1f3f7a', '#4a2a44', '#5a6068', '#1d1d1f'],
+  },
+
+  // The junkyard next to a scrapyard (src/game/junkyard.js). A broken car costs wreckPrice × the dealer's, and mending it
+  // takes mendShare of what building one does; he pays buysAt × the dealer's price for a car you bought or built (a
+  // broken one: brokenAt). The dog's out in the yard at night: slower than a wolf, and it won't leave it far.
+  junkyard: {
+    wrecks: 3, kinds: ['sedan', 'sedan', 'pickup', 'pickup', 'sports', 'truck'], wreckPrice: 0.3, mendShare: 0.4, restockSec: 420, fuel: 20,
+    buysAt: 0.4, brokenAt: 0.15,
+    fee: 50, crushSec: 10,
+    dog: { health: 60, runSpeed: 300, walkSpeed: 60, biteShare: 0.16, biteCooldownSec: 0.8, leash: 260, feedReach: 150 },
   },
 
   // Delivery jobs: haul goods (provided free) from one market to another for pay into your bank.
