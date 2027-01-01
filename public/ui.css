@@ -274,6 +274,8 @@ body.nomap #minimap:not(.expanded) { display: none; }
 #keys { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)) calc(30 * var(--u)); } #keys h2 { grid-column: 1 / -1; margin-bottom: 0; } #keys div { display: flex; gap: .7em; align-items: center; } #keys kbd { background: var(--ink); }
 #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(36 * var(--u)); } #settings h3 { display: none; } #settings label { display: flex; align-items: center; justify-content: space-between; gap: .6em; min-height: 2.4em; border-bottom: 1px solid rgba(28, 21, 18, .18); cursor: pointer; }
 #settings input[type="range"] { width: 45%; } #settings input[type="checkbox"] { width: 1.25em; height: 1.25em; } #settings button { justify-content: flex-start; margin-top: .6em; } #mutes { grid-column: 1 / -1; } #mutes div { display: flex; align-items: center; justify-content: space-between; } #mutes button { margin-top: 0; }
+#settings #full-screen { grid-column: 1 / -1; justify-self: start; margin: 0 0 .6em; } #settings #full-screen[hidden] { display: none; }
+#pane #settings #full-screen:not([hidden]) { display: inline-flex; align-items: center; gap: .5em; padding: .5em 1em; border: 0; background: var(--ink); color: var(--cream); font: inherit; } #pane #settings #full-screen:not([hidden]):hover { background: var(--red); }
 
 /* ---- the popup menu (right mouse button): symbols, the word for the one pointed at ---- */
 #pop { position: fixed; z-index: 11; display: grid; gap: calc(5 * var(--u)); justify-items: start; transform: rotate(-4.6deg); transform-origin: 0 0; }
@@ -318,6 +320,12 @@ body.touch #trunk { left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)
 @media (max-height: 520px) and (orientation: landscape) { #side > nav { padding-top: 0; } #side > nav button { height: calc(100vh / 9); font-size: 22px; } #page-map { grid-template-columns: auto 1fr; } }
 @media (prefers-reduced-motion: reduce) { .sheet, #yours, #side > nav, #side-sheet, #pop button, .told, :is(#hp, #carhp).low, #side-btn.ping { animation: none; } #vitals > div, .slot, #next-ach { transition: none; } }
 @media (hover: none) { #pop b { display: block; } }
+body.inmenu:has(#pane:not([hidden])) .told { background: var(--ink); color: var(--cream); } /* (over the menu's cream sheet) */
+/* A finger has no hover: a symbol in the main menu that grew under it moved to the next row before the tap counted. */
+@media (hover: none) {
+  #menu > nav button:not(#go):is(:hover, :focus-visible, .on) { padding-right: calc(28 * var(--u)); } #menu > nav button:not(#go):is(:hover, :focus-visible, .on) b { display: none; }
+  #menu > nav button:not(#go, .on):hover { background: var(--ink); color: var(--cream); }
+}
 .needs { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .3rem; font-weight: 700; }
 .needs img { vertical-align: middle; }
 .slot .loan { position: absolute; right: .4em; top: .3em; font: 600 calc(11 * var(--u))/1 var(--strip); color: #f4c430; text-shadow: 0 1px 2px #000; }

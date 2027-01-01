@@ -9,11 +9,11 @@ People have been playing this game for almost three months and it works well. **
 | Work | State |
 |---|---|
 | A–J: all the new content | **Built**, and checked by tests and in a real browser. Not played by hand yet |
-| Commit | On the branch `new-content`, not merged into `main` yet. Everything is committed and on GitHub. `~/underground-test` on the server doesn't have item 18 under "Next" yet |
-| Live game | Untouched. Still runs commit `44b0edc` |
+| Commit | Merged into `main` on 31 December 2026 (`a3a141c`) |
+| Live game | Runs `a3a141c` since 31 December 2026. The town isn't saved yet (no `data/map.json`), so a restart builds a new one |
 | Part 2: cleanup | On hold. Most of its step 1 (unreliable tests) is done |
 
-**Next:** the owner plays the test copy, says what to change, then decides on merging it into `main` and going live. The owner's next wishes are listed under "Next" in Part 1.
+**Next:** the owner and friends play it live and say what to change; decide whether to save the town.
 
 ## Rules
 

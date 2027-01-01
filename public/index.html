@@ -6611,7 +6611,6 @@
         applySettings();
       };
     }
-    document.getElementById('full-screen').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
     document.getElementById('leave-game').onclick = (e) => { // (asks once more; then it's as if you'd closed the page and come back)
       if (e.currentTarget.dataset.sure) return location.reload();
       e.currentTarget.dataset.sure = '1';

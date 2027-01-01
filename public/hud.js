@@ -7,6 +7,28 @@ const el$ = (id) => document.getElementById(id);
 function setHTML(el, html) { if (el.said !== html) { el.said = html; el.innerHTML = symHTML(html); } }
 const make = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
 
+// ---- full screen: a button in the main menu, and one at the top of the settings ------------------------------
+
+{
+  const inSettings = el$('full-screen'), inMenu = make('button', { type: 'button', id: 'menu-full' }), page = document.documentElement;
+  document.querySelector('#menu > nav').insertBefore(inMenu, el$('open-admin'));
+  el$('settings').querySelector('h3').after(inSettings);
+  const go = page.requestFullscreen ?? page.webkitRequestFullscreen, leave = document.exitFullscreen ?? document.webkitExitFullscreen; // (webkit…: older iPads)
+  const on = () => Boolean(document.fullscreenElement ?? document.webkitFullscreenElement);
+  const label = () => { for (const b of [inMenu, inSettings]) b.innerHTML = `${sym('full')}<b>${on() ? 'Leave full screen' : 'Full screen'}</b>`; };
+  const toggle = () => {
+    if (go) return void (on() ? leave.call(document) : go.call(page))?.catch?.(() => {});
+    tell('An iPhone only does this from the Home Screen: tap Share, then Add to Home Screen, and open the game from there', 9000);
+  };
+  inMenu.onclick = toggle;
+  addEventListener('load', () => { inSettings.onclick = toggle; });
+  for (const e of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(e, label);
+  label();
+  // Opened from an iPhone's Home Screen it fills the screen already (these ask for that).
+  for (const [name, content] of [['apple-mobile-web-app-capable', 'yes'], ['mobile-web-app-capable', 'yes'], ['apple-mobile-web-app-status-bar-style', 'black-translucent'], ['apple-mobile-web-app-title', 'Underground']]) document.head.append(make('meta', { name, content }));
+  if (navigator.standalone || (!go && matchMedia('(display-mode: standalone)').matches)) inMenu.hidden = inSettings.hidden = true;
+}
+
 // ---- messages: one style, one corner -----------------------------------------------------------------------
 
 const NOTES_MAX = 4;
