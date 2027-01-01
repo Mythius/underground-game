@@ -10,14 +10,44 @@ export const randRange = (min, max) => min + Math.random() * (max - min);
 
 export const round1 = (v) => Math.round(v * 10) / 10;
 
-/** Squared distance from point (x, y) to the segment (ax, ay)-(bx, by). */
-export const segmentDistSq = (ax, ay, bx, by, x, y) => {
+/** The point of the segment (ax, ay)-(bx, by) closest to (x, y). */
+export const closestOnSegment = (ax, ay, bx, by, x, y) => {
   const dx = bx - ax;
   const dy = by - ay;
   const lenSq = dx * dx + dy * dy;
   const t = lenSq ? clamp(((x - ax) * dx + (y - ay) * dy) / lenSq, 0, 1) : 0;
-  return distSq(x, y, ax + t * dx, ay + t * dy);
+  return { x: ax + t * dx, y: ay + t * dy };
 };
+
+/** Squared distance from point (x, y) to the segment (ax, ay)-(bx, by). */
+export const segmentDistSq = (ax, ay, bx, by, x, y) => {
+  const p = closestOnSegment(ax, ay, bx, by, x, y);
+  return distSq(x, y, p.x, p.y);
+};
+
+/**
+ * E uses what you're facing: how much further away something counts for being off to the side of `aim`, seen from
+ * (x, y). `spots` are the circles { x, y, r } it's made of. Nothing if you look straight at it, a little up to about 45° off
+ * it, and past that so much that it's only used if you aren't facing anything else (the closest, then).
+ * Keep in sync with unfaced() and rectSpots() in public/index.html.
+ */
+export function unfaced(x, y, aim, spots) {
+  let off = Math.PI;
+  for (const s of spots) {
+    const d = Math.hypot(s.x - x, s.y - y), r = s.r ?? 0;
+    if (d <= r) return 0; // (on top of it)
+    const a = Math.atan2(s.y - y, s.x - x) - aim;
+    off = Math.min(off, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - Math.asin(r / d));
+  }
+  return off < 0.8 ? Math.max(0, off) * 60 : 1000;
+}
+
+/** A rectangle (a door, a dumpster) as spots for unfaced(): the point of it closest to (x, y), and along its length. */
+export function rectSpots(o, x, y) {
+  const n = 4, thick = Math.min(o.w, o.h) / 2, out = [{ x: Math.min(Math.max(x, o.x), o.x + o.w), y: Math.min(Math.max(y, o.y), o.y + o.h) }];
+  for (let i = 0; i <= n; i++) out.push({ x: o.x + thick + ((o.w - 2 * thick) * i) / n, y: o.y + thick + ((o.h - 2 * thick) * i) / n, r: thick });
+  return out;
+}
 
 /**
  * Pushes circle `p` (with `x`, `y`) of radius r out of rectangle `rect`. Returns true if it moved.

@@ -9,7 +9,7 @@ People have been playing this game for almost three months and it works well. **
 | Work | State |
 |---|---|
 | A–J: all the new content | **Built**, and checked by tests and in a real browser. Not played by hand yet |
-| Commit | On the branch `new-content`, not merged into `main` yet. Billboards, bigger deep worlds, fading paint, the mountains, the minigames, talking and the casino aren't committed yet. Everything is in `~/underground-test` on the server |
+| Commit | On the branch `new-content`, not merged into `main` yet. Everything is committed and on GitHub. `~/underground-test` on the server doesn't have item 18 under "Next" yet |
 | Live game | Untouched. Still runs commit `44b0edc` |
 | Part 2: cleanup | On hold. Most of its step 1 (unreliable tests) is done |
 
@@ -135,7 +135,7 @@ The PC's own Node (18) is too old, but a portable Node 22.13 or newer runs the t
 - **Russian roulette,** in the back room, 2 to 6 at the table. The loser really dies and the last one left takes the pot. *Chosen:* you may spin the cylinder once, or walk out and lose your bet.
 - The house plays you as often as you like, however much you win (the owner's decision). *Chosen:* winnings are paid in cash. Leaving a running game loses the bet.
 
-## Next: asked for on 28 to 31 December 2026 (1 to 14 not started, 15 to 17 done)
+## Next: asked for on 28 to 31 December 2026 (1 to 14 not started, 15 to 18 done)
 
 The owner's list for later. Ask the open questions before building.
 
@@ -159,10 +159,18 @@ The owner's list for later. Ask the open questions before building.
     - **Also done on 31 December 2026:** point at your money to see what came in and went out (`src/game/ledger.js`), and E talks to every special character in the new talk box (`src/characters.js`, `src/game/talk.js`).
     - **Agreed for 15 to 17 (31 December 2026).** Build menu: a bar of same-size tiles above the hotbar, with tabs (machines, belts, storage, illegal), drawn symbols only; a machine, pallet or container opens its own small popup when clicked. Car builder (5 by 3): Lada, UAZ, Mercedes or KAMAZ, different materials for each, 1 minute for a Lada up to 4 for a KAMAZ; the finished car stands on it, is saved in your garage, and the dealer buys it. Scrapper: a 5 by 3 machine for your warehouse and a public crusher at the junkyard for a small fee; your own and abandoned cars give scrap, glass and a few normal parts, stolen ones more parts but contraband. Junkyard: an owner to talk to who trades scrap, parts and old cars; broken cars to buy cheap and fix with materials; a guard dog at night.
     - **Selling cars (owner, 31 December 2026):** the dealer only buys cars you bought or built; offering him a stolen one or one from the roadside fails and he calls the Militsiya. **Numbers I proposed (the owner didn't object):** materials (steel, parts, glass, plastic): Lada 8, 5, 4, 4; UAZ 14, 8, 4, 5; Mercedes 14, 16, 8, 12; KAMAZ 30, 22, 6, 12 (about two thirds of the dealer's price); the dealer pays about 80% of his price; scrapping always gives less than building costs; builder 12,000, scrapper 4,000; the free "Strip the car" button goes, and shacks may have a scrapper; one junkyard in a town; broken cars about 30% of the price; the dog can be fed to calm it.
+18. **Done on 31 December 2026:**
+    - **The trunk** is a row of smaller slots right of the hotbar, there whenever you drive; click or drag to move things either way. Q no longer opens anything in a car. On a phone its button opens it.
+    - **Unloader** (120 ₽, under Belts): a straight belt against a pallet, container or machine that pulls out only the good you pick. From a machine it takes finished goods, from any side.
+    - **Dragging belts:** hold the click and drag; the turns come by themselves, the price shows, and letting go puts them down (`planRun` in `src/game/warehouse.js`, mirrored by `planBeltRun` in `public/index.html`). Right click calls it off.
+    - **Scrolling** turns the belt, machine or furniture you're about to put down; otherwise it still changes hotbar slot.
+    - **E uses what you're facing** (`unfaced` in `src/utils/math.js` and `public/index.html`): a door, car, person or counter within about 45° of where you look comes before anything closer; facing none, the closest as before.
+    - **A second health bar** for the car you're in, under yours. (Yours no longer stands still while you're in a car.)
+    - **The money** no longer flashes when it changes, and the season timer on the Map page keeps to its own row.
 
 ## What was checked
 
-- **Tests:** 437 in all. They pass on the server and on the PC; see Part 2, step 1 for the few that still fail now and then.
+- **Tests:** 442 in all. They pass on the server and on the PC; see Part 2, step 1 for the few that still fail now and then.
 - **In Chrome, with one or two players:** diving, all four worlds, spray paint, posters, radio songs, voice (with a fake microphone), the shops, the minigames, talking, every casino game (memory, both kinds of roulette and poker between friends too), and a phone-sized screen.
 - **Load:** 40 bots in town used the same processor time and memory as the live version's code. With 20 players in one world, a step takes under 1 ms on average, of the 33 ms there is.
 

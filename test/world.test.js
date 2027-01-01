@@ -894,3 +894,32 @@ test("shoot one of the governor's guards from far off and he still comes for you
   assert.ok(Math.hypot(guard.x - p.x, guard.y - p.y) < start - 100, 'he comes after you');
   assert.ok(shot, 'and shoots back');
 });
+
+test('E uses what you are facing, not what is closest; facing nothing, the closest', async () => {
+  const { unfaced, rectSpots } = await import('../src/utils/math.js');
+  const { map } = validateMap({ width: 4000, height: 4000, buildings: [] });
+  const world = new World({ ...config.world, foodCount: 0, pickupStart: 0 }, config.player, config.weapons, map);
+  world.vehicles.clear();
+  const p = world.spawnPlayer('a');
+  const near = world.addVehicle('sedan', 2000, 2000 - 50, 0, null), far = world.addVehicle('sedan', 2000, 2000 + 65, 0, null); // above me, and a bit further below
+  let seq = 0;
+  const pressE = (aim) => {
+    if (p.vehicle) p.vehicle.driver = null;
+    p.vehicle = null;
+    Object.assign(p, { x: 2000, y: 2000, vx: 0, vy: 0 });
+    p.applyInput({ seq: ++seq, angle: 0, throttle: 0, aim, use: true });
+    world.step(1 / 30);
+    return p.vehicle;
+  };
+  assert.equal(pressE(Math.PI / 2), far, 'looking down');
+  assert.equal(pressE(-Math.PI / 2), near, 'looking up');
+  assert.equal(pressE(0), near, 'looking at neither: the closest');
+  // A locked one I'm looking at doesn't stop me getting into the one beside me.
+  far.police = true;
+  assert.equal(pressE(Math.PI / 2), near);
+  // The sum itself: straight at it is free, a bit off costs a little, away from it a lot; a long door counts all along it.
+  assert.equal(unfaced(0, 0, 0, [{ x: 50, y: 0, r: 10 }]), 0);
+  assert.ok(unfaced(0, 0, 0.6, [{ x: 50, y: 0, r: 10 }]) < 40);
+  assert.equal(unfaced(0, 0, Math.PI, [{ x: 50, y: 0, r: 10 }]), 1000);
+  assert.ok(unfaced(0, 0, Math.PI / 4, rectSpots({ x: -5, y: 40, w: 60, h: 10 }, 0, 0)) < 5);
+});

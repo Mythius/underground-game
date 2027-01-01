@@ -537,3 +537,89 @@ test('building a car costs less than he pays for it, and scrapping one gives bac
     assert.ok(worth(config.warehouses.scrapParts[type]) < worth(need) / 2, type);
   }
 });
+
+test('an unloader pulls only its chosen good out of a container, a pallet or a machine, and passes it on', () => {
+  const { world, wh, act } = town();
+  act({ action: 'buy' });
+  act({ action: 'place', kind: 'container', x: 3, y: 2, dir: E });
+  const box = wh.at(3, 2);
+  box.stock = { steel: 3, logs: 4 };
+  assert.equal(act({ action: 'place', kind: 'unloader', x: 4, y: 2, dir: E }), null);
+  assert.equal(wh.at(4, 2).filter, 'steel', 'set to something that is there to pull');
+  assert.equal(act({ action: 'configure', x: 4, y: 2, value: 'logs' }), null);
+  act({ action: 'place', kind: 'container', x: 5, y: 2, dir: E });
+  for (let i = 0; i < 30 * 6; i++) world.step(1 / 30);
+  assert.deepEqual(box.stock, { steel: 3 }, 'the steel stays');
+  assert.deepEqual(wh.at(5, 2).stock, { logs: 4 });
+  // Off the finished pallet, and out of the side of a machine: what it made, not what it's been given.
+  wh.dockOut.stock = { planks: 1, flour: 1 };
+  act({ action: 'place', kind: 'unloader', x: 8, y: 5, dir: N });
+  act({ action: 'configure', x: 8, y: 5, value: 'flour' });
+  act({ action: 'place', kind: 'saw', x: 6, y: 1, dir: E });
+  Object.assign(wh.at(6, 1), { in: { logs: 1 }, out: { planks: 1 } });
+  act({ action: 'place', kind: 'unloader', x: 6, y: 3, dir: S });
+  act({ action: 'configure', x: 6, y: 3, value: 'planks' });
+  wh.step(0.01);
+  assert.deepEqual(wh.dockOut.stock, { planks: 1 });
+  assert.equal(wh.at(8, 5).item.good, 'flour');
+  assert.equal(wh.at(6, 3).item.good, 'planks');
+  assert.equal(wh.at(6, 1).in.logs, 1);
+  // It's saved with the rest.
+  const saved = JSON.parse(JSON.stringify(wh.save()));
+  wh.load(saved);
+  assert.deepEqual([wh.at(4, 2).kind, wh.at(4, 2).filter], ['unloader', 'logs']);
+});
+
+test('only its own good gets onto an unloader from a belt', () => {
+  const { wh, act } = town();
+  act({ action: 'buy' });
+  act({ action: 'place', kind: 'belt', x: 3, y: 2, dir: E });
+  act({ action: 'place', kind: 'unloader', x: 4, y: 2, dir: E });
+  act({ action: 'configure', x: 4, y: 2, value: 'steel' });
+  for (const [good, there] of [['logs', undefined], ['steel', 'steel']]) {
+    wh.at(3, 2).item = { good, p: 1, from: E, to: E };
+    wh.step(0.01);
+    assert.equal(wh.at(4, 2).item?.good, there);
+  }
+});
+
+test('belts dragged over the floor turn the way they are dragged and carry goods to the end', () => {
+  const { world, wh, player, act } = town();
+  act({ action: 'buy' });
+  const bank = player.account.bank;
+  // East twice, north twice, east twice.
+  assert.equal(act({ action: 'run', x: 2, y: 4, path: '003300' }), null);
+  assert.deepEqual([[2, 4], [3, 4], [4, 4], [4, 3], [4, 2], [5, 2], [6, 2]].map(([x, y]) => [wh.at(x, y).kind, wh.at(x, y).dir]),
+    [['belt', E], ['belt', E], ['turnL', N], ['belt', N], ['turnR', E], ['belt', E], ['belt', E]]);
+  assert.equal(bank - player.account.bank, 7 * config.belts.belt.price);
+  // Going on from the end of it, downward: that belt turns to feed the new ones, for nothing.
+  assert.equal(act({ action: 'run', x: 6, y: 2, path: '11' }), null);
+  assert.deepEqual([wh.at(6, 2).kind, wh.at(6, 2).dir, wh.at(6, 4).kind, wh.at(6, 4).dir], ['turnR', S, 'belt', S]);
+  assert.equal(bank - player.account.bank, 9 * config.belts.belt.price);
+  act({ action: 'place', kind: 'container', x: 6, y: 5, dir: E });
+  wh.at(2, 4).item = { good: 'logs', p: 0, from: E, to: E };
+  for (let i = 0; i < 30 * 8; i++) world.step(1 / 30);
+  assert.deepEqual(wh.at(6, 5).stock, { logs: 1 }, 'all the way round to the container');
+});
+
+test('a dragged run leaves what is there alone, joins the belt pointing at its start, and costs nothing if it cannot be paid', () => {
+  const { wh, player, act } = town();
+  act({ action: 'buy' });
+  act({ action: 'place', kind: 'belt', x: 2, y: 2, dir: E });
+  act({ action: 'run', x: 3, y: 2, path: '1' });
+  assert.deepEqual([wh.at(3, 2).kind, wh.at(3, 2).dir], ['turnR', S], 'takes from the belt beside it');
+  act({ action: 'place', kind: 'container', x: 6, y: 1, dir: E });
+  act({ action: 'run', x: 5, y: 1, path: '00' });
+  assert.deepEqual([wh.at(5, 1).kind, wh.at(6, 1).kind, wh.at(7, 1).kind], ['belt', 'container', 'belt']);
+  // A belt in the middle of a line isn't turned away from it, and a path over itself is only paid for once.
+  act({ action: 'run', x: 2, y: 2, path: '3' });
+  assert.deepEqual([wh.at(2, 2).kind, wh.at(2, 2).dir], ['belt', E]);
+  const bank = player.account.bank;
+  act({ action: 'run', x: 6, y: 4, path: '3012' });
+  assert.equal(bank - player.account.bank, 4 * config.belts.belt.price);
+  player.account.bank = config.belts.belt.price;
+  const pieces = wh.pieces.size;
+  assert.equal(act({ action: 'run', x: 0, y: 4, path: '00' }), 'not_enough_bank');
+  assert.equal(wh.pieces.size, pieces);
+  assert.equal(act({ action: 'run', x: 6, y: 1, path: '0' }), 'blocked');
+});

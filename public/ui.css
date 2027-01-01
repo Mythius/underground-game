@@ -6,26 +6,27 @@
 img.ic { vertical-align: -.28em; }
 
 /* ---- strips: words on the picture ---- */
-#clock, #coins, #fuel-gauge, #jobhud, #storyhud, #prisonbar, #crimebar, #talkers, #next-ach, #maptip, #chat, #notes, #hint, #hp { font: 500 var(--fs)/1.3 var(--strip); }
+#clock, #coins, #fuel-gauge, #jobhud, #storyhud, #prisonbar, #crimebar, #talkers, #next-ach, #maptip, #chat, #notes, #hint, #hp, #carhp { font: 500 var(--fs)/1.3 var(--strip); }
 
 /* The map, and under it the time (the rest of it when it matters). */
 #minimap { position: fixed; left: 0; top: 0; z-index: 2; width: calc(184 * var(--u)); height: calc(184 * var(--u)); background: #5d6b78; border-bottom: calc(8 * var(--u)) solid var(--red); clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); cursor: pointer; }
 #maptip { position: fixed; z-index: 40; pointer-events: none; padding: .15em .7em; background: var(--ink); color: var(--cream); white-space: nowrap; transform: translate(12px, 10px); }
 #clock { position: fixed; left: 0; top: calc(198 * var(--u)); z-index: 2; pointer-events: none; text-align: left; color: var(--cream); }
 #clock b { display: block; width: max-content; padding: .12em 1.3em .16em .8em; background: var(--ink); clip-path: var(--slant); font-weight: 600; }
-#clock span { display: block; width: max-content; padding: .2em 1.6em .3em .95em; background: rgba(29, 21, 18, .8); clip-path: polygon(0 0, 100% 0, calc(100% - 10 * var(--u)) 100%, 0 100%); font-size: .84em; white-space: pre-line; transition: opacity .4s; }
+#clock span { display: block; width: max-content; padding: .2em 1.6em .3em .95em; background: rgba(29, 21, 18, .8); clip-path: polygon(0 0, 100% 0, calc(100% - 10 * var(--u)) 100%, 0 100%); font-size: .84em; white-space: pre; transition: opacity .4s; }
 #clock.brief span { opacity: 0; }
 
 /* Health and money, from the left edge. */
 #vitals { position: fixed; left: 0; bottom: calc(24 * var(--u)); z-index: 3; display: grid; gap: calc(5 * var(--u)); justify-items: start; pointer-events: none; }
 #vitals > div { transition: transform .22s ease-out; }
 #vitals > .off { transform: translateX(-105%); }
-#hp { display: flex; align-items: center; gap: .55em; padding: .42em 1.7em .42em 1.1em; background: var(--red); color: var(--cream); clip-path: var(--slant); }
-#hp > .sym { font-size: 1.35em; }
-#hp > span { width: calc(200 * var(--u)); height: calc(18 * var(--u)); background: #5d110d; transform: skewX(-20deg); }
-#hp > span i { display: block; height: 100%; width: 100%; background: var(--cream); transition: width .2s; }
-#hp b { min-width: 1.8em; font-weight: 700; font-variant-numeric: tabular-nums; }
-#hp.low { animation: low .7s infinite alternate; }
+:is(#hp, #carhp) { display: flex; align-items: center; gap: .55em; padding: .42em 1.7em .42em 1.1em; background: var(--red); color: var(--cream); clip-path: var(--slant); }
+:is(#hp, #carhp) > .sym { font-size: 1.35em; }
+:is(#hp, #carhp) > span { width: calc(200 * var(--u)); height: calc(18 * var(--u)); background: #5d110d; transform: skewX(-20deg); }
+:is(#hp, #carhp) > span i { display: block; height: 100%; width: 100%; background: var(--cream); transition: width .2s; }
+:is(#hp, #carhp) b { min-width: 1.8em; font-weight: 700; font-variant-numeric: tabular-nums; }
+:is(#hp, #carhp).low { animation: low .7s infinite alternate; }
+#carhp { background: var(--ink); } #carhp[hidden] { display: none; } #carhp > span { background: #4a3a30; } #carhp > span i { background: var(--gold); }
 @keyframes low { to { background: #e2412f; } }
 /* My money: always there, top right. */
 #coins { position: fixed; right: 0; top: calc(12 * var(--u)); z-index: 13; cursor: default; display: flex; gap: 1.1em; padding: .18em 1em .22em 1.7em; background: var(--cream); color: var(--ink); clip-path: var(--back); font-weight: 700; font-size: calc(var(--fs) * 1.15); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -67,7 +68,17 @@ body:is(.trading, .reading) :is(#vitals, #next-ach) { opacity: 0; pointer-events
 #paintbar .nib { margin-left: .1rem; }
 #paintbar .nib i { display: block; border-radius: 50%; background: var(--cream); }
 
-/* The dashboard, and the trunk. */
+/* The dashboard, and the trunk: smaller slots, right of the hotbar's five. */
+#trunk { position: fixed; left: calc(50% + 2.5 * (max(40px, 54 * var(--u)) + 4 * var(--u)) + 8 * var(--u)); bottom: calc(12 * var(--u)); z-index: 3; display: flex; align-items: center; gap: calc(3 * var(--u)); color: var(--cream); }
+#trunk[hidden] { display: none; }
+#trunk > span { display: grid; } #trunk > span img { width: max(22px, calc(26 * var(--u))); height: auto; filter: drop-shadow(0 1px 1px #000); }
+#trunk .cell { position: relative; box-sizing: border-box; flex: none; width: calc(34 * var(--u)); height: calc(34 * var(--u)); padding: 0; border: 0; display: grid; place-items: center; background: rgba(29, 21, 18, .88); color: var(--cream); font: 700 calc(var(--fs) * .7)/1 var(--strip); cursor: pointer; transform: skewX(-9deg); }
+#trunk .cell > * { transform: skewX(9deg); }
+#trunk .cell:disabled { pointer-events: none; } /* (so what's dropped on an empty one lands on the trunk: a disabled button swallows it) */
+#trunk .cell:hover:not(:disabled) { background: var(--red); }
+#trunk .icon { display: grid; place-items: center; width: 100%; height: 100%; } #trunk .icon > * { width: 76% !important; height: 76% !important; object-fit: contain; }
+#trunk .qty { position: absolute; right: .25em; top: auto; bottom: .15em; font-variant-numeric: tabular-nums; text-shadow: 0 1px 2px #000; }
+body:has(#trunk:not([hidden])) #hint { bottom: calc(76 * var(--u)); }
 #fuel-gauge { position: fixed; left: 50%; bottom: calc(12 * var(--u) + max(40px, 54 * var(--u)) + 7 * var(--u)); transform: translateX(-50%); z-index: 2; display: flex; gap: 1.2em; max-width: 92vw; padding: .22em 1.6em .26em; background: rgba(29, 21, 18, .88); color: var(--cream); clip-path: polygon(calc(14 * var(--u)) 0, 100% 0, calc(100% - 14 * var(--u)) 100%, 0 100%); white-space: nowrap; font-variant-numeric: tabular-nums; }
 #fuel-gauge span { overflow: hidden; text-overflow: ellipsis; max-width: 17em; }
 #fuel-gauge .low { color: #ff8a6b; }
@@ -194,7 +205,7 @@ body.trading :is(#minimap, #clock, #vitals, #chat, #stamina, #hint, #jobhud) { o
 #wh .run { position: relative; padding: .15em .7em; background: var(--sand); overflow: hidden; } #wh .run i { position: absolute; inset: 0 auto 0 0; background: rgba(184, 36, 26, .35); } #wh .run span { position: relative; font-weight: 600; font-size: .92em; }
 #wh .acts { display: flex; gap: .3em; margin-top: .6em; } #wh > .small:not(.flow) { max-height: calc(300 * var(--u)); overflow-y: auto; }
 /* The build bar, over the hotbar. */
-#build { position: fixed; left: 50%; bottom: calc(12 * var(--u) + max(40px, 54 * var(--u)) + 12 * var(--u)); transform: translateX(-50%); z-index: 4; width: max-content; min-width: min(calc(700 * var(--u)), calc(100vw - 1rem)); max-width: min(calc(980 * var(--u)), calc(100vw - 1rem)); font: 400 var(--fs)/1.35 var(--strip); color: var(--cream); }
+#build { position: fixed; left: 50%; bottom: calc(12 * var(--u) + max(40px, 54 * var(--u)) + 12 * var(--u)); transform: translateX(-50%); z-index: 4; width: max-content; min-width: min(calc(812 * var(--u)), calc(100vw - 1rem)); max-width: min(calc(980 * var(--u)), calc(100vw - 1rem)); font: 400 var(--fs)/1.35 var(--strip); color: var(--cream); }
 #build button { font: 600 1em/1 var(--strip); border: 0; cursor: pointer; }
 #build .about { width: fit-content; max-width: 100%; box-sizing: border-box; margin: 0 auto calc(6 * var(--u)); padding: .3em .9em; background: rgba(29, 21, 18, .88); text-align: center; } #build .about b { color: var(--gold); font-weight: 600; } #build .how { color: var(--sand); } #build .about .icon { display: inline-grid; }
 #build kbd { font: 700 .95em/1.3 var(--strip); padding: 0 .4em; background: var(--red); }
@@ -208,9 +219,9 @@ body.building :is(#fuel-gauge, #hint, #talkers, #stamina, #next-ach) { display: 
 .room { display: flex; align-items: center; justify-content: space-between; gap: .6em; margin: .25em 0; } .room button { flex: none; }
 .buyrow { display: flex; gap: .4em; } .buyrow button { flex: 1; }
 
-/* Popups over the hotbar: a body, a cabinet, my cars, the trunk. */
-#bodypanel, #furnishpanel, #garagepanel, #trunk { left: 50%; bottom: calc(92 * var(--u)); width: max(290px, calc(470 * var(--u))); margin-left: calc(max(290px, 470 * var(--u)) / -2); max-height: 62vh; }
-body.trading :is(#furnishpanel, #trunk) { left: calc(50vw - 590 * var(--u)); top: calc(44 * var(--u)); bottom: auto; width: calc(600 * var(--u)); margin: 0; max-height: calc(100vh - 88 * var(--u)); }
+/* Popups over the hotbar: a body, a cabinet, my cars. */
+#bodypanel, #furnishpanel, #garagepanel { left: 50%; bottom: calc(92 * var(--u)); width: max(290px, calc(470 * var(--u))); margin-left: calc(max(290px, 470 * var(--u)) / -2); max-height: 62vh; }
+body.trading #furnishpanel { left: calc(50vw - 590 * var(--u)); top: calc(44 * var(--u)); bottom: auto; width: calc(600 * var(--u)); margin: 0; max-height: calc(100vh - 88 * var(--u)); }
 #furnishpanel .ovenrow { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .6em; margin-bottom: .6em; }
 #garagepanel .car { display: flex; align-items: center; gap: .6em; padding: .25em 0; border-top: 1px solid var(--rule); } #garagepanel .car .name { flex: 1; font-weight: 600; }
 #garagepanel .swatch { width: 1.5em; height: 1.1em; clip-path: polygon(20% 0, 100% 0, 80% 100%, 0 100%); }
@@ -242,7 +253,7 @@ body.gaming #corner { top: auto; bottom: calc(20 * var(--u)); } body.gaming :is(
 #page-map { display: grid; grid-template-columns: auto 1fr; gap: calc(24 * var(--u)); align-items: start; }
 body.nomap #minimap:not(.expanded) { display: none; }
 #minimap.expanded { position: static; width: min(calc(560 * var(--u)), calc(100vh - 190 * var(--u)), 78vw); height: min(calc(560 * var(--u)), calc(100vh - 190 * var(--u)), 78vw); border: 0; clip-path: none; cursor: default; }
-#map-clock { font-weight: 600; white-space: pre-line; } #map-clock b { display: block; font-size: 1.9em; color: var(--red); } #map-clock span { font-weight: 400; }
+#map-clock { font-weight: 600; white-space: pre; } #map-clock b { display: block; font-size: 1.9em; color: var(--red); } #map-clock span { font-weight: 400; }
 #map-key { margin: 1em 0 0; padding: 0; list-style: none; columns: 1; font-size: .92em; } #map-key li { display: flex; gap: .55em; align-items: center; padding: .08em 0; } #map-key .sym { color: var(--red); font-size: 1.15em; }
 .job { display: flex; align-items: center; justify-content: space-between; gap: 1em; } .job.mine { box-shadow: inset calc(6 * var(--u)) 0 0 var(--red); } .job .pay { color: var(--red); font-weight: 700; } .job > :last-child { flex: none; }
 #achpanel { display: grid; grid-template-columns: 1fr 1fr; gap: calc(6 * var(--u)); } #achpanel > div:first-child { grid-column: 1 / -1; } #achpanel .close { display: none; }
@@ -289,17 +300,19 @@ body.touch #minimap:not(.expanded) { width: 104px; height: 104px; } body.touch #
 body.touch :is(#clock span, #next-ach), body.touch:is(.trading, .reading) #touch-buttons { display: none; } body.touch #vitals { top: 9.4rem; bottom: auto; } body.touch #chat { left: 112px; top: 2.7rem; bottom: auto; width: min(250px, calc(100vw - 15rem)); } body.touch #chat.open { z-index: 13; } body.touch #chat-log { max-height: 20vh; }
 body.touch:not(.trading) #coins { right: 54px; } body.touch #corner { top: calc(12 * var(--u)); } body.touch #side-btn { min-width: 48px; min-height: 44px; } body.touch #talk { bottom: auto; top: 3.2rem; } body.touch #skill { left: 50%; top: 3.4rem; transform: translateX(-50%); } body.touch #prisonbar { top: auto; bottom: 8.5rem; }
 body.touch #paintbar { bottom: calc(5.4rem + env(safe-area-inset-bottom)); } body.touch #paintbar button { width: 2rem; height: 2rem; }
-body.touch :is(#bodypanel, #furnishpanel, #garagepanel, #trunk) { bottom: 4.6rem; }
+body.touch :is(#bodypanel, #furnishpanel, #garagepanel) { bottom: 4.6rem; }
+body.touch #trunk { left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom) + max(40px, 54 * var(--u)) + 2em); transform: translateX(-50%); width: max-content; max-width: 96vw; flex-wrap: wrap; } body.touch #trunk .cell { width: 44px; height: 44px; touch-action: none; }
 @media (max-width: 700px) and (orientation: portrait) {
+  body.touch #trunk { left: .4rem; transform: none; max-width: calc(100vw - 6.2rem); } body.touch #trunk .cell { width: 38px; height: 38px; }
   #build header span span { display: none; } #build .tiles { grid-template-columns: repeat(auto-fit, 62px); max-height: 30vh; overflow-y: auto; }
-  .sheet.theirs, body.trading :is(#furnishpanel, #trunk) { left: 0; right: 0; top: 0; width: auto; max-height: 56vh; } #yours { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 42vh; }
+  .sheet.theirs, body.trading #furnishpanel { left: 0; right: 0; top: 0; width: auto; max-height: 56vh; } #yours { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 42vh; }
   #side > nav { right: 0; bottom: auto; width: auto; height: auto; padding: 0; grid-auto-flow: column; clip-path: none; } #side > nav button { height: 50px; padding: 0; justify-content: center; font-size: 22px; }
   #side-sheet { left: 0; right: 0; top: 50px; bottom: 0; max-height: none; width: auto; max-width: none; clip-path: none; } #side-sheet > header { padding: .4rem 1rem; } #side-pages { padding: .4rem 1rem 1.2rem; }
   body.reading #coins { display: none; } body.reading #corner { top: auto; bottom: 1rem; max-width: 80vw; } body.reading .told { background: var(--ink); color: var(--cream); }
   #page-map, #page-team, #achpanel, #crew, #keys, #settings { grid-template-columns: 1fr; } #talk .say { grid-template-columns: 1fr; } #jobhud, #storyhud { top: 9rem; max-width: 94vw; } #map-key { columns: 2; }
 }
 @media (max-height: 520px) and (orientation: landscape) { #side > nav { padding-top: 0; } #side > nav button { height: calc(100vh / 9); font-size: 22px; } #page-map { grid-template-columns: auto 1fr; } }
-@media (prefers-reduced-motion: reduce) { .sheet, #yours, #side > nav, #side-sheet, #pop button, .told, #hp.low, #side-btn.ping { animation: none; } #vitals > div, .slot, #next-ach { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .sheet, #yours, #side > nav, #side-sheet, #pop button, .told, :is(#hp, #carhp).low, #side-btn.ping { animation: none; } #vitals > div, .slot, #next-ach { transition: none; } }
 @media (hover: none) { #pop b { display: block; } }
 .needs { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .3rem; font-weight: 700; }
 .needs img { vertical-align: middle; }

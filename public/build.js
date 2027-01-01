@@ -3,13 +3,14 @@
 
 const TABS = [['make', 'factory', 'Machines'], ['belts', 'right', 'Belts'], ['store', 'crate', 'Storage'], ['illegal', 'mask', 'Illegal']];
 const BUILD_WORDS = {
-  belt: 'Carries goods forward: in at the back, out of the front.',
+  belt: 'Carries goods forward. Hold the click and drag to lay a whole run.',
   turnL: 'A belt that turns left.',
   turnR: 'A belt that turns right.',
   merger: 'Takes goods from behind and both sides, and sends them out of the front.',
   splitter: 'Deals goods out left, forward and right in turn.',
   filter: 'Its chosen good goes left and right. Everything else goes straight on.',
   invfilter: 'Its chosen good goes straight on. Everything else goes left and right.',
+  unloader: 'Pulls one good out of the pallet, container or machine behind it, and leaves the rest.',
   container: 'Holds goods. Belts feed it from any side, belts leading away empty it.',
   carbuilder: 'Builds a real car to drive or sell.',
   scrapper: 'Takes apart the car parked on it.',
@@ -98,7 +99,7 @@ function renderBuildBar(l) {
   if (!inside) words.textContent = 'Walk inside to build.';
   else if (d) {
     words.innerHTML = `<b>${escapeHTML(d.name)}</b> ${BUILD_WORDS[wh.tool] ?? ''} ${(d.recipes ?? []).filter((r) => !whRecipe(r)?.vehicle).map((r) => recipePics(whRecipe(r))).join(' ')}${d.w ? ` <span>${d.w} by ${d.h} tiles.</span>` : ''}
-      <span class="how">${touchMode ? '' : '<kbd>R</kbd> turns it, <kbd>right-click</kbd> takes one away for a full refund.'}</span>`;
+      <span class="how">${touchMode ? '' : '<kbd>R</kbd> or scrolling turns it, <kbd>right-click</kbd> takes one away for a full refund.'}</span>`;
     if (touchMode) words.append(iconButton('turn', 'Turn it', () => { wh.dir = (wh.dir + 1) % 4; }));
   } else words.textContent = l.pieces.length > 2 ? 'Pick something to place, or click a machine on the floor to set it up.' : 'Pick something to place. Goods start at the pallet marked IN and end at OUT.';
   buildEl.replaceChildren(words, head, tiles(list));
@@ -124,7 +125,7 @@ function renderPiece(l) {
   if (sel.kind === 'scrapper') scrapperParts(parts, note, car, m, progress, sel, at);
   else if (machine) machineParts(parts, note, machine, sel, m, progress, at);
   else if (store) storeParts(parts, note, sel, m, at);
-  else if (sel.kind === 'filter' || sel.kind === 'invfilter') {
+  else if (['filter', 'invfilter', 'unloader'].includes(sel.kind)) {
     note(BUILD_WORDS[sel.kind]);
     const box = tiles(Object.keys(econ.goods).map((g) => ({ pic: iconHTML(g, 30), name: goodName(g), on: g === sel.filter, onclick: () => whSend('configure', { ...at, value: g }) })));
     box.classList.add('small');

@@ -14,7 +14,7 @@
 // close by (spotRange) with nothing in the way. E takes one up (yours or not); a bullet sets it off. They go
 // goneSec after their owner logs off.
 import { config } from '../config.js';
-import { clamp, pushCircleOutOfRect, segmentDistSq, segmentRectHit } from '../utils/math.js';
+import { clamp, closestOnSegment, pushCircleOutOfRect, segmentDistSq, segmentRectHit, unfaced } from '../utils/math.js';
 import { Bullet, makeWeapon } from './entities.js';
 import { vehicleCircles } from './vehicles.js';
 
@@ -190,12 +190,14 @@ export class Ordnance {
     return t.kind === 'mine' ? Math.hypot(t.x - x, t.y - y) : Math.sqrt(segmentDistSq(t.ax, t.ay, t.bx, t.by, x, y));
   }
 
-  /** The trap p could take up with E: the nearest within reach that they can see. { trap, dist } or null. */
+  /** The trap p could take up with E: of those within reach that they can see, the one they're facing, or the nearest. { trap, dist (with what's added for not facing it) } or null. */
   near(p) {
     let best = null;
     for (const t of this.traps) {
-      const dist = this.#distance(t, p.x, p.y) - p.radius;
-      if (dist < config.ordnance.takeReach && (!best || dist < best.dist) && this.#canSee(t, p)) best = { trap: t, dist };
+      const away = this.#distance(t, p.x, p.y) - p.radius;
+      if (away >= config.ordnance.takeReach) continue;
+      const dist = away + unfaced(p.x, p.y, p.input.aim, [t.kind === 'mine' ? { x: t.x, y: t.y, r: 10 } : closestOnSegment(t.ax, t.ay, t.bx, t.by, p.x, p.y)]);
+      if ((!best || dist < best.dist) && this.#canSee(t, p)) best = { trap: t, dist };
     }
     return best;
   }

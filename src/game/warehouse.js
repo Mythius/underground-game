@@ -18,6 +18,8 @@ import { hotbarOf } from './cargo.js';
 //            something can take them; a way that's full at the time is skipped)
 //   filter   takes from behind;                    everything else goes forward, its chosen good left and right in turn
 //   invfilter takes from behind;                   the opposite: its chosen good goes forward, everything else left and right
+//   unloader pulls its chosen good, and nothing else, out of the pallet, container or machine behind it (a
+//            machine's finished goods, from any side of it), and passes it forward like a belt
 // Each item remembers the way it came in (`from`) and, on a splitter or filter, the way it's going out
 // (`to`, picked as it comes in) — so the client can draw it flowing from that side, through the middle,
 // and out the other.
@@ -63,6 +65,15 @@ export function tilesOf(kind, dir = 0) {
   if (!m) return kind?.startsWith('dock') ? [2, 2] : [1, 1];
   const w = m.w ?? 2, h = m.h ?? 2;
   return turn(dir, 0) % 2 ? [h, w] : [w, h];
+}
+/** Kinds that sort by a chosen good (`filter`). */
+const SORTS = new Set(['filter', 'invfilter', 'unloader']);
+/** The way goods are moving as they come into a belt piece of `kind` facing `dir`. */
+const wayIn = (kind, dir) => (kind === 'turnL' ? turn(dir, 1) : kind === 'turnR' ? turn(dir, -1) : dir);
+/** The plain belt piece that takes goods moving `m` and sends them out moving `out` (null: straight back isn't a way). */
+function beltFor(m, out) {
+  if (m === out) return 'belt';
+  return out === turn(m, -1) ? 'turnL' : out === turn(m, 1) ? 'turnR' : null;
 }
 /** The most of one input a machine's slot holds by hand. */
 const slotMax = (recipe, good) => Math.max(config.warehouses.machineSlot, recipe.in[good]);
@@ -168,11 +179,60 @@ export class Warehouse {
     const [w, h] = tilesOf(kind, dir);
     const piece = { id: this.nextPieceId++, kind, x, y, dir: turn(dir, 0), w, h, item: null, alt: 0 };
     if (machine) Object.assign(piece, { recipe: machine.recipes[0] ?? null, job: null, in: {}, out: {}, progress: 0, emitTimer: 0, next: 0 });
-    if (kind === 'filter' || kind === 'invfilter') piece.filter = Object.keys(config.goods)[0];
+    if (SORTS.has(kind)) piece.filter = Object.keys(config.goods)[0];
+    if (kind === 'unloader') piece.filter = Object.keys(this.#behind(piece) ?? {}).find((g) => config.goods[g]) ?? piece.filter; // (something that's there to pull)
     if (kind === 'container') Object.assign(piece, { stock: {}, emitTimer: 0, next: 0 });
     this.#put(piece);
     this.version++;
     return null;
+  }
+
+  /**
+   * A run of belts dragged over the floor: from (x, y) one tile at a time the ways in `path` ('0011': twice
+   * east, twice south), each belt or turn facing the way the run goes. Tiles with something on them are left
+   * alone, except that a belt the run starts on, with nothing in front of it, turns to feed it. Returns
+   * [{ piece | null (a new one), kind, x, y, dir }], which run() puts down.
+   */
+  planRun(x, y, path) {
+    const ways = [...path].map(Number), out = [];
+    for (let i = 0; i <= ways.length; i++) {
+      if (i) { x += DIRS[ways[i - 1]][0]; y += DIRS[ways[i - 1]][1]; }
+      const there = this.at(x, y), dir = ways[i] ?? ways[i - 1];
+      if (there === undefined) break; // off the floor
+      if (there) {
+        if (i || !['belt', 'turnL', 'turnR'].includes(there.kind)) continue;
+        const ahead = this.at(x + DIRS[there.dir][0], y + DIRS[there.dir][1]);
+        const next = this.at(x + DIRS[dir][0], y + DIRS[dir][1]), kind = beltFor(wayIn(there.kind, there.dir), dir);
+        if (!ahead && next === null && kind && there.dir !== dir) out.push({ piece: there, kind, x, y, dir });
+        continue;
+      }
+      let m = ways[i - 1];
+      if (m === undefined) { // the first: whatever already points at it feeds it
+        m = [dir, turn(dir, 1), turn(dir, -1)].find((d) => {
+          const from = this.at(x - DIRS[d][0], y - DIRS[d][1]);
+          return from && from.dir === d && from.kind !== 'container' && !from.kind.startsWith('dock');
+        }) ?? dir;
+      }
+      const kind = beltFor(m, dir);
+      if (kind && !out.some((b) => b.x === x && b.y === y) && this.canPlace(kind, x, y, dir)) out.push({ piece: null, kind, x, y, dir });
+    }
+    return out;
+  }
+
+  /** Puts a planned run down (already paid for). */
+  run(plan) {
+    for (const { piece, kind, x, y, dir } of plan) {
+      if (!piece) { this.place(kind, x, y, dir); continue; }
+      Object.assign(piece, { kind, dir });
+      if (piece.item) piece.item.to = dir;
+    }
+    this.version++;
+  }
+
+  /** What an unloader can pull from: the goods on the pallet or in the container behind it, or a machine's finished ones. */
+  #behind(piece) {
+    const [dx, dy] = DIRS[piece.dir], from = this.at(piece.x - dx, piece.y - dy);
+    return from?.stock ?? from?.out ?? null;
   }
 
   /** Takes a piece away; returns it (its contents are lost), or an error code. */
@@ -215,7 +275,7 @@ export class Warehouse {
         if (back > 0) holder.add(good, back);
         if (qty - back > 0) add(piece.out, good, qty - back);
       }
-    } else if (piece.kind === 'filter' || piece.kind === 'invfilter') {
+    } else if (SORTS.has(piece.kind)) {
       if (!config.goods[value]) return 'unknown';
       piece.filter = value;
     } else return 'unknown';
@@ -237,7 +297,13 @@ export class Warehouse {
           this.#emit(piece, piece.stock, this.#around(piece));
         }
       } else if (piece.w === 1) {
-        if (!piece.item) continue;
+        if (!piece.item) {
+          const bag = piece.kind === 'unloader' && this.#behind(piece);
+          if (!bag || !(bag[piece.filter] >= 1)) continue;
+          add(bag, piece.filter, -1);
+          piece.item = { good: piece.filter, p: 0, from: piece.dir, to: piece.dir };
+          continue;
+        }
         piece.item.p = Math.min(1, piece.item.p + beltSpeed * dt);
         if (piece.item.p >= 1) this.#forward(piece);
       } else if (piece.kind === 'dockIn') {
@@ -313,14 +379,15 @@ export class Warehouse {
     const target = this.at(x, y);
     if (!target) return false;
     if (target.kind === 'container' || target.kind === 'dockOut') return true;
-    if (target.w === 1) return this.#entersFrom(target, m);
+    if (target.w === 1) return this.#entersFrom(target, m, good);
     if (target.kind === 'dockIn') return false;
     return m === target.dir && Boolean(recipeOf(target.recipe)?.in[good]);
   }
 
-  /** Does belt piece `target` take items moving in direction m (into it)? */
-  #entersFrom(target, m) {
+  /** Does belt piece `target` take `good` moving in direction m (into it)? */
+  #entersFrom(target, m, good) {
     const d = target.dir;
+    if (target.kind === 'unloader') return m === d && good === target.filter; // (a belt can run into one too: only its good gets on)
     if (target.kind === 'turnL') return m === turn(d, 1);
     if (target.kind === 'turnR') return m === turn(d, -1);
     if (target.kind === 'merger') return m !== turn(d, 2); // from behind or either side
@@ -337,7 +404,7 @@ export class Warehouse {
       return true;
     }
     if (target.w === 1) {
-      if (target.item || !this.#entersFrom(target, m)) return false;
+      if (target.item || !this.#entersFrom(target, m, good)) return false;
       target.item = { good, p: 0, from: m };
       target.item.to = this.#plan(target, good);
       return true;
@@ -751,6 +818,17 @@ export class Warehouses {
         if (account.bank < price) return 'not_enough_bank';
         const error = w.place(msg.kind, x, y, msg.dir | 0);
         if (error) return error;
+        account.bank -= price;
+        w.spent += price;
+        this.world.onBankChange?.(account);
+        return null;
+      }
+      if (msg.action === 'run') { // belts dragged over the floor: all of it, or none if it costs too much
+        const plan = w.planRun(x, y, msg.path);
+        if (!plan.length) return 'blocked';
+        const price = plan.reduce((sum, b) => sum + Warehouse.price(b.kind) - (b.piece ? Warehouse.price(b.piece.kind) : 0), 0);
+        if (account.bank < price) return 'not_enough_bank';
+        w.run(plan);
         account.bank -= price;
         w.spent += price;
         this.world.onBankChange?.(account);

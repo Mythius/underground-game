@@ -60,13 +60,12 @@ function slotAbout(w) {
 // ---- yours: beside a shop, a market, the bank or a cabinet --------------------------------------------------------
 
 let yoursPick = null, yoursKey = '';
-/** Who I'm trading with: 'shop', 'bank', 'place', 'trunk', 'cabinet', or null. */
+/** Who I'm trading with: 'shop', 'bank', 'place', 'cabinet', or null. */
 function trading() {
   if (!playing) return null;
   if (!shopEl.hidden) return 'shop';
   if (!bankEl.hidden) return 'bank';
   if (econ.open?.data) return 'place';
-  if (trunkOpen) return 'trunk';
   if (furnOpen && STORAGE.has(furnOpen[1]) && cabinetView?.[0] === furnOpen[0]) return 'cabinet';
   return null;
 }
@@ -90,7 +89,6 @@ function buyersFor(mode) {
 }
 /** Close whatever I'm trading with (the cross on "Yours": a phone has no Esc). */
 function stopTrading() {
-  if (trunkOpen) toggleTrunk();
   closeShop(); closeBank(); closePlace(); closeFurnish();
   renderYours();
 }
@@ -107,10 +105,10 @@ function renderYours() {
   const repick = (id) => { yoursPick = yoursPick === id ? null : id; renderYours(); };
   if (mode === 'bank') {
     parts.push(make('p', { className: 'note', textContent: 'Cash you carry drops when you die. The bank keeps it.' }), button('Put it all in the bank', () => bankRequest('deposit', coins), { disabled: coins < 1, cls: 'big go' }));
-  } else if (mode === 'cabinet' || mode === 'trunk') {
-    const put = (slot) => send(mode === 'trunk' ? { t: 'trunk', id: econ.trunk[0], action: 'put', slot } : { t: 'furnish', action: 'put', id: furnOpen[0], slot });
+  } else if (mode === 'cabinet') {
+    const put = (slot) => send({ t: 'furnish', action: 'put', id: furnOpen[0], slot });
     parts.push(tiles(inv.map((w, i) => w && { ...slotAbout(w), onclick: () => put(i) }).filter(Boolean)));
-    parts.push(make('p', { className: 'note', textContent: inv.some(Boolean) ? (furnOpen?.[1] === 'oven' && mode === 'cabinet' ? 'Click your flour to put it in.' : 'Click a thing to put it in.') : 'You carry nothing.' }));
+    parts.push(make('p', { className: 'note', textContent: inv.some(Boolean) ? (furnOpen?.[1] === 'oven' ? 'Click your flour to put it in.' : 'Click a thing to put it in.') : 'You carry nothing.' }));
   } else {
     const goods = Object.entries(allGoods()).sort((a, b) => Boolean(buyers[b[0]]) - Boolean(buyers[a[0]]));
     const list = goods.map(([g, q]) => ({ pic: iconHTML(g, 46), name: econ.goods[g]?.name ?? g, qty: `×${q}`, price: buyers[g] ? money(buyers[g].price) + trendMark(buyers[g].trend ?? 0) : '', dim: !buyers[g], on: yoursPick === g, onclick: () => repick(g) }));
@@ -173,7 +171,7 @@ el$('side').addEventListener('click', (e) => { if (e.target.closest('button')) e
 /** The pages that follow the game while they're open. */
 function sideFrame() {
   if (sidePage === 'map') {
-    setHTML(el$('map-clock'), clockEl.said ?? '');
+    setHTML(el$('map-clock'), (clockEl.said ?? '').replace(/, (\S)(?=\S* (in|is) )/, (_, c) => `\n${c.toUpperCase()}`)); // (the season on a row of its own, so it never wraps back and forth as the time runs down)
     const kinds = new Map();
     for (const [, , b] of mapIconsDrawn) { const s = mapSymbol(b), name = mapIconName(b).replace(/^\S+\s/, ''); if (s && !kinds.has(name)) kinds.set(name, s); }
     setHTML(el$('map-key'), [...kinds].slice(0, 18).map(([name, s]) => `<li>${sym(s)}<span>${escapeHTML(name)}</span></li>`).join(''));
@@ -212,8 +210,8 @@ function sideFrame() {
 
 // Every key, for the menu's page of them. The ones that matter come up by themselves the first few times (below).
 const KEYS = {
-  'On foot': [['WASD', 'Walk'], ['Shift', 'Run'], ['E', 'Use, talk, open, eat'], ['Click', 'Shoot, swing, work, throw'], ['R', 'Reload, or turn furniture'], ['F', 'Rob, pick a lock or a pocket, carry a body'], ['1 – 5', 'What’s in your hand'], ['Q', 'Drop it'], ['X', 'Hold to drop 500 ₽'], ['C', 'Torch, underground'], ['P', 'Pet a cat'], ['G', 'Bribe a checkpoint']],
-  'In a car': [['WASD', 'Drive'], ['Shift', 'Drift'], ['Space', 'Vodka boost'], ['Q', 'Trunk'], ['C', 'Lights'], ['V', 'Radio, again for your own songs'], ['N', 'Next song'], ['H', 'Siren of a Militsiya car']],
+  'On foot': [['WASD', 'Walk'], ['Shift', 'Run'], ['E', 'Use, talk to or open what you’re facing, or eat'], ['Click', 'Shoot, swing, work, throw'], ['R', 'Reload, or turn what you’re placing'], ['Scroll', 'Next thing in your hand, or turn what you’re placing'], ['F', 'Rob, pick a lock or a pocket, carry a body'], ['1 – 5', 'What’s in your hand'], ['Q', 'Drop it'], ['X', 'Hold to drop 500 ₽'], ['C', 'Torch, underground'], ['P', 'Pet a cat'], ['G', 'Bribe a checkpoint']],
+  'In a car': [['WASD', 'Drive'], ['Shift', 'Drift'], ['Space', 'Vodka boost'], ['Click', 'Move a thing between the hotbar and the trunk'], ['C', 'Lights'], ['V', 'Radio, again for your own songs'], ['N', 'Next song'], ['H', 'Siren of a Militsiya car']],
   'Any time': [['Tab', 'This menu'], ['M', 'Map'], ['J', 'Jobs'], ['T', 'Team'], ['B', 'Property'], ['Enter', 'Write to everyone'], ['K', 'Hold to talk to those nearby'], ['L', 'Hold to talk to your team'], ['Right click', 'What you can do now'], ['Esc', 'Close, or this menu']],
 };
 el$('keys').innerHTML = Object.entries(KEYS).map(([head, list]) => `<h2>${head}</h2>${list.map(([k, words]) => `<div><kbd>${k}</kbd>${words}</div>`).join('')}`).join('');
@@ -231,7 +229,7 @@ function popItems(x, y) {
     if (!team.members.some((m) => m.player === who)) out.push(['users', `Invite ${name} to your team`, '', () => send({ t: 'team', action: 'invite', id: who })]);
     out.push(['flag', `Report ${name}`, '', () => { el$('report-open').onclick(); el$('report-who').value = String(who); }]);
   }
-  if (me?.car) out.push(['door', 'Get out', 'E', press('KeyE')], ['trunk', 'Trunk', 'Q', toggleTrunk], ['lamp', 'Lights', 'C', press('KeyC')], ['radio', 'Radio', 'V', press('KeyV')], ['next', 'Next song', 'N', press('KeyN')], ...(me.car.type === 'police' ? [['siren', 'Siren', 'H', press('KeyH')]] : []));
+  if (me?.car) out.push(['door', 'Get out', 'E', press('KeyE')], ['lamp', 'Lights', 'C', press('KeyC')], ['radio', 'Radio', 'V', press('KeyV')], ['next', 'Next song', 'N', press('KeyN')], ...(me.car.type === 'police' ? [['siren', 'Siren', 'H', press('KeyH')]] : []));
   else {
     if (w && edible(w)) out.push([isVodka(w) ? 'vodka' : 'bread', isVodka(w) ? 'Drink' : 'Use it up', 'E', () => { if (!eTarget()) send({ t: 'eat' }); else tell('Step away from here first'); }]);
     if (heldGun()) out.push(['turn', 'Reload', 'R', press('KeyR')]);
@@ -276,14 +274,14 @@ function hintsNow() {
   if (me.car) {
     add('drive', 'WASD', 'Drive'); add('drift', 'Shift', 'Drift');
     if ((me.car.boost ?? 0) > 0) add('boost', 'Space', 'Boost');
-    add('radio', 'V', 'Radio'); add('trunk', 'Q', 'Trunk'); add('lights', 'C', 'Lights');
+    add('radio', 'V', 'Radio'); add('lights', 'C', 'Lights');
     if (me.car.type === 'police') add('siren', 'H', 'Siren');
     return out;
   }
   add('walk', 'WASD', 'Walk'); add('run', 'Shift', 'Run'); add('use', 'E', 'Use and talk'); add('menu', 'Tab', 'Menu');
   if (holdingPaint()) { add('spray', 'Hold click', 'Spray'); add('colour', 'R', 'Colour'); }
   else if (holdingPoster()) add('hang', 'Click', 'Hang it on a wall');
-  else if (placeableHere()) { add('place', 'Click', 'Put it down'); add('turn', 'R', 'Turn it'); }
+  else if (placeableHere()) { add('place', 'Click', 'Put it down'); add('turn', 'Scroll', 'Turn it'); }
   else if (isTool(w)) add('work', 'Click', w[1] === 'rod' ? 'Cast' : 'Work');
   else if (g?.melee) add('swing', 'Click', 'Swing');
   else if (g) { add(g.thrown ? 'throw' : 'shoot', 'Click', g.thrown ? 'Throw' : 'Shoot'); if (!g.thrown) add('reload', 'R', 'Reload'); }
@@ -317,7 +315,7 @@ function hintFrame(now) {
 
 // ---- each frame: what's worth showing ------------------------------------------------------------------------------
 
-const seen = { at: 0, hp: null, hpAt: 0, cash: null, goal: '', goalAt: 0, turn: 0 };
+const seen = { at: 0, hp: null, hpAt: 0, goal: '', goalAt: 0, turn: 0 };
 /** Just come in: everything shows for a moment. */
 function hudWake() { const now = performance.now(); Object.assign(seen, { hpAt: now, goalAt: now, turn: now }); el$('vitals').hidden = coinsEl.hidden = false; }
 // What came in and what went out, while the pointer is on my money (a tap, on a phone). The server keeps the book: src/game/ledger.js.
@@ -341,7 +339,7 @@ function showBook({ in: got, out: spent, hourly }) {
 }
 // At a counter: a word with whoever's behind it.
 function askFrame() {
-  const btn = el$('ask'), mode = trading(), who = mode && mode !== 'trunk' && mode !== 'cabinet' ? counterPerson() : null;
+  const btn = el$('ask'), mode = trading(), who = mode && mode !== 'cabinet' ? counterPerson() : null;
   btn.hidden = !who;
   if (!who) return;
   const r = (mode === 'shop' ? shopEl : mode === 'bank' ? bankEl : placeEl).getBoundingClientRect();
@@ -365,8 +363,15 @@ function hudFrame(now) {
     box.querySelector('span i').style.width = `${Math.min(100, (100 * hp) / max)}%`;
     if (box.lastElementChild.textContent !== String(hp)) box.lastElementChild.textContent = hp;
   }
-  const cash = `${Math.round(coins)}/${Math.round(bankBalance)}`;
-  if (cash !== seen.cash) { if (seen.cash) coinsEl.animate?.([{ background: '#f4c430' }, {}], 700); seen.cash = cash; } // (a flash: it changed)
+  // The car I'm in, whether I'm driving or beside the driver. (How much of it is left: a KAMAZ takes more than a Lada.)
+  const car = me?.car && snapshots.at(-1)?.vehicles.get(me.car.id), carBox = el$('carhp');
+  carBox.hidden = !car;
+  if (car) {
+    const left = Math.min(100, Math.max(0, Math.ceil((100 * car.health) / (vehicleTypes[car.type]?.health || 100))));
+    carBox.classList.toggle('low', left < 30);
+    carBox.querySelector('span i').style.width = `${left}%`;
+    if (carBox.lastElementChild.textContent !== `${left}%`) carBox.lastElementChild.textContent = `${left}%`;
+  }
   setHTML(coinsEl, `<span>💵${money(coins)}</span><span>🏦${money(bankBalance)}</span>`);
   // The next thing to learn: for a moment, when it's new.
   const goal = nextAchEl.said ?? '';
@@ -382,7 +387,8 @@ function hudAway() {
   openSide(null); closePop(); closeBook();
   for (const id of ['ask', 'yours', 'hint', 'vitals', 'coins']) el$(id).hidden = true;
   document.body.classList.remove('trading');
-  Object.assign(seen, { hp: null, cash: null, goal: '' });
+  Object.assign(seen, { hp: null, goal: '' });
+  el$('trunk').hidden = true; lastTrunkKey = '';
   yoursKey = '';
   hintOn.clear();
 }

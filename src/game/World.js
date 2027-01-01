@@ -1,6 +1,6 @@
 import { config } from '../config.js';
 import { logger } from '../utils/logger.js';
-import { clamp, distSq, pushCircleOutOfRect, randRange, segmentDistSq, segmentRectHit } from '../utils/math.js';
+import { clamp, distSq, pushCircleOutOfRect, randRange, rectSpots, segmentDistSq, segmentRectHit, unfaced } from '../utils/math.js';
 import { WAREHOUSE_SIZES, atmSpotsFor, buildBuilding, buildingSize, generateBuildings } from './buildings.js';
 import { generateLamps, generatePaths, generateVents, generateTrees, makeTree } from './terrain.js';
 import { SIDEWALK, cityBox, generateTownRoads, inBox, pickRoad, placeSites, placeTown } from './placement.js';
@@ -1423,7 +1423,7 @@ export class World {
   }
 
   /**
-   * E: drivers get out; everyone else uses the nearest door or vehicle in reach.
+   * E: drivers get out; everyone else uses the door or vehicle in reach they're facing (or the nearest, facing none).
    * Returns the doors that changed.
    */
   #handleUse() {
@@ -1446,27 +1446,34 @@ export class World {
       }
       const reach = p.radius + this.opts.doorReach;
       let best = null;
-      let bestDist = Infinity;
+      let bestDist = Infinity; // (with what's added for not facing it)
+      const facing = (spots) => unfaced(p.x, p.y, p.input.aim, spots);
       for (const e of this.wallGrid.query(p.x, p.y, reach)) {
         if (!e.door) continue;
         const d = e.door;
         const cx = clamp(p.x, d.x, d.x + d.w);
         const cy = clamp(p.y, d.y, d.y + d.h);
         const dist = Math.hypot(p.x - cx, p.y - cy);
-        if (dist < reach && dist < bestDist) [best, bestDist] = [d, dist];
+        if (dist >= reach) continue;
+        const score = dist + facing(rectSpots(d, p.x, p.y));
+        if (score < bestDist) [best, bestDist] = [d, score];
       }
       for (const v of this.vehicles.values()) {
         if (p.carrying) continue; // put the body down first
         if (v.driver && (v.passenger || v.driver.kind !== 'player')) continue; // both seats taken
         if (!v.driver && v.passenger) continue; // (the passenger can climb over; not you)
         const dist = this.#vehicleDistance(v, p.x, p.y) - p.radius;
-        if (dist < config.vehicles.reach && dist < bestDist) [best, bestDist] = [v, dist];
+        if (dist >= config.vehicles.reach) continue;
+        const score = dist + facing(vehicleCircles(v, v.stats)) + (!v.driver && this.carLockedFor(v, p) ? 2000 : 0); // (one that's locked: only if there's nothing else)
+        if (score < bestDist) [best, bestDist] = [v, score];
       }
       // A dumpster to hide in (not with a body over your shoulder).
       if (!p.carrying) {
         for (const d of this.dumpsters) {
           const dist = Math.hypot(Math.max(d.x - p.x, 0, p.x - (d.x + d.w)), Math.max(d.y - p.y, 0, p.y - (d.y + d.h))) - p.radius;
-          if (dist < reach - p.radius && dist < bestDist) [best, bestDist] = [{ dumpster: d }, dist];
+          if (dist >= reach - p.radius) continue;
+          const score = dist + facing(rectSpots(d, p.x, p.y));
+          if (score < bestDist) [best, bestDist] = [{ dumpster: d }, score];
         }
       }
       const trap = p.carrying ? null : this.ordnance.near(p); // a mine or a tripwire: up it comes

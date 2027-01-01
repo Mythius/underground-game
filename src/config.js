@@ -417,6 +417,7 @@ export const config = Object.freeze({
     splitter: { name: 'Splitter', price: 80 },
     filter: { name: 'Filter', price: 120 },
     invfilter: { name: 'Inverse filter', price: 120 }, // the opposite of a filter: its good goes straight on, everything else to the sides
+    unloader: { name: 'Unloader', price: 120 }, // a straight belt that pulls one chosen good out of the pallet, container or machine behind it
     container: { name: 'Container', price: 300 }, // stores goods: belts feed it from any side, belts leading away pull them out
   },
 

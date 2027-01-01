@@ -19,7 +19,7 @@ export const ClientMsg = Object.freeze({
   INSPECT: 'inspect', // { t, id } -> PLACE: what a market or factory (by building id) has
   TRADE: 'trade', // { t, id, good, qty, side: 'buy' | 'sell' | 'under' (contraband over a shop counter) } at a market
   FACTORY: 'factory', // { t, id, action: 'process' } toll processing at a city factory
-  WAREHOUSE: 'wh', // { t, id, action: 'buy' | 'bring' (load your saved factory into this free one) | 'sell' | 'place' | 'remove' | 'rotate' | 'configure' | 'load' | 'take' | 'mload' (hotbar slot -> machine at x,y) | 'mtake' (machine's 'in'/'out' slot -> cargo, via dock) | 'ptake' / 'pput' (qty of good off / onto the pallet or container at x,y, by hand) | 'grab' (the item riding the belt at x,y -> cargo), kind?, x?, y?, dir?, value?, slot?, dock?, good?, qty? }
+  WAREHOUSE: 'wh', // { t, id, action: 'buy' | 'bring' (load your saved factory into this free one) | 'sell' | 'place' | 'run' (belts from x,y the ways in `path`: '0011' is twice east, twice south) | 'remove' | 'rotate' | 'configure' | 'load' | 'take' | 'mload' (hotbar slot -> machine at x,y) | 'mtake' (machine's 'in'/'out' slot -> cargo, via dock) | 'ptake' / 'pput' (qty of good off / onto the pallet or container at x,y, by hand) | 'grab' (the item riding the belt at x,y -> cargo), kind?, x?, y?, dir?, value?, slot?, dock?, good?, qty? }
   REFUEL: 'refuel', // { t, can? } fill your car at a gas station, or (can) pour the fuel in your hand into the car beside you
   DROP: 'drop', // { t, slot? } Q (the selected hotbar slot) or dragging a slot out of the hotbar; { t, cash } X: drop cash on the ground
   TEAM: 'team', // { t, action: 'invite' (id = player id) | 'accept' | 'decline' (id = inviter's client id) | 'leave', id? }
@@ -68,7 +68,7 @@ export const ServerMsg = Object.freeze({
   SPAWNED: 'spawned', // { t, playerId, account (account name, null for guests), players: [{id,name,color,look}], achievements: [id] (earned) }
   PLAYER_JOINED: 'player_joined', // { t, id, name, color, look }
   PLAYER_LEFT: 'player_left', // { t, id }
-  SNAPSHOT: 'snapshot', // { t, tick, ack, you: {id,x,y,mass,stamina,cash,bank,trunk: [vehicleId, type, slots] | null,job: {id,good,qty,from,to,reward,picked,secondsLeft} | null,wanted,jail (s left),rob: [kind, 0–1] | null,arrest (0–1),slot,home: [buildingId, x, y] | null,car: [x,y,angle,vx,vy,id,type,fuel],inv: [[gun, ammo, reload] | ['goods', good, qty] | ['food', item, qty] | ['tool', type] | null], heal (left to come from food eaten)}, players: [[id,x,y,r,health,aim,weapon,maxHealth,cop (in uniform),wanted (only sent to officers),sleeping,held (goods or 'food:item' in hand, icon key)]], food, pickups: [[id,x,y,gunType] | [id,x,y,'cash',amount] | [id,x,y,'goods',good,qty]], vehicles: [[id,type,x,y,angle,driverId,health,color,slipping,ownerName,siren,lights,locked (to me),boosting,radio ([song, seconds playing] | 0)]], npcs: [[id,x,y,angle,fighting]] (townsfolk), cops: [[id,x,y,angle,guard (1 prison guard, 2 Mike)]] (officers on foot), crew: [[id,x,y,angle,role (0 goon, 1 guard, 2 hitman),mine,health %]] (hired muscle on foot), team: [[playerId,x,y,driving]] (teammates anywhere); vehicles[10] = siren, bullets: [[id,x,y,weapon]] }
+  SNAPSHOT: 'snapshot', // { t, tick, ack, you: {id,x,y,mass,stamina,hp: [health, max] in a car | 0,cash,bank,trunk: [vehicleId, type, slots] | null,job: {id,good,qty,from,to,reward,picked,secondsLeft} | null,wanted,jail (s left),rob: [kind, 0–1] | null,arrest (0–1),slot,home: [buildingId, x, y] | null,car: [x,y,angle,vx,vy,id,type,fuel],inv: [[gun, ammo, reload] | ['goods', good, qty] | ['food', item, qty] | ['tool', type] | null], heal (left to come from food eaten)}, players: [[id,x,y,r,health,aim,weapon,maxHealth,cop (in uniform),wanted (only sent to officers),sleeping,held (goods or 'food:item' in hand, icon key)]], food, pickups: [[id,x,y,gunType] | [id,x,y,'cash',amount] | [id,x,y,'goods',good,qty]], vehicles: [[id,type,x,y,angle,driverId,health,color,slipping,ownerName,siren,lights,locked (to me),boosting,radio ([song, seconds playing] | 0)]], npcs: [[id,x,y,angle,fighting]] (townsfolk), cops: [[id,x,y,angle,guard (1 prison guard, 2 Mike)]] (officers on foot), crew: [[id,x,y,angle,role (0 goon, 1 guard, 2 hitman),mine,health %]] (hired muscle on foot), team: [[playerId,x,y,driving]] (teammates anywhere); vehicles[10] = siren, bullets: [[id,x,y,weapon]] }
   DIED: 'died', // { t, killedBy, score }
   LEADERBOARD: 'leaderboard', // { t, entries: [{id, name, score (bank balance, rounded)}] }
   PONG: 'pong', // { t, ts, serverTime }
@@ -195,14 +195,15 @@ const validators = {
   [ClientMsg.FACTORY]: (m) => (Number.isInteger(m.id) && m.action === 'process' ? { t: m.t, id: m.id, action: m.action } : null),
 
   [ClientMsg.WAREHOUSE]: (m) => {
-    if (!Number.isInteger(m.id) || !['buy', 'bring', 'sell', 'place', 'remove', 'rotate', 'configure', 'load', 'take', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action)) return null;
+    if (!Number.isInteger(m.id) || !['buy', 'bring', 'sell', 'place', 'run', 'remove', 'rotate', 'configure', 'load', 'take', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action)) return null;
     const tile = (v) => Number.isInteger(v) && v >= 0 && v < 64;
-    if (['place', 'remove', 'rotate', 'configure', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action) && !(tile(m.x) && tile(m.y))) return null;
+    if (['place', 'run', 'remove', 'rotate', 'configure', 'mload', 'mtake', 'scrap', 'ptake', 'pput', 'grab'].includes(m.action) && !(tile(m.x) && tile(m.y))) return null;
     if (['ptake', 'pput'].includes(m.action) && !(typeof m.good === 'string' && Object.hasOwn(config.goods, m.good) && Number.isInteger(m.qty) && m.qty > 0 && m.qty <= 10000)) return null;
     if (m.action === 'mload' && !(Number.isInteger(m.slot) && m.slot >= 0 && m.slot < 64)) return null;
     if (m.action === 'place' && !(typeof m.kind === 'string' && (Object.hasOwn(config.machines, m.kind) || Object.hasOwn(config.belts, m.kind)) && [0, 1, 2, 3].includes(m.dir))) return null;
+    if (m.action === 'run' && !(typeof m.path === 'string' && /^[0-3]{1,300}$/.test(m.path))) return null;
     if (m.action === 'configure' && !(typeof m.value === 'string' && m.value.length < 40)) return null;
-    return { t: m.t, id: m.id, action: m.action, kind: m.kind, x: m.x, y: m.y, dir: m.dir, value: m.value, slot: m.slot, dock: m.dock === 'in' ? 'in' : 'out', good: m.good, qty: m.qty };
+    return { t: m.t, id: m.id, action: m.action, kind: m.kind, x: m.x, y: m.y, dir: m.dir, path: m.path, value: m.value, slot: m.slot, dock: m.dock === 'in' ? 'in' : 'out', good: m.good, qty: m.qty };
   },
 
   [ClientMsg.REFUEL]: (m) => ({ t: m.t, can: m.can === true }),

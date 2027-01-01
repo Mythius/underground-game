@@ -442,7 +442,8 @@
   <div id="hotbar" hidden></div>
   <div id="talkers" role="status" hidden></div>
   <div id="vitals" hidden>
-    <div id="hp"><i data-sym="heart"></i><span><i></i></span><b></b></div>
+    <div id="hp" title="Your health"><i data-sym="heart"></i><span><i></i></span><b></b></div>
+    <div id="carhp" title="The car: at 0 it blows up" hidden><i data-sym="car"></i><span><i></i></span><b></b></div>
   </div>
   <div id="coins" hidden></div>
   <div id="book" role="status" hidden></div>
@@ -451,7 +452,7 @@
   <div id="wh" class="sheet" hidden role="dialog" aria-label="Warehouse"></div>
   <div id="build" hidden role="dialog" aria-label="Build"></div>
   <div id="homepanel" class="sheet" hidden role="dialog" aria-label="Home"></div>
-  <div id="trunk" class="sheet" hidden role="dialog" aria-label="Vehicle trunk"></div>
+  <div id="trunk" hidden role="group" aria-label="Vehicle trunk"></div>
   <div id="bodypanel" class="sheet" hidden role="dialog" aria-label="Body"></div>
   <div id="furnishpanel" class="sheet" hidden role="dialog" aria-label="Cabinet"></div>
   <div id="garagepanel" class="sheet" hidden role="dialog" aria-label="Garage"></div>
@@ -1160,7 +1161,7 @@
           if (msg.what === 'wh_load') toast('📥 Unloaded onto the IN pallet');
           if (msg.what === 'wh_take' || msg.what === 'wh_mtake') toast('📤 Loaded into your cargo');
           if (msg.what === 'wh_mload') toast('📥 Loaded into the machine');
-          if (msg.what === 'wh_place') sfx('build');
+          if (msg.what === 'wh_place' || msg.what === 'wh_run') sfx('build');
           if (msg.what === 'traded') { sfx('pickup'); traderSays(pick(SPEECH.traderDeal ?? ['…'])); const n = trades.find((x) => x[0] === msg.item)?.[1] ?? 1; toast(`🕴️ ${n === 1 ? 'One bottle' : `${n} bottles`} of vodka for ${TRADE_INFO[msg.item]?.[0] ?? msg.item}.${TRADE_TIPS[msg.item] ?? ''}`, TRADE_TIPS[msg.item] ? 6000 : undefined); }
           if (msg.what === 'miner_tool') { toast(msg.borrowed ? '⛏ The old miner\'s pickaxe — swing it at the gold in the walls. Don\'t take it far.' : '⛏ You give him his pickaxe back. He sniffs it.'); if (msg.borrowed) minerSays(pick(SPEECH.minerLend)); }
           if (msg.what === 'work_tool') toast(msg.borrowed ? `${TOOL_ICONS[msg.borrowed]} ${TOOL_NAMES[msg.borrowed]} borrowed — click to work. It goes back when you leave.` : 'Tool handed back');
@@ -1233,6 +1234,7 @@
         case 'died':
           sfx('death');
           trunkEl.hidden = true;
+          lastTrunkKey = '';
           tellNews('skull', `Killed by ${msg.killedBy} — score ${msg.score}`);
           setPlay('Play again', true);
           showMenu();
@@ -1543,7 +1545,7 @@
         // Cars from above, and pieces of a factory floor: the same drawings as in the town.
         ...Object.fromEntries([['sedan', '#d8c8a0'], ['pickup', '#6b7448'], ['sports', '#1f3f7a'], ['truck', '#e07a1f']].map(([type, color]) => [`car:${type}`, (g) => onCanvas(g, 60 / 150, () => { ctx.rotate(-Math.PI / 5); drawVehicle({ type, color, x: 0, y: 0, angle: 0 }); })])),
         ...Object.fromEntries([['sedan', '#d8c8a0'], ['pickup', '#6b7448'], ['sports', '#1f3f7a'], ['truck', '#e07a1f']].map(([type, color]) => [`wreck:${type}`, (g) => onCanvas(g, 60 / 150, () => { ctx.rotate(-Math.PI / 5); drawVehicle({ type, color, x: 0, y: 0, angle: 0, broken: [] }); })])),
-        ...Object.fromEntries(['belt', 'turnL', 'turnR', 'merger', 'splitter', 'filter', 'invfilter'].map((kind) => [`b:${kind}`, (g) => onCanvas(g, 58 / 40, () => drawBelt({ kind, x: 0, y: 0, dir: 0 }, new Map(), 0, 0, 1, 0, 0))])),
+        ...Object.fromEntries(['belt', 'turnL', 'turnR', 'merger', 'splitter', 'filter', 'invfilter', 'unloader'].map((kind) => [`b:${kind}`, (g) => onCanvas(g, 58 / 40, () => drawBelt({ kind, x: 0, y: 0, dir: 0 }, new Map(), 0, 0, 1, 0, 0))])),
         'b:container': (g) => onCanvas(g, 58 / 40, () => drawContainer(-20, -20, null)),
         ...Object.fromEntries(['dockIn', 'dockOut'].map((kind) => [`b:${kind}`, (g) => onCanvas(g, 58 / 80, () => drawPallet({ kind }, -40, -40, null, 0))])),
         ...Object.fromEntries(['carbuilder', 'scrapper'].map((kind) => [`m:${kind}`, (g) => onCanvas(g, 62 / 200, () => drawBigMachine({ kind, dir: 0 }, 0, 0, null, 0, 0))])),
@@ -1891,13 +1893,13 @@
     const TELLER_LOOK = { skin: '#c68642', shirt: '#2c3e50', pants: '#1c2833', hat: 'none' };
 
     /** The ATM or teller I'm close enough to use, if any. */
-    function nearestBanker() {
-      if (!me) return null;
-      const r = radiusOf(me.mass);
-      const atm = bankData.atms.find((a) => Math.hypot(a.x - me.x, a.y - me.y) < bankData.atmReach + r && !atmBroken(a));
-      if (atm) return { ...atm, kind: 'atm' };
-      const teller = bankData.tellers.find((t) => Math.hypot(t.x - me.x, t.y - me.y) < bankData.tellerReach + r);
-      return teller ? { ...teller, kind: 'teller' } : null;
+    const nearestBanker = () => bankersNear()[0] ?? null;
+    /** All of them in reach, ATMs first. */
+    function bankersNear() {
+      if (!me) return [];
+      const r = radiusOf(me.mass), within = (o, reach) => Math.hypot(o.x - me.x, o.y - me.y) < reach + r;
+      return [...bankData.atms.filter((a) => within(a, bankData.atmReach) && !atmBroken(a)).map((a) => ({ ...a, kind: 'atm' })),
+        ...bankData.tellers.filter((t) => within(t, bankData.tellerReach)).map((t) => ({ ...t, kind: 'teller' }))];
     }
 
     function renderBank() {
@@ -2182,14 +2184,14 @@
       return `🎒 Hotbar: ${list(hotbarGoods())}${car}`;
     }
 
-    function nearestPlace() {
+    function nearestPlace(turned = () => 0) { // (turned: what's added for not facing it, for E)
       if (!me) return null;
       const r = radiusOf(me.mass);
       let best = null, bestDist = Infinity;
       for (const p of econ.places) {
         const reach = (p.role === 'factory' ? econ.rules.reach : p.role === 'station' || p.role === 'smuggler' ? rail?.reach ?? 160 : econ.rules.marketReach) + r; // gun stores and dealers are markets
         const d = Math.hypot(p.x - me.x, p.y - me.y);
-        if (d < reach && d < bestDist) [best, bestDist] = [p, d];
+        if (d < reach && d + turned(p) < bestDist) [best, bestDist] = [p, d + turned(p)];
       }
       return best;
     }
@@ -2895,11 +2897,11 @@
     const casInPot = () => cas?.kind === 'poker' && cas.me >= 0 && Boolean(cas.seats?.[cas.me].cards) && !cas.seats[cas.me].folded && cas.stage !== 'done'; // (cards in hand)
     const casPlaying = () => Boolean(cas) && cas.phase === 'playing' && cas.me >= 0 && !cas.seats[cas.me].out;
     const casLeft = () => Math.max(0, (cas.left ?? 0) - (performance.now() - cas.at) / 1000);
-    const nearCasinoTable = () => {
+    const nearCasinoTable = (turned = () => 0) => {
       let best = null;
       for (const t of casinoCfg.tables) {
-        const d = Math.hypot(Math.max(Math.abs(me.x - t.x) - t.w / 2, 0), Math.max(Math.abs(me.y - t.y) - t.h / 2, 0)) - radiusOf(me.mass), waits = casinoUse.some((u) => u[0] === t.id && u[1] === 'waiting') ? 40 : 0; // (someone waiting to play comes first)
-        if (d < casinoCfg.reach - 4 && (!best || d - waits < best.by)) best = { ...t, d, by: d - waits };
+        const d = Math.hypot(Math.max(Math.abs(me.x - t.x) - t.w / 2, 0), Math.max(Math.abs(me.y - t.y) - t.h / 2, 0)) - radiusOf(me.mass), waits = casinoUse.some((u) => u[0] === t.id && u[1] === 'waiting') ? 40 : 0, by = d - waits + turned(t); // (someone waiting to play comes first)
+        if (d < casinoCfg.reach - 4 && (!best || by < best.by)) best = { ...t, d, by };
       }
       return best;
     };
@@ -3803,6 +3805,7 @@
     }
     function closeWarehouse() {
       wh.open = null;
+      beltRun = null;
       whEl.hidden = buildEl.hidden = true;
       document.body.classList.remove('building');
       whEl.classList.remove('near');
@@ -3815,7 +3818,9 @@
       const l = wh.layouts.get(wh.open);
       const { x, y } = mouseTile(l);
       if (x < 0 || y < 0 || x >= l.cols || y >= l.rows) return;
+      if (e.button === 2 && beltRun) { beltRun = null; return; } // (never mind)
       if (e.button === 2) { if (wh.tool !== 'select' && !pieceAt(l, x, y)) { wh.tool = 'select'; return renderWarehouse(); } return whSend('remove', { x, y }); } // (on bare floor: put the thing in hand away)
+      if (wh.tool === 'belt') { beltRun = { id: l.id, tiles: [[x, y]] }; return; } // (goes down when the button's let go: endBeltRun)
       const there = pieceAt(l, x, y);
       if (wh.tool === 'select' && there?.w === 1 && wh.live.get(l.id)?.items.some(([ix, iy]) => ix === x && iy === y)) { whSend('grab', { x, y }); sfx('grab'); } // something riding it: take it off
       if (wh.tool === 'select' || there) { // something's there: open it, whatever's in hand
@@ -3823,6 +3828,58 @@
         return renderWarehouse();
       }
       whSend('place', { kind: wh.tool, x, y, dir: wh.dir });
+    }
+
+    // ---- dragging belts: hold a belt, drag over the floor, and let go to put the whole run down ----
+
+    let beltRun = null; // { id: the warehouse, tiles: [[x, y]] the run so far, each next to the last }
+    /** The mouse moved: the run follows it a tile at a time. Going back over it takes it up again. */
+    function followBeltRun() {
+      const l = beltRun && wh.layouts.get(beltRun.id);
+      if (!l || !whBuildMode() || wh.tool !== 'belt') { beltRun = null; return; }
+      const to = mouseTile(l), run = beltRun.tiles;
+      const tx = Math.max(0, Math.min(l.cols - 1, to.x)), ty = Math.max(0, Math.min(l.rows - 1, to.y));
+      for (let [x, y] = run.at(-1); x !== tx || y !== ty;) {
+        if (Math.abs(tx - x) >= Math.abs(ty - y)) x += Math.sign(tx - x); else y += Math.sign(ty - y);
+        const been = run.findIndex(([a, b]) => a === x && b === y);
+        if (been >= 0) run.length = been + 1; else run.push([x, y]);
+      }
+    }
+    const runWays = (tiles) => tiles.slice(1).map(([x, y], i) => DIRV.findIndex(([dx, dy]) => dx === x - tiles[i][0] && dy === y - tiles[i][1]));
+    /** The belts a run would put down: [{ kind, x, y, dir, turned (a belt that's there already) }]. The server's planRun() does the same. */
+    function planBeltRun(l, tiles) {
+      const ways = runWays(tiles), out = [], turnBy = (d, by) => (d + by + 4) % 4;
+      const beltFor = (m, d) => (m === d ? 'belt' : d === turnBy(m, -1) ? 'turnL' : d === turnBy(m, 1) ? 'turnR' : null);
+      tiles.forEach(([x, y], i) => {
+        const there = pieceAt(l, x, y), dir = ways[i] ?? ways[i - 1], next = (d, s = 1) => pieceAt(l, x + DIRV[d][0] * s, y + DIRV[d][1] * s);
+        if (there) {
+          if (i || !['belt', 'turnL', 'turnR'].includes(there.kind)) return;
+          const kind = beltFor(there.kind === 'turnL' ? turnBy(there.dir, 1) : there.kind === 'turnR' ? turnBy(there.dir, -1) : there.dir, dir);
+          if (kind && there.dir !== dir && !next(there.dir) && !next(dir)) out.push({ kind, x, y, dir, turned: true });
+          return;
+        }
+        const m = ways[i - 1] ?? [dir, turnBy(dir, 1), turnBy(dir, -1)].find((d) => { const from = next(d, -1); return from?.dir === d && from.kind !== 'container' && !from.kind.startsWith('dock'); }) ?? dir;
+        out.push({ kind: beltFor(m, dir), x, y, dir });
+      });
+      return out;
+    }
+    /** Let go: the run goes down. A click without dragging is one belt, facing the way it's turned (or it opens what's there). */
+    function endBeltRun() {
+      followBeltRun();
+      const run = beltRun, l = run && wh.layouts.get(run.id);
+      beltRun = null;
+      if (!run) return;
+      const [x, y] = run.tiles[0];
+      if (run.tiles.length > 1) {
+        const ways = runWays(run.tiles);
+        wh.dir = ways.at(-1); // (the next one goes on the same way)
+        if (planBeltRun(l, run.tiles).length) whSend('run', { x, y, path: ways.join('') });
+        return;
+      }
+      const there = pieceAt(l, x, y);
+      if (!there) return whSend('place', { kind: 'belt', x, y, dir: wh.dir });
+      wh.selected = there.id === wh.selected ? null : there.id;
+      renderWarehouse();
     }
 
     /** Floors, belts, machines and moving goods of every warehouse in view (drawn under the roofs). */
@@ -3903,12 +3960,18 @@
             ctx.beginPath(); ctx.moveTo(H - 3, 0); ctx.lineTo(H - 10, -5); ctx.lineTo(H - 10, 5); ctx.fill();
             ctx.restore();
           }
+        } else if (p.kind === 'unloader') {
+          // An orange scoop reaching into whatever's behind it, its good on the sign, and out of the front.
+          ctx.fillStyle = '#b5651d';
+          ctx.beginPath(); ctx.moveTo(-H - 5, -BELT_HALF - 6); ctx.lineTo(-4, -BELT_HALF + 1); ctx.lineTo(-4, BELT_HALF - 1); ctx.lineTo(-H - 5, BELT_HALF + 6); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = 'rgba(255, 255, 255, .25)'; ctx.fillRect(-H - 5, -BELT_HALF - 6, 3, 2 * BELT_HALF + 12);
+          ctx.fillStyle = 'rgba(244, 196, 48, .85)'; ctx.beginPath(); ctx.moveTo(H - 2, 0); ctx.lineTo(H - 9, -5); ctx.lineTo(H - 9, 5); ctx.fill();
         } else {
           ctx.fillStyle = 'rgba(244, 196, 48, .55)'; // a painted arrow, so you can see which way it runs
           ctx.beginPath(); ctx.moveTo(7, 0); ctx.lineTo(-3, -6); ctx.lineTo(-3, 6); ctx.fill();
         }
         ctx.restore();
-        if ((p.kind === 'filter' || p.kind === 'invfilter') && p.filter) { circle(cx, cy, 10, p.kind === 'filter' ? 'rgba(30, 24, 40, .85)' : 'rgba(16, 44, 44, .85)'); drawIcon(ctx, p.filter, cx, cy, 16); }
+        if (p.filter) { circle(cx, cy, 10, { filter: 'rgba(30, 24, 40, .85)', invfilter: 'rgba(16, 44, 44, .85)' }[p.kind] ?? 'rgba(52, 28, 10, .85)'); drawIcon(ctx, p.filter, cx, cy, 16); }
         return;
       }
       // A turn: a quarter ring round the tile corner on the inside of the bend.
@@ -4151,8 +4214,22 @@
           circle(ix + 2, iy + 3, 9, 'rgba(0, 0, 0, .35)'); // its shadow on the belt
           drawIcon(ctx, good, ix, iy, 22);
         }
-        // What I'm about to place.
-        if (wh.open === l.id && whBuildMode() && wh.tool !== 'select') {
+        if (beltRun?.id === l.id && beltRun.tiles.length > 1) { // belts being dragged: all of them, and what they cost
+          const plan = planBeltRun(l, beltRun.tiles), price = plan.filter((p) => !p.turned).length * wh.cfg.belts.belt.price, afford = bankBalance >= price;
+          const all = new Map(tiles);
+          for (const p of plan) all.set(`${p.x},${p.y}`, p);
+          for (const p of plan) {
+            const x = ox + p.x * T, y = oy + p.y * T, [dx, dy] = DIRV[p.dir];
+            ctx.save(); ctx.globalAlpha = 0.65; drawBelt(p, all, x + T / 2, y + T / 2, dx, dy, now); ctx.restore();
+            if (!afford) { ctx.fillStyle = 'rgba(230, 25, 75, .4)'; ctx.fillRect(x, y, T, T); }
+          }
+          const [ex, ey] = beltRun.tiles.at(-1), words = money(price);
+          ctx.font = '600 16px Oswald, system-ui, sans-serif';
+          const w = ctx.measureText(words).width + 14, x = ox + (ex + 0.5) * T, y = oy + ey * T - 14;
+          ctx.fillStyle = afford ? 'rgba(29, 21, 18, .9)' : '#b8241a'; ctx.fillRect(x - w / 2, y - 11, w, 22);
+          ctx.fillStyle = '#f0dcb4'; ctx.fillText(words, x, y + 1);
+        } else if (wh.open === l.id && whBuildMode() && wh.tool !== 'select') { // what I'm about to place
+
           const { x: tx, y: ty } = mouseTile(l);
           const [n, nh] = whTiles(wh.tool, wh.dir);
           let free = tx >= 0 && ty >= 0 && tx + n <= l.cols && ty + nh <= l.rows;
@@ -4299,24 +4376,24 @@
     // ---- stray cats: the nearest one within reach, the one in my arms, and a fish in my hand ----
     const holdingFish = () => { const s = inv[selectedSlot]; return isGoods(s) && s[1] === 'fish'; };
     const heldCat = () => { for (const [id, c] of snapshots.at(-1)?.cats ?? []) if (c.heldBy === myId) return { id, ...c }; return null; };
-    function nearestCat() {
+    function nearestCat(turned = () => 0) {
       if (!me || me.car || riding) return null;
       let best = null;
       for (const [id, c] of snapshots.at(-1)?.cats ?? []) {
         if (c.heldBy) continue;
         const d = Math.hypot(c.x - me.x, c.y - me.y) - radiusOf(me.mass);
-        if (d < catCfg.reach && (!best || d < best.d)) best = { id, ...c, d };
+        if (d < catCfg.reach && (!best || d + turned(c) < best.by)) best = { id, ...c, d, by: d + turned(c) };
       }
       return best;
     }
 
-    function nearestBody() {
+    function nearestBody(turned = () => 0) {
       if (!me || me.car || riding) return null;
       let best = null, bd = Infinity;
       for (const [id, b] of latestBodies()) {
         if (b.carrier) continue;
         const d = Math.hypot(b.x - me.x, b.y - me.y);
-        if (d < BODY_REACH + radiusOf(me.mass) && d < bd) [best, bd] = [{ id, ...b }, d];
+        if (d < BODY_REACH + radiusOf(me.mass) && d + turned(b) < bd) [best, bd] = [{ id, ...b }, d + turned(b)];
       }
       return best;
     }
@@ -4507,14 +4584,14 @@
     /** Edge-to-edge distance from me to a placed thing. */
     const furnGap = (f) => Math.hypot(Math.max(f[2] - me.x, 0, me.x - (f[2] + f[4])), Math.max(f[3] - me.y, 0, me.y - (f[3] + f[5]))) - radiusOf(me.mass);
     /** The placed thing E would use: a cabinet (anyone may try), or your own bed or sofa. */
-    function nearestFurnishing() {
+    function nearestFurnishing(turned = () => 0) {
       if (!me) return null;
       let best = null;
       for (const f of furn.list) {
         const poster = f[1] === 'poster';
         if (!STORAGE.has(f[1]) && !mineFurn(f) && !(poster && !f[7])) continue;
         const d = furnGap(f) + (poster ? 22 : 0); // (anything else in reach first)
-        if (d < furn.reach && (!best || d < best.d)) best = { f, d };
+        if (d < furn.reach && (!best || d + turned(f) < best.by)) best = { f, d, by: d + turned(f) };
       }
       return best;
     }
@@ -5030,28 +5107,23 @@
     /** What's in a trunk or cabinet slot, by name. */
     const slotName = (stack) => !stack ? '' : stack[2] === 'rod' ? 'Fishing rod' : stack[2] === 'gun' && stack[3] ? 'Unregistered pistol' : stack[2] === 'food' ? shop.menu[stack[0]]?.name ?? stack[0] : stack[2] ? weapons[stack[0]]?.name ?? stack[0] : econ.goods[stack[0]]?.name ?? stack[0];
     let lastTrunkKey = '';
-    let trunkOpen = false; // (Q, driving)
-    function toggleTrunk() { trunkOpen = !trunkOpen && Boolean(me?.car && econ.trunk); renderTrunk(); if (trunkOpen) sfx('cabinet'); }
-    /** The trunk, over the hotbar: opened with Q in the driver's seat (or by dragging something out of the hotbar there). */
+    let trunkOpen = false; // (on a phone, where there's no room for it all the time: opened with its button)
+    function toggleTrunk() { trunkOpen = !trunkOpen; renderTrunk(); if (trunkOpen) sfx('cabinet'); }
+    /** What can go in a trunk: goods, guns and the fishing rod. */
+    const trunkTakes = (w) => Boolean(w) && !isFood(w) && (!isTool(w) || w[1] === 'rod');
+    /** The trunk: smaller slots beside the hotbar, there all the while I'm driving. Click or drag, either way. */
     function renderTrunk() {
       const t = econ.trunk;
-      if (!playing || !me?.car || !t || t[0] !== me.car.id) trunkOpen = false;
-      const show = trunkOpen;
-      trunkEl.hidden = !show;
-      if (!show) return;
-      trunkEl.replaceChildren();
-      const head = document.createElement('h3');
-      head.textContent = `🧳 ${vehicleTypes[t[1]]?.name ?? 'Car'}: trunk`;
-      const label = Object.assign(document.createElement('p'), { className: 'note', textContent: `${touchMode ? 'Tap' : 'Click'} a thing to take it out.` });
-      const grid = document.createElement('div');
-      grid.className = 'grid';
+      const mine = playing && me?.car && t?.[0] === me.car.id;
+      if (!mine) trunkOpen = false;
+      trunkEl.hidden = !mine || (touchMode && !trunkOpen);
+      if (trunkEl.hidden) return;
+      trunkEl.innerHTML = `<span title="${escapeHTML(vehicleTypes[t[1]]?.name ?? 'Car')}: trunk">${iconHTML(ICON_DRAW[`car:${t[1]}`] ? `car:${t[1]}` : 'car:sedan', 30)}</span>`;
       t[2].forEach((stack, i) => {
-        const name = slotName(stack);
-        const c = cell(stack, () => send({ t: 'trunk', id: t[0], action: 'take', slot: i }), `Take ${name} (or drag it to the hotbar)`);
+        const c = cell(stack, () => { c.blur(); send({ t: 'trunk', id: t[0], action: 'take', slot: i }); }, `${slotName(stack)}: click to take it out`); // (blur: Space is the boost's)
         if (stack) dragSource(c, `trunk:${i}`);
-        grid.append(c);
+        trunkEl.append(c);
       });
-      trunkEl.append(head, grid, label); // (what's yours is beside it: hud.js)
     }
 
     // ---- dragging goods: hotbar ⇄ trunk, or out onto the ground (drop) / onto a car (load it) ----
@@ -5064,7 +5136,7 @@
         e.dataTransfer.effectAllowed = 'move';
         el.classList.add('dragging');
         dragging = true;
-        if (me?.car && !trunkOpen) setTimeout(toggleTrunk, 0); // (somewhere to put it)
+        if (me?.car && trunkEl.hidden && touchMode) setTimeout(toggleTrunk, 0); // (somewhere to put it)
       });
       el.addEventListener('dragend', () => { el.classList.remove('dragging'); dragging = false; });
     }
@@ -9259,7 +9331,7 @@
         } else {
           slot.title = 'Empty';
         }
-        slot.onclick = () => { if (slotDrag.justDropped) { slotDrag.justDropped = false; return; } selectSlot(i); };
+        slot.onclick = () => { if (slotDrag.justDropped) { slotDrag.justDropped = false; return; } if (!trunkEl.hidden && trunkTakes(inv[i])) send({ t: 'trunk', id: econ.trunk[0], action: 'put', slot: i }); else selectSlot(i); }; // (driving: into the trunk)
         if (w) dragSource(slot, `hot:${i}`);
         dropTarget(slot, (from, j) => { if (from === 'hot') swapSlots(j, i); }); // (anything else falls through to the hotbar)
         slot.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse' && inv[i]) Object.assign(slotDrag, { from: i, id: e.pointerId, x: e.clientX, y: e.clientY, on: false }); });
@@ -9360,7 +9432,16 @@
       renderHotbar();
     }
 
-    addEventListener('wheel', (e) => { if (playing && !e.target.closest('#chat, #side, #yours, .sheet, #casino')) selectSlot(selectedSlot + Math.sign(e.deltaY)); }, { passive: true });
+    let scrollTurned = 0;
+    addEventListener('wheel', (e) => {
+      if (!playing || e.target.closest('#chat, #side, #yours, .sheet, #casino')) return;
+      const by = Math.sign(e.deltaY), building = whBuildMode() && wh.tool !== 'select';
+      if (!building && !placeableHere()) return selectSlot(selectedSlot + by);
+      if (!by || beltRun || performance.now() - scrollTurned < 90) return; // (about to put something down: scrolling turns it, a quarter a notch, a trackpad's flood of them slowed down)
+      scrollTurned = performance.now();
+      if (building) wh.dir = (wh.dir + by + 4) % 4;
+      else furnRot = (furnRot + by + 4) % 4;
+    }, { passive: true });
 
     // ---- input -------------------------------------------------------------
 
@@ -9411,7 +9492,7 @@
       }
       if (playing && e.code === 'KeyX' && !me?.car && !e.repeat) { if (coins > 0) cashHoldStart = performance.now(); else toast('No cash to drop'); return; }
       if (playing && e.code === 'KeyT' && !e.repeat) { toggleSide('team'); return; }
-      if (playing && e.code === 'KeyQ' && me?.car && !e.repeat) { toggleTrunk(); return; }
+      if (playing && e.code === 'KeyQ' && me?.car) { if (touchMode && !e.repeat) toggleTrunk(); return; }
       if (playing && e.code === 'KeyQ' && !me?.car) { send({ t: 'drop' }); if (inv[selectedSlot]) sfx('drop'); return; }
       if (playing && (e.code === 'KeyZ' || e.code === 'KeyY') && amCop && !e.repeat && document.activeElement !== chatInput) { // an officer: arrest / fine
         const t = collarTarget();
@@ -9450,7 +9531,7 @@
         else if (fuelCar()) send({ t: 'refuel', can: true }); // fuel in hand beside a car: E pours it in
         else if (edible(inv[selectedSlot]) && !hiddenSelf && !me?.car && !riding && !eTarget()) { send({ t: 'eat' }); sfx(isVodka(inv[selectedSlot]) ? 'drink' : ['bat', 'blackguns'].includes(inv[selectedSlot]?.[1]) ? 'pickup' : 'eat'); } // food in hand (on foot): E eats it
         else {
-          const t = eTarget(); // only the closest thing, the one with the prompt
+          const t = eTarget(); // only the one thing, the one with the prompt
           if (t?.kind === 'shop') openShop();
           else if (t?.kind === 'bank') openBank(t.target);
           else if (t?.kind === 'place') openPlace(t.target);
@@ -9497,7 +9578,7 @@
       if (e.code === 'KeyF') robHeld = false;
       if (e.code === 'KeyX') cashHoldStart = 0;
     });
-    addEventListener('blur', () => { keys.clear(); firing = false; robHeld = false; cashHoldStart = 0; });
+    addEventListener('blur', () => { beltRun = null; keys.clear(); firing = false; robHeld = false; cashHoldStart = 0; });
 
     const mouse = { x: 0, y: 0 };
     let stabAt = -1e9; // when my last knife stab started (for the jab animation)
@@ -9511,7 +9592,7 @@
       if (w === 'bat' && playing) sfx('bat');
     }
     let firing = false;
-    addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; });
+    addEventListener('mousemove', (e) => { mouse.x = e.clientX; mouse.y = e.clientY; if (beltRun) followBeltRun(); });
     /** Put the cabinet, bed or sofa in hand down where its see-through one is. */
     function placeFurniture() {
       const toPlace = placeableHere();
@@ -9535,7 +9616,7 @@
       if (e.button === 0) startSwing();
     });
     canvas.addEventListener('contextmenu', (e) => { if (whBuildMode()) e.preventDefault(); });
-    addEventListener('mouseup', (e) => { if (e.button === 0) firing = false; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) { firing = false; if (beltRun) endBeltRun(); } });
 
     // Angle from my player (as drawn on screen) to the mouse.
     function aimAngle() {
@@ -9635,6 +9716,14 @@
 
     let triedFullscreen = false;
     canvas.addEventListener('touchstart', (e) => {
+      if (playing && whBuildMode() && wh.tool === 'belt' && !beltRun) { // a finger drags belts
+        const t = e.changedTouches[0];
+        e.preventDefault();
+        Object.assign(mouse, { x: t.clientX, y: t.clientY });
+        whClick({ button: 0 });
+        if (beltRun) beltRun.touch = t.identifier;
+        return;
+      }
       if (!playing || whBuildMode()) return; // building in a warehouse: taps are clicks
       e.preventDefault();
       if (!triedFullscreen && document.documentElement.requestFullscreen) { triedFullscreen = true; document.documentElement.requestFullscreen().catch(() => {}); }
@@ -9649,6 +9738,7 @@
     addEventListener('touchmove', (e) => {
       let mine = false;
       for (const t of e.changedTouches) {
+        if (beltRun?.touch === t.identifier) { Object.assign(mouse, { x: t.clientX, y: t.clientY }); followBeltRun(); mine = true; continue; }
         if (paint.touch?.id === t.identifier) { Object.assign(paint.touch, { x: t.clientX, y: t.clientY }); mine = true; continue; }
         for (const which of ['move', 'aim']) {
           const s = sticks[which];
@@ -9662,6 +9752,7 @@
     }, { passive: false });
     const touchEnd = (e) => {
       for (const t of e.changedTouches) {
+        if (beltRun?.touch === t.identifier) { if (e.type === 'touchend') endBeltRun(); else beltRun = null; continue; }
         if (paint.touch?.id === t.identifier) paint.touch = null;
         for (const which of ['move', 'aim']) {
           const s = sticks[which];
@@ -10151,8 +10242,8 @@
         if (!shopEl.hidden) renderShop();
         if (!bankEl.hidden) renderBank();
       }
-      me.hp = mine?.hp ?? me.hp ?? 100;
-      me.maxHp = mine?.maxHp ?? me.maxHp ?? 100;
+      me.hp = mine?.hp ?? (you.hp || null)?.[0] ?? me.hp ?? 100; // (you.hp: in a car)
+      me.maxHp = mine?.maxHp ?? (you.hp || null)?.[1] ?? me.maxHp ?? 100;
     }
 
     const lerp = (a, b, t) => a + (b - a) * t;
@@ -13044,6 +13135,28 @@
       }
     }
 
+    /**
+     * E uses what I'm facing: how much further away something counts for being off to the side of `aim`, seen from (x, y).
+     * `spots` are the circles { x, y, r } it's made of. Keep in sync with unfaced() and rectSpots() in src/utils/math.js.
+     */
+    function unfaced(x, y, aim, spots) {
+      let off = Math.PI;
+      for (const s of spots) {
+        const d = Math.hypot(s.x - x, s.y - y), r = s.r ?? 0;
+        if (d <= r) return 0; // (on top of it)
+        const a = Math.atan2(s.y - y, s.x - x) - aim;
+        off = Math.min(off, Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - Math.asin(r / d));
+      }
+      return off < 0.8 ? Math.max(0, off) * 60 : 1000;
+    }
+    /** A rectangle as spots for unfaced(). */
+    function rectSpots(o, x, y) {
+      const n = 4, thick = Math.min(o.w, o.h) / 2, out = [{ x: Math.min(Math.max(x, o.x), o.x + o.w), y: Math.min(Math.max(y, o.y), o.y + o.h) }];
+      for (let i = 0; i <= n; i++) out.push({ x: o.x + thick + ((o.w - 2 * thick) * i) / n, y: o.y + thick + ((o.h - 2 * thick) * i) / n, r: thick });
+      return out;
+    }
+    const facing = (spots) => unfaced(me.x, me.y, aimAngle(), spots);
+
     // The door, vehicle or dumpster E would use (same choice as the server's #handleUse).
     function nearestUsable() {
       const reach = radiusOf(me.mass) + doorReach;
@@ -13053,19 +13166,25 @@
         const cx = Math.min(Math.max(me.x, d.x), d.x + d.w);
         const cy = Math.min(Math.max(me.y, d.y), d.y + d.h);
         const dist = Math.hypot(me.x - cx, me.y - cy);
-        if (dist < reach && dist < bestDist) [best, bestDist] = [{ x: d.x + d.w / 2, y: d.y + d.h / 2, gap: dist - radiusOf(me.mass), door: true }, dist];
+        if (dist >= reach) continue;
+        const turn = facing(rectSpots(d, me.x, me.y));
+        if (dist + turn < bestDist) [best, bestDist] = [{ x: d.x + d.w / 2, y: d.y + d.h / 2, dist: dist - radiusOf(me.mass), turn, door: true }, dist + turn];
       }
       for (const v of snapshots.at(-1)?.vehicles.values() ?? []) {
         const stats = vehicleTypes[v.type];
         if (v.driver || v.locked || !stats) continue; // locked: F picks it instead
-        const dist = Math.min(...vehicleCircles(v, stats).map((c) => Math.hypot(c.x - me.x, c.y - me.y) - c.r)) - radiusOf(me.mass);
-        if (dist < vehicleReach && dist < bestDist) [best, bestDist] = [{ x: v.x, y: v.y }, dist];
+        const circles = vehicleCircles(v, stats), dist = Math.min(...circles.map((c) => Math.hypot(c.x - me.x, c.y - me.y) - c.r)) - radiusOf(me.mass);
+        if (dist >= vehicleReach) continue;
+        const turn = facing(circles);
+        if (dist + turn < bestDist) [best, bestDist] = [{ x: v.x, y: v.y, dist, turn }, dist + turn];
       }
       if (!carrying) for (const d of terrain.dumpsters ?? []) { // hide in it
         const dist = Math.hypot(Math.max(d.x - me.x, 0, me.x - (d.x + d.w)), Math.max(d.y - me.y, 0, me.y - (d.y + d.h))) - radiusOf(me.mass);
-        if (dist < doorReach && dist < bestDist) [best, bestDist] = [{ x: d.x + d.w / 2, y: d.y + d.h / 2 }, dist];
+        if (dist >= doorReach) continue;
+        const turn = facing(rectSpots(d, me.x, me.y));
+        if (dist + turn < bestDist) [best, bestDist] = [{ x: d.x + d.w / 2, y: d.y + d.h / 2, dist, turn }, dist + turn];
       }
-      return best && { ...best, dist: best.gap ?? bestDist };
+      return best;
     }
 
     /** With fuel in hand on foot, the car close enough to pour it into (or null). */
@@ -13093,14 +13212,15 @@
           px = ax + (bx - ax) * t; py = ay + (by - ay) * t;
         }
         const d = Math.hypot(px - me.x, py - me.y) - radiusOf(me.mass);
-        if (d < 34 && (!best || d < best.d)) best = { id, x: px, y: py, d };
+        const turn = facing([{ x: px, y: py, r: kind === 1 ? 0 : 10 }]);
+        if (d < 34 && (!best || d + turn < best.d + best.turn)) best = { id, x: px, y: py, d, turn };
       }
       return best;
     }
 
     /**
-     * The one thing E acts on right now: whichever is closest of shopkeeper, ATM/teller,
-     * place, body, or door/vehicle/dumpster. Only this one gets an E prompt.
+     * The one thing E acts on right now, of shopkeeper, ATM/teller, place, body, door/vehicle/dumpster and the rest:
+     * the one I'm facing (the closest, if there are more), or just the closest if I'm facing none. Only this one gets an E prompt.
      */
     const DOOR_LAST = 45; // px a door gives away: shopkeepers often stand right by one, and should keep their E
     function eTarget() {
@@ -13109,57 +13229,57 @@
       const options = [];
       // Edge to edge (people are ~17 across), so a big car or door doesn't win just for being big.
       const d = (o) => Math.hypot(o.x - me.x, o.y - me.y) - radiusOf(me.mass) - 17;
+      const turned = (o, r = 17) => facing([{ x: o.x, y: o.y, r }]), turnedBox = (o) => facing(rectSpots(o, me.x, me.y));
       const keeper = nearestShopkeeper();
-      if (keeper) options.push({ kind: 'shop', target: keeper, dist: d(keeper), x: keeper.x, y: keeper.y - 66 });
-      const banker = nearestBanker();
-      if (banker) options.push({ kind: 'bank', target: banker, dist: d(banker), x: banker.x, y: banker.y - (banker.kind === 'teller' ? 66 : 36) });
-      const place = nearestPlace();
-      if (place) options.push({ kind: 'place', target: place, dist: d(place), x: place.x, y: place.y - 66 });
-      const body = nearestBody();
-      if (body) options.push({ kind: 'body', target: body, dist: d(body), x: body.x - 16, y: body.y - 40 });
+      if (keeper) options.push({ kind: 'shop', target: keeper, dist: d(keeper), turn: turned(keeper), x: keeper.x, y: keeper.y - 66 });
+      for (const banker of bankersNear()) options.push({ kind: 'bank', target: banker, dist: d(banker), turn: turned(banker), x: banker.x, y: banker.y - (banker.kind === 'teller' ? 66 : 36) });
+      const place = nearestPlace(turned);
+      if (place) options.push({ kind: 'place', target: place, dist: d(place), turn: turned(place), x: place.x, y: place.y - 66 });
+      const body = nearestBody(turned);
+      if (body) options.push({ kind: 'body', target: body, dist: d(body), turn: turned(body), x: body.x - 16, y: body.y - 40 });
       const g = nearestGarage(); // my home's pad, or a garage of mine
-      if (g && g.d < homesCfg.garageReach + radiusOf(me.mass)) options.push({ kind: 'garage', dist: g.d, x: g.x, y: g.y - 46 });
+      if (g && g.d < homesCfg.garageReach + radiusOf(me.mass)) options.push({ kind: 'garage', dist: g.d, turn: turned(g, 40), x: g.x, y: g.y - 46 });
       const usable = nearestUsable();
-      if (usable) options.push({ kind: 'use', dist: usable.dist + (usable.door ? DOOR_LAST : 0), x: usable.x, y: usable.y });
+      if (usable) options.push({ kind: 'use', dist: usable.dist + (usable.door ? DOOR_LAST : 0), turn: usable.turn, x: usable.x, y: usable.y });
       if (heldCat()) return { kind: 'catDown', dist: 0, x: me.x, y: me.y - 46 }; // a cat in my arms: E puts it down
       if (isFood(inv[selectedSlot]) || (isGoods(inv[selectedSlot]) && ['bread', 'fish'].includes(inv[selectedSlot][1]))) for (const [, wf] of shownWolves) { // the junkyard dog, and something for him
-        if (wf.dog === 1 && Math.hypot(wf.x - me.x, wf.y - me.y) < 150) options.push({ kind: 'dog', dist: -60, x: wf.x, y: wf.y - 34 });
+        if (wf.dog === 1 && Math.hypot(wf.x - me.x, wf.y - me.y) < 150) options.push({ kind: 'dog', dist: -60, turn: turned(wf), x: wf.x, y: wf.y - 34 });
       }
-      const cat = nearestCat();
-      if (cat && (holdingFish() || cat.knows)) options.push({ kind: 'cat', target: cat.id, dist: cat.d - 25, x: cat.x, y: cat.y - 32, feed: holdingFish() });
+      const cat = nearestCat(turned);
+      if (cat && (holdingFish() || cat.knows)) options.push({ kind: 'cat', target: cat.id, dist: cat.d - 25, turn: turned(cat), x: cat.x, y: cat.y - 32, feed: holdingFish() });
       const flock = crowsToFeed();
-      if (flock) options.push({ kind: 'crows', target: flock, dist: 30, x: me.x, y: me.y - 46 });
+      if (flock) options.push({ kind: 'crows', target: flock, dist: 30, turn: 1000, x: me.x, y: me.y - 46 });
       const vent = nearestVent();
-      if (vent) options.push({ kind: 'vent', dist: d({ x: vent.x + vent.w / 2, y: vent.y + vent.h / 2 }) + 10, x: vent.x + vent.w / 2, y: vent.y - 18 });
+      if (vent) options.push({ kind: 'vent', turn: turnedBox(vent), dist: d({ x: vent.x + vent.w / 2, y: vent.y + vent.h / 2 }) + 10, x: vent.x + vent.w / 2, y: vent.y - 18 });
       const trader = nearTrader();
-      if (trader) options.push({ kind: 'trader', dist: d(trader) - 10, x: trader.x, y: trader.y - 56 });
+      if (trader) options.push({ kind: 'trader', dist: d(trader) - 10, turn: turned(trader), x: trader.x, y: trader.y - 56 });
       const ladder = nearestLadder();
-      if (ladder) options.push({ kind: 'ladder', dist: ladder.d, x: ladder.x, y: ladder.y - 70 });
+      if (ladder) options.push({ kind: 'ladder', dist: ladder.d, turn: turned(ladder, 24), x: ladder.x, y: ladder.y - 70 });
       const trap = nearestTrapdoor();
-      if (trap) options.push({ kind: 'trapdoor', dist: d({ x: trap.x + trap.w / 2, y: trap.y + trap.h / 2 }) + 10, x: trap.x + trap.w / 2, y: trap.y - 18 });
+      if (trap) options.push({ kind: 'trapdoor', turn: turnedBox(trap), dist: d({ x: trap.x + trap.w / 2, y: trap.y + trap.h / 2 }) + 10, x: trap.x + trap.w / 2, y: trap.y - 18 });
       const way = nearestPassage();
-      if (way) options.push({ kind: 'pass', target: way.to, dist: way.d - 40, x: way.x, y: way.y });
+      if (way) options.push({ kind: 'pass', target: way.to, dist: way.d - 40, turn: turned(way, 40), x: way.x, y: way.y });
       const set = nearestTrap();
-      if (set) options.push({ kind: 'trap', target: set.id, dist: set.d - 12, x: set.x, y: set.y - 26 }); // a mine or tripwire: E takes it up
+      if (set) options.push({ kind: 'trap', target: set.id, dist: set.d - 12, turn: set.turn, x: set.x, y: set.y - 26 }); // a mine or tripwire: E takes it up
       const ball = storyLook.ball;
-      if (ball && tut && Math.hypot(ball.x - me.x, ball.y - me.y) < 80) options.push({ kind: 'snowball', dist: d(ball) - 15, x: ball.x, y: ball.y - 26 }); // the tutorial: Katya's snowball
-      const gaming = !cas && !under && nearCasinoTable();
-      if (gaming) options.push({ kind: 'casino', target: gaming.id, dist: gaming.d - 10, x: gaming.x, y: gaming.y - gaming.h / 2 - (casinoUse.some((u) => u[0] === gaming.id && u[1] === 'waiting') ? 62 : 22) });
+      if (ball && tut && Math.hypot(ball.x - me.x, ball.y - me.y) < 80) options.push({ kind: 'snowball', dist: d(ball) - 15, turn: turned(ball), x: ball.x, y: ball.y - 26 }); // the tutorial: Katya's snowball
+      const gaming = !cas && !under && nearCasinoTable((t) => turnedBox({ x: t.x - t.w / 2, y: t.y - t.h / 2, w: t.w, h: t.h }));
+      if (gaming) options.push({ kind: 'casino', target: gaming.id, dist: gaming.d - 10, turn: turnedBox({ x: gaming.x - gaming.w / 2, y: gaming.y - gaming.h / 2, w: gaming.w, h: gaming.h }), x: gaming.x, y: gaming.y - gaming.h / 2 - (casinoUse.some((u) => u[0] === gaming.id && u[1] === 'waiting') ? 62 : 22) });
       // Someone to talk to, out walking or at work. (Anything else in reach comes first.)
       if (!talk.id) for (const [id, n] of snapshots.at(-1)?.npcs ?? []) {
         if (n.armed || n.fleeing || n.job === 5) continue;
         const nd = d(n);
-        if (nd < 60 && (!eating || nd < 22)) options.push({ kind: 'talk', target: id, dist: nd + 35, x: n.x, y: n.y - 46 });
+        if (nd < 60 && (!eating || nd < 22)) options.push({ kind: 'talk', target: id, dist: nd + 35, turn: turned(n), x: n.x, y: n.y - 46 });
       }
       if (!talk.id) for (const c of charactersAbout()) { // the governor, Katya, a man on patrol…
         const cd = d(c), cell = c.who === 'katyaCell';
         if (cell && inv.some((w) => w?.[1] === 'cellkey')) continue; // (I have the key: the door, then)
-        if (cd < (cell ? 215 : 70) && (!eating || cd < 22)) options.push({ kind: 'talk', target: c, dist: cell ? 45 : cd + (c.who === 'goon' ? 45 : c.who.startsWith('katya') ? -25 : 15), x: c.x, y: c.y - 50 });
+        if (cd < (cell ? 215 : 70) && (!eating || cd < 22)) options.push({ kind: 'talk', target: c, dist: cell ? 45 : cd + (c.who === 'goon' ? 45 : c.who.startsWith('katya') ? -25 : 15), turn: turned(c), x: c.x, y: c.y - 50 });
       }
-      const placed = nearestFurnishing();
-      if (placed) options.push({ kind: 'furnish', target: placed.f, dist: placed.d, x: placed.f[2] + placed.f[4] / 2, y: placed.f[3] - 14 });
+      const box = (f) => turnedBox({ x: f[2], y: f[3], w: f[4], h: f[5] }), placed = nearestFurnishing(box);
+      if (placed) options.push({ kind: 'furnish', target: placed.f, dist: placed.d, turn: box(placed.f), x: placed.f[2] + placed.f[4] / 2, y: placed.f[3] - 14 });
       let best = null;
-      for (const o of options) if ((!best || o.dist < best.dist) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap', 'talk', 'casino', 'dog'].includes(o.kind))) best = o;
+      for (const o of options) if ((!best || o.dist + o.turn < best.dist + best.turn) && (!eating || ['shop', 'bank', 'place', 'furnish', 'gangster', 'cat', 'trader', 'trap', 'talk', 'casino', 'dog'].includes(o.kind))) best = o;
       if (best?.kind === 'talk' && holdingPoster()) return null; // (E hangs the poster)
       // Furniture in hand at my place: E puts it down (a small home has a cabinet or the door always in reach), unless I'm right at a door.
       if (placeableHere() && !(best?.kind === 'use' && usable.door && usable.dist < 20)) return null;
@@ -17194,7 +17314,7 @@
           const fuel = Math.round(me.car.fuel ?? 0), used = econ.trunk ? econ.trunk[2].filter(Boolean).length : 0;
           const parts = [`<span class="${fuel < 15 ? 'low' : ''}">⛽ ${fuel}%${fuel <= 0 ? ' Push it to a gas station' : ''}</span>`];
           if (boost > 0) parts.push(`<span class="${me.car.boosting ? 'hot' : ''}">🍾 ${boost}%</span>`);
-          if (econ.trunk) parts.push(`<span>🧳 ${used}/${econ.trunk[2].length}</span>`);
+          if (econ.trunk && trunkEl.hidden) parts.push(`<span>🧳 ${used}/${econ.trunk[2].length}</span>`);
           if (radio) parts.push(`<span>📻 ${escapeHTML(on.mine ? `${on.song?.name ?? '…'} (${carOwner === wh.account ? 'mine' : `${carOwner ?? 'the owner'}'s`})` : on.song?.name ?? 'On')}</span>`);
           if (snapshots.at(-1)?.vehicles.get(me.car.id)?.siren) parts.push('<span class="low">🚨 They know where you are</span>');
           setHTML(fuelEl, parts.join(''));
@@ -17525,7 +17645,7 @@
       const banker = me && playing && !me.car ? nearestBanker() : null;
       const place = me && playing && !me.car ? nearestPlace() : null;
       const eNow = ePrompt = playing ? eTarget() : null;
-      if (eNow) drawKeyPrompt(eNow.x, eNow.y, 'E', '', eNow.kind === 'pass' && nearestPassage()?.k === 'up' ? 'up' : E_SYMBOLS[eNow.kind]); // just the closest E
+      if (eNow) drawKeyPrompt(eNow.x, eNow.y, 'E', '', eNow.kind === 'pass' && nearestPassage()?.k === 'up' ? 'up' : E_SYMBOLS[eNow.kind]); // just the one E
       if (playing && !touchMode) { // P: pet the cat in my arms, or one beside me that knows me
         const pc = heldCat() ? { x: me.x, y: me.y - 46 + 0 } : nearestCat();
         if (pc && (heldCat() || pc.knows)) drawKeyPrompt(pc.x + 30, pc.y - (heldCat() ? 0 : 32), 'P', '#f58ab0');

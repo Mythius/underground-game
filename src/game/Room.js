@@ -1312,6 +1312,7 @@ export class Room {
       stamina: [Math.round(me.stamina * 100) / 100, Math.round(me.staminaDelay * 100) / 100, me.exhausted ? 1 : 0],
       vel: [round1(me.vx), round1(me.vy)], // walking velocity (it carries you on ice)
       knock: me.kx || me.ky ? [round1(me.kx), round1(me.ky)] : 0, // thrown by a car: the slide still to come
+      hp: me.vehicle ? [Math.ceil(me.health), me.maxHealth] : 0, // (in a car you aren't among the players, where it's sent)
       cash: me.cash,
       bank: Math.floor(me.account?.bank ?? 0),
       job: this.world.economy.jobBoard(me).mine,
