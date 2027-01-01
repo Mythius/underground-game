@@ -923,3 +923,24 @@ test('E uses what you are facing, not what is closest; facing nothing, the close
   assert.equal(unfaced(0, 0, Math.PI, [{ x: 50, y: 0, r: 10 }]), 1000);
   assert.ok(unfaced(0, 0, Math.PI / 4, rectSpots({ x: -5, y: 40, w: 60, h: 10 }, 0, 0)) < 5);
 });
+
+test('what is dropped on the ground is gone after ten minutes; what belongs there stays', () => {
+  const world = smallWorld();
+  const p = world.spawnPlayer('a');
+  Object.assign(p, { x: 200, y: 200 });
+  p.inventory[1] = makeWeapon('shotgun');
+  p.selected = 1;
+  const own = world.spawnPickup(800, 800);
+  assert.equal(world.drop(p), null);
+  const dropped = [...world.pickups.values()].find((k) => k !== own);
+  assert.ok(dropped && !dropped.keep);
+  Object.assign(p, { x: 500, y: 200 });
+  dropped.age = config.world.groundSec - 0.5;
+  world.step(0.1);
+  assert.ok(world.pickups.has(dropped.id));
+  world.step(0.5);
+  assert.ok(!world.pickups.has(dropped.id), 'gone');
+  own.age = 1e6;
+  world.step(0.1);
+  assert.ok(world.pickups.has(own.id));
+});

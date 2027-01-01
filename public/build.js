@@ -13,7 +13,7 @@ const BUILD_WORDS = {
   unloader: 'Pulls one good out of the pallet, container or machine behind it, and leaves the rest.',
   container: 'Holds goods. Belts feed it from any side, belts leading away empty it.',
   carbuilder: 'Builds a real car to drive or sell.',
-  scrapper: 'Takes apart the car parked on it.',
+  scrapper: 'Takes apart the car parked on it. Keep off it while it runs.',
 };
 const buildEl = el$('build');
 let buildTab = 'make', buildKey = '', whSellAt = 0;

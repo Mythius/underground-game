@@ -75,6 +75,16 @@ export class Beasts {
     return null;
   }
 
+  /** One more of `kind`, living at `home`. */
+  add(kind, home) {
+    return this.#spawn(kind, home);
+  }
+
+  /** b isn't wild any more: in time another is. */
+  replace(b) {
+    this.waiting.push([b.kind, b.home, config.depths.beasts[b.kind].respawnSec]);
+  }
+
   #spawn(kind, home) {
     const c = config.depths.beasts[kind];
     let at = null;
@@ -120,8 +130,8 @@ export class Beasts {
     for (const b of this.list) {
       if (b.c.way !== 'boss' && !people.some((p) => Math.abs(p.x - b.x) < 1900 && Math.abs(p.y - b.y) < 1900)) { b.target = null; if (b.state !== 'hide') b.state = b.c.way === 'ambush' ? 'hide' : 'roam'; continue; } // (nobody about: it keeps still)
       b.bite = Math.max(0, b.bite - dt);
-      if (b.target && !this.#prey(b.target)) b.target = null;
-      this[`_${b.c.way}`](b, people, dt);
+      if (b.target && (!this.#prey(b.target) || this.calmed?.(b, b.target))) Object.assign(b, { target: null, state: b.c.way === 'ambush' ? b.state : 'roam' });
+      this[`_${b.c.way}`](b, this.calmed ? people.filter((p) => !this.calmed(b, p)) : people, dt);
     }
   }
 
@@ -142,6 +152,8 @@ export class Beasts {
     const a = b.side + this.time * 0.8, far = c.radius + 150; // circling
     this.#toward(b, p.x + Math.cos(a) * far, p.y + Math.sin(a) * far, c.speed, dt);
   }
+
+  _tame() {} // (somebody's: it stands where it was left, or goes where it's ridden. See mounts.js)
 
   _giant(b, people, dt) {
     if (!this.#chase(b, people, dt)) return;
@@ -356,23 +368,28 @@ export class Beasts {
 
   // ---- getting hurt -------------------------------------------------------------------------------------
 
-  hitBy(ax, ay, bx, by, r, segmentDistSq) {
-    for (const b of this.list) if (segmentDistSq(ax, ay, bx, by, b.x, b.y) < (b.c.radius + r) ** 2) return b;
+  hitBy(ax, ay, bx, by, r, segmentDistSq, shooter = null) {
+    for (const b of this.list) if (!this.owns(shooter, b) && segmentDistSq(ax, ay, bx, by, b.x, b.y) < (b.c.radius + r) ** 2) return b;
     return null;
   }
 
+  /** Is b p's own, tamed? (Then nothing p does hurts it.) */
+  owns(p, b) {
+    return Boolean(b.owner && p && (b.rider === p || p.account?.id === b.owner.id));
+  }
+
   damage(b, amount, attacker, burning = false) {
-    if (!this.list.includes(b) || (burning && b.c.fireproof)) return false;
+    if (!this.list.includes(b) || this.owns(attacker, b) || (burning && b.c.fireproof)) return false;
     b.health -= amount;
     b.hurtAt = this.time;
     if (attacker?.kind === 'player' && this.#prey(attacker)) {
       if (b.c.way === 'grazer') { b.target = attacker; for (const m of this.list) if (m !== b && m.home.pack === b.home.pack && Math.hypot(m.x - b.x, m.y - b.y) < 500 && m.state === 'roam') Object.assign(m, { target: attacker, hurtAt: this.time }); }
       else if (b.c.way === 'hunter') Object.assign(b, { state: 'hunt', to: [attacker.x, attacker.y], target: attacker, until: this.time + 9 });
-      else if (b.c.way !== 'boss') this.#rouse(b, attacker);
+      else if (b.c.way !== 'boss' && b.c.way !== 'tame') this.#rouse(b, attacker);
     }
     if (b.health > 0) return false;
     this.list.splice(this.list.indexOf(b), 1);
-    this.waiting.push([b.kind, b.home, b.c.respawnSec]);
+    if (b.owner) this.onTameDeath?.(b); else this.waiting.push([b.kind, b.home, b.c.respawnSec]);
     const w = this.world, drop = (weapon, cash, goods) => {
       const p = new Pickup(w.nextEntityId++, b.x + (Math.random() - 0.5) * 60, b.y + (Math.random() - 0.5) * 60, weapon, cash, goods);
       w.pickups.set(p.id, p);
@@ -387,12 +404,12 @@ export class Beasts {
     return true;
   }
 
-  /** Within `range` of (x, y): [id, kind (its index in `kinds`), x, y, angle, health 0–1, state (0 calm, 1 hunting, 2 striking, 3 lying hidden, 4 about to charge or stamp), hurt lately]. */
+  /** Within `range` of (x, y): [id, kind (its index in `kinds`), x, y, angle, health 0–1, state (0 calm, 1 hunting, 2 striking, 3 lying hidden, 4 about to charge or stamp), hurt lately], and if it's somebody's, [whose name, who's riding it (0: nobody)]. */
   visible(x, y, range) {
     const out = [], n = Math.round;
     for (const b of this.list) {
       if (Math.abs(b.x - x) > range + b.c.radius || Math.abs(b.y - y) > range + b.c.radius) continue;
-      out.push([b.id, this.kinds.indexOf(b.kind), n(b.x), n(b.y), n(b.angle * 100) / 100, n((b.health / b.c.health) * 100) / 100, STATES[b.state], this.time - b.hurtAt < 4 ? 1 : 0]);
+      out.push([b.id, this.kinds.indexOf(b.kind), n(b.x), n(b.y), n(b.angle * 100) / 100, n((b.health / b.c.health) * 100) / 100, STATES[b.state], this.time - b.hurtAt < 4 ? 1 : 0, ...(b.owner ? [[b.ownerName, b.rider?.id ?? 0]] : [])]);
     }
     return out;
   }

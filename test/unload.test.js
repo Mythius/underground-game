@@ -4,6 +4,8 @@ import { config } from '../src/config.js';
 import { AccountStore } from '../src/accounts.js';
 import { Room } from '../src/game/Room.js';
 import { validateMap } from '../src/game/mapFile.js';
+import { Vehicle, weathering } from '../src/game/vehicles.js';
+import { World } from '../src/game/World.js';
 
 config.gangsters.count = 0;
 
@@ -159,4 +161,32 @@ test('the car dealer repaints your saved car (from your bank), out on the road t
   assert.equal(store.cars(acc.id)[0].color, red);
   assert.equal(car.color, red, 'the one out on the road too');
   assert.equal(client.account.bank, 1000 - config.dealership.paintPrice);
+});
+
+test('a car left without petrol weathers; filling it up stops that, a repaint makes it new, and it is all saved', () => {
+  const v = new Vehicle(1, 'sedan', 0, 0, 0), { from, full } = config.vehicles.weather;
+  assert.equal(weathering(v), 0);
+  const world = new World({ ...config.world, width: 2000, height: 2000, terrain: false, buildingCount: 0, foodCount: 0, pickupStart: 0, parkingLots: 0 });
+  world.vehicles.clear();
+  world.vehicles.set(v.id, v);
+  v.fuel = 0;
+  const wait = (sec) => { for (let i = 0; i < sec * 30; i++) world.step(1 / 30); };
+  wait(3);
+  assert.ok(v.wear > 1.5 && v.wear < 3.5, `${v.wear}`);
+  v.wear = from + (full - from) / 2;
+  assert.equal(weathering(v), 0.5);
+  v.fuel = 20;
+  wait(2);
+  assert.equal(weathering(v), 0.5, 'no worse with petrol in it, but no better');
+  v.wear = full * 3;
+  assert.equal(weathering(v), 1);
+
+  const store = new AccountStore(':memory:');
+  const { account } = store.createDeviceAccount();
+  const id = store.addCar(account.id, { type: 'sedan', color: '#123456', fuel: 0, cargo: [] });
+  assert.equal(store.cars(account.id)[0].wear, 0);
+  store.saveCar(id, { fuel: 0, cargo: [], wear: 4000 });
+  assert.equal(store.cars(account.id)[0].wear, 4000);
+  store.paintCar(id, '#654321');
+  assert.equal(store.cars(account.id)[0].wear, 0);
 });

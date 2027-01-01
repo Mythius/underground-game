@@ -118,3 +118,31 @@ test('being seen standing next to a body in the open makes you wanted', () => {
   for (let i = 0; i < 40; i++) w.step(1 / 30);
   assert.equal(p.wanted, config.crime.stars.near_body);
 });
+
+test('a body is suspicious for ten minutes, a skeleton after two seasons (still lootable, and no crime), then gone', () => {
+  const w = world(), { bodies: cfg } = config;
+  const crimes = [];
+  w.police.witnessed = () => true;
+  w.police.crime = (p, kind) => crimes.push(kind);
+  const p = w.spawnPlayer('passer-by');
+  Object.assign(p, { x: 500, y: 500, cash: 0 });
+  const b = w.bodies.add({ x: 520, y: 500, kind: 'npc', look: [1, 2, 3, 4], cash: 30 });
+  const at = (age) => { b.born = w.bodies.time - age; crimes.length = 0; p.nearBodySeenAt = p.carrySeenAt = -Infinity; for (let i = 0; i < 40; i++) w.bodies.step(1 / 30); };
+  const kind = () => w.bodies.near(500, 500, 900)[0]?.[4];
+  at(5);
+  assert.ok(crimes.includes('near_body') && kind() === 1);
+  at(cfg.freshSec + 5);
+  assert.deepEqual([crimes.length, kind()], [0, 1], 'an old body: you just happened by');
+  assert.equal(w.bodies.carry(p, b.id), null);
+  at(cfg.freshSec + 5);
+  assert.ok(crimes.includes('carry_body'));
+  at(cfg.bonesSec + 5);
+  assert.deepEqual([crimes.length, kind()], [0, 4], 'nobody minds a skeleton');
+  w.bodies.dropCarried(p);
+  assert.equal(w.bodies.describe(b.id).bones, true);
+  assert.equal(w.bodies.loot(p, b.id, -1), null);
+  assert.equal(p.cash, 30);
+  at(cfg.lifeSec + 5);
+  assert.equal(w.bodies.list.size, 0);
+  assert.equal(cfg.bonesSec, 2 * config.environment.seasonSec);
+});

@@ -35,6 +35,8 @@ import { Furnishings, pick } from './furnishing.js';
 import { Prison } from './prison.js';
 import { Beasts } from './beasts.js';
 import { Depths } from './depths.js';
+import { Mounts } from './mounts.js';
+import { Minecarts } from './minecarts.js';
 import { Underground, rockRects } from './underground.js';
 import { Story } from './tutorial.js';
 import { Sisters } from './sister.js';
@@ -215,6 +217,8 @@ export class World {
     this.economy = new Economy(this);
     this.townsfolk = new Townsfolk(this);
     this.bodies = new Bodies(this);
+    this.grinders = []; // the car scrappers at work this tick: { r, sec (how long it's been going) }
+    this.ground = []; // where somebody was just ground up, for the room to tell everyone: { x, y }
     this.work = new Work(this);
 
     // Doors fill their doorway and are solid while closed. They start closed.
@@ -279,6 +283,8 @@ export class World {
     this.tutorial = map?.tutorial ? new Story(this, map.tutorial) : null; // (the tutorial world: each newcomer's story)
     this.sisters = new Sisters(this); // Katya: in her cell underground, then at home in town
     this.beasts = this.depths ? new Beasts(this, map.underground) : null; // (sea monsters, dinosaurs and the rest)
+    this.mounts = this.depths && config.depths.mounts[this.depths.theme] ? new Mounts(this, map.underground) : null; // (a turtle, a raptor or a mammoth of your own)
+    this.minecarts = this.depths && map.underground.rails ? new Minecarts(this, map.underground) : null; // (the lava land's)
     this.gameTime = 0; // seconds on the clock the seasons go by (set by the room)
     this.streetArt = new StreetArt(this); // spray paint
     this.ordnance = new Ordnance(this); // grenades, mines, tripwires and flamethrowers
@@ -289,6 +295,12 @@ export class World {
     this.water = { rivers: map.rivers, lakes: map.lakes };
     this.roads = map.roads;
     this.buildings = map.buildings.map((b, i) => buildBuilding(b.type, b.x, b.y, b.rot, i + 1, b.size ?? null));
+    // A gun shop from before they had shooting ranges may have no room for one: the old, small shop then.
+    const over = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+    for (const [i, b] of this.buildings.entries()) {
+      if (b.type !== 'gunstore' || !(b.x + b.w > this.width || b.y + b.h > this.height || this.roads.some((r) => over(r, b)) || this.buildings.some((o) => o !== b && over(o, b)))) continue;
+      this.buildings[i] = Object.assign(buildBuilding(b.type, b.x, b.y, b.rot, b.id, { small: true }), { size: null });
+    }
     this.trees = map.trees.map((t) => makeTree(t.x, t.y, t.canopy, Math.round(t.x * 31 + t.y * 17)));
     this.forests = map.forests;
     this.lamps = map.lamps;
@@ -701,6 +713,7 @@ export class World {
 
   /** Robbery (hold your ground until it's done) and pickpocketing: see Police. */
   rob(p) {
+    if (p.weapon?.loan) return 'on_loan';
     return this.police.startRobbery(p);
   }
 
@@ -755,7 +768,7 @@ export class World {
     const out = [...this.vehicles.values()].find((v) => v.carId === saved.id);
     if (out?.driver || out?.passenger) return 'car_in_use';
     if (out) {
-      Object.assign(saved, { fuel: out.fuel, cargo: out.cargo.map((s) => s && { ...s }) });
+      Object.assign(saved, { fuel: out.fuel, wear: out.wear, cargo: out.cargo.map((s) => s && { ...s }) });
       this.vehicles.delete(out.id);
     }
     const v = this.#parkOnPad(saved.type, at.pad, p) ?? (at.starter ? this.parkNewVehicle(saved.type, home.id, p.account) : null); // (in a garage: on its spot, or not at all)
@@ -763,7 +776,7 @@ export class World {
       if (out) this.vehicles.set(out.id, out); // nowhere to put it: leave it where it was
       return 'no_parking';
     }
-    Object.assign(v, { carId: saved.id, color: saved.color, fuel: saved.fuel });
+    Object.assign(v, { carId: saved.id, color: saved.color, fuel: saved.fuel, wear: saved.wear ?? 0 });
     this.streetArt.carBack(v);
     saved.cargo.forEach((s, i) => { if (i < v.cargo.length) v.cargo[i] = trunkSlot(s); });
     p.lastVehicle = v;
@@ -855,6 +868,7 @@ export class World {
     const slot = p.inventory[index];
     if (!slot) return 'nothing_to_drop';
     if (slot.food) return 'cant_drop_food'; // eat it (E)
+    if (slot.loan) return 'on_loan';
     if (slot.tool && slot.type !== 'rod') return 'cant_drop_tool'; // it's the foreman's (a fishing rod drops like a gun)
     p.inventory[index] = null;
     const pickup = slot.good
@@ -902,6 +916,7 @@ export class World {
     const [from, to, list] = action === 'take' ? [trunkOf(v), hotbarOf(p), v.cargo] : [hotbarOf(p), trunkOf(v), p.inventory];
     const stack = list[slot];
     const rod = stack?.type === 'rod';
+    if (stack?.loan) return 'on_loan';
     if (rod || (stack?.type && config.weapons[stack.type] && !stack.tool)) {
       const into = action === 'take' ? p.inventory : v.cargo;
       const free = into.indexOf(null);
@@ -949,6 +964,7 @@ export class World {
 
   /** Drops a random gun (weighted by spawnWeight) at (x, y), or at a random open spot — half the time inside a building. */
   spawnPickup(x = null, y = null, weapon = null) {
+    const found = !weapon; // (the map's own, not somebody's)
     if (x === null) ({ x, y } = this.randomOpenPoint(this.opts.pickupRadius, Math.random() < 0.5));
     if (!weapon) {
       const types = Object.keys(this.weapons).filter((t) => this.weapons[t].spawnWeight > 0);
@@ -957,6 +973,7 @@ export class World {
       weapon = makeWeapon(type);
     }
     const pickup = new Pickup(this.nextEntityId++, x, y, weapon);
+    pickup.keep = found;
     this.pickups.set(pickup.id, pickup);
     return pickup;
   }
@@ -975,6 +992,21 @@ export class World {
     const p = new Player(this.nextEntityId++, name, x, y, look);
     this.players.set(p.id, p);
     return p;
+  }
+
+  /** At a gun shop's shooting range? */
+  atRange(p) {
+    return this.buildings.some((b) => b.type === 'gunstore' && b.spots?.range && p.x > b.spots.range.x && p.x < b.spots.range.x + b.spots.range.w && p.y > b.spots.range.y && p.y < b.spots.range.y + b.spots.range.h);
+  }
+
+  /** A gun on loan for the range goes back on the rack once p's out of the shop (or anyway: `all`). */
+  returnLoans(p, all = false) {
+    for (const [i, s] of p.inventory.entries()) {
+      const b = s?.loan && this.buildings[s.loan - 1];
+      if (!s?.loan || (!all && b && p.x > b.x && p.x < b.x + b.w && p.y > b.y && p.y < b.y + b.h)) continue;
+      p.inventory[i] = null;
+      if (!all) this.ordnance.events.push({ player: p, kind: 'loan_back' });
+    }
   }
 
   /** Out of whichever seat p has (driver or passenger), wherever the car is. */
@@ -1006,9 +1038,12 @@ export class World {
   removePlayer(id) {
     const p = this.players.get(id);
     if (!p) return;
+    this.returnLoans(p, true);
     this.tutorial?.drop(p);
     this.casino?.leaving(p); // (chips and bets not yet played: cash again, on them or on the body)
     if (p.vehicle) this.leaveSeat(p);
+    if (p.mount) this.mounts.off(p);
+    if (p.cart) { p.cart.rider = null; p.cart = null; }
     if (p.holdingCat) this.cats.putDown(p);
     p.alive = false;
     this.players.delete(id);
@@ -1075,6 +1110,7 @@ export class World {
     this.tick++;
     const doorChanges = this.#handleUse();
     this.#movePlayers(dt);
+    this.minecarts?.step(dt); // (whoever's in one goes where it does)
     this.#bumpNpcs();
     this.work.step(dt);
     this.#moveVehicles(dt);
@@ -1148,12 +1184,17 @@ export class World {
     }
     this.depths?.step(dt);
     this.beasts?.step(dt);
+    this.mounts?.step(dt);
     for (const [p, name] of [...(this.depths?.kills.splice(0) ?? []), ...(this.beasts?.kills.splice(0) ?? [])]) {
       if (!this.players.has(p.id)) continue;
       this.removePlayer(p.id);
       deaths.push({ victim: p, killer: { name } });
     }
+    for (const k of this.pickups.values()) if (!k.keep && (k.age += dt) >= config.world.groundSec) this.pickups.delete(k.id); // (left lying too long)
+    if (this.tick % 30 === 0) for (const v of this.vehicles.values()) if (v.fuel <= 0 && !v.police && !v.broken) v.wear += dt * 30; // (no petrol: it weathers)
+    if (this.tick % 5 === 0) for (const p of this.players.values()) if (p.inventory.some((s) => s?.loan)) this.returnLoans(p);
     this.junkyard.step(dt);
+    this.#grind(deaths, explosions);
     this.wolves.step(dt);
     for (const p of this.wolves.kills.splice(0)) {
       if (!p.alive) continue;
@@ -1205,19 +1246,32 @@ export class World {
     return b?.type === 'bunker' ? b.decor?.find((d) => d.trapdoor) ?? null : null;
   }
 
-  /**
-   * E on a bunker's trapdoor with a key off one of the governor's guards: it opens (the key's used up)
-   * and stays open. (Where it goes comes later.)
-   */
+  /** Has p the key to the bunkers' trapdoors? It's theirs for good (on the account, like the diving mask). */
+  hasBunkerKey(p) {
+    return Boolean(p.account?.gear?.bunkerkey);
+  }
+
+  /** A bunker key off one of the governor's guards: p's for good. (One in a hotbar saved from before counts as well.) */
+  takeBunkerKey(p) {
+    if (!p.account || this.hasBunkerKey(p)) return;
+    p.account.gear = { ...p.account.gear, bunkerkey: 1 };
+    this.onGearChange?.(p.account);
+  }
+
+  /** Keys still in a hotbar (they were things you carried, once): onto the account. */
+  pocketKeys(p) {
+    for (const [i, s] of p.inventory.entries()) if (s?.type === 'bunkerkey' && p.account) { p.inventory[i] = null; this.takeBunkerKey(p); }
+  }
+
+  /** E on a bunker's trapdoor with the key: it opens, and stays open. */
   openTrapdoor(p, id) {
     const b = this.buildings[id - 1];
     const t = this.trapdoorOf(b);
     if (!t || !p.alive || p.vehicle) return 'too_far';
     if (Math.hypot(t.x + t.w / 2 - p.x, t.y + t.h / 2 - p.y) > 60 + p.radius) return 'too_far';
     if (this.openTrapdoors.has(b.id)) return 'trapdoor_open';
-    const key = p.inventory.findIndex((s) => s?.type === 'bunkerkey');
-    if (key < 0) return 'trapdoor_locked';
-    p.inventory[key] = null;
+    this.pocketKeys(p);
+    if (!this.hasBunkerKey(p)) return 'trapdoor_locked';
     this.openTrapdoors.add(b.id);
     return null;
   }
@@ -1541,13 +1595,14 @@ export class World {
         }
       }
       const { angle, boost } = p.input;
-      const throttle = p.vehicle || (p.jailed && !p.jailed.prison) || p.hidden ? 0 : p.input.throttle; // drivers use gas/steer instead; prisoners and the hidden stay put
+      const throttle = p.vehicle || p.cart || (p.jailed && !p.jailed.prison) || p.hidden ? 0 : p.input.throttle; // drivers use gas/steer instead; prisoners and the hidden stay put
       const swimming = !p.vehicle && (this.isSwimming(p.x, p.y) || this.flood?.deepAt(p.x, p.y)); // (a flood down there, deep: everyone swims)
-      let speed = p.speed * throttle * (swimming ? o.swimSpeed : 1) * (p.carrying ? config.bodies.carrySpeed : 1) * (this.depths?.pace(p.x, p.y) ?? 1); // keep in sync with the client
+      const ride = p.mount ? this.mounts.c : null; // on a turtle, a raptor or a mammoth: its pace, and the room it needs (keep in sync with the client)
+      let speed = p.speed * throttle * (ride?.speed ?? 1) * (swimming ? o.swimSpeed : 1) * (p.carrying ? config.bodies.carrySpeed : 1) * (this.depths?.pace(p.x, p.y) ?? 1); // keep in sync with the client
 
       // Keep in sync with stepMove() in public/index.html, which predicts this on the client.
       if (boost && !swimming && throttle > 0 && !p.exhausted && p.stamina > 0) {
-        speed *= o.sprintMultiplier;
+        speed *= ride?.boost ?? o.sprintMultiplier;
         p.stamina = Math.max(0, p.stamina - o.staminaDrainPerSec * dt);
         p.staminaDelay = o.staminaRegenDelaySec;
         if (p.stamina === 0) p.exhausted = true;
@@ -1569,7 +1624,7 @@ export class World {
         p.vx += (wantX - p.vx) * k;
         p.vy += (wantY - p.vy) * k;
       } else [p.vx, p.vy] = [wantX, wantY];
-      const r = p.radius;
+      const r = ride?.r ?? p.radius;
       const fromX = p.x, fromY = p.y;
       // Knocked flying by a car: a slide that dies away fast (walls stop it). Keep in sync with the client.
       const [kx, ky] = knockStep(p, dt);
@@ -1759,6 +1814,14 @@ export class World {
       const gun = p.vehicle || p.jailed || p.carrying || p.holdingCat || p.hidden ? null : p.weapon; // no shooting while driving, in a cell or with your hands full (a body, a cat)
       const reloadRequested = p.input.reload;
       p.input.reload = false;
+      if (p.mount && (!gun || this.weapons[gun.type].melee)) { // on its back, with nothing to shoot: it bites
+        if (!p.input.fire || p.shotCooldown > 0 || p.carrying) continue;
+        const { bite } = this.mounts.c;
+        p.shotCooldown = bite.cooldownSec;
+        p.mount.bitAt = this.mounts.time;
+        this.#stab(p, { ...bite, reach: bite.reach + p.mount.c.radius - p.radius });
+        continue;
+      }
       if (!gun) continue; // empty hand
 
       const stats = this.weapons[gun.type];
@@ -1791,6 +1854,10 @@ export class World {
         gun.reloadTimer = Math.max(0, gun.reloadTimer - dt);
         if (gun.reloadTimer === 0) gun.ammo = stats.magazineSize;
       }
+      if (gun.loan && !this.atRange(p)) { // (not in the shop itself)
+        if (p.input.fire && this.time0(p)) this.ordnance.events.push({ player: p, kind: 'error', code: 'range_only' });
+        continue;
+      }
       if (reloadRequested && gun.reloadTimer === 0 && gun.ammo < stats.magazineSize) gun.reloadTimer = stats.reloadSec;
       if (!p.input.fire || p.shotCooldown > 0 || gun.reloadTimer > 0 || gun.ammo === 0) continue;
 
@@ -1810,7 +1877,7 @@ export class World {
         this.bullets.set(b.id, b);
       }
       // Gunfire draws attention (checked at most once a second).
-      if ((p.nextFireCrime ?? 0) <= this.economy.time) {
+      if ((p.nextFireCrime ?? 0) <= this.economy.time && !this.atRange(p)) {
         p.nextFireCrime = this.economy.time + 1;
         this.police.crime(p, 'fire');
       }
@@ -1915,7 +1982,7 @@ export class World {
    * Hurts everyone and everything within r of (x, y) — players, hires, the homeless, rats, wolves, bears,
    * townsfolk, officers, cars — by dmgAt(distance), on behalf of `o`. walled: not through rock or walls.
    */
-  #harmArea(cx, cy, r, dmgAt, o, deaths, explosions, walled, selfName = 'the blast', within = null) {
+  #harmArea(cx, cy, r, dmgAt, o, deaths, explosions, walled, selfName = 'the blast', within = null, cars = true) {
     const f = { x: cx, y: cy, r };
     const inFire = within ?? ((x, y, rad = 0) => Math.hypot(x - f.x, y - f.y) < f.r + rad * 0.5 && (!walled || this.lineOfSight(f.x, f.y, x, y)));
     const at = (x, y) => dmgAt(Math.hypot(x - f.x, y - f.y));
@@ -1942,11 +2009,32 @@ export class World {
     for (const b of [...(this.beasts?.list ?? [])]) if (inFire(b.x, b.y, b.c.radius)) this.beasts.damage(b, at(b.x, b.y), o, selfName === 'the fire');
     for (const t of [...this.townsfolk.people]) if (t.inside <= 0 && inFire(t.x, t.y, 17)) { if (blame) this.#hurtTownsperson(t, at(t.x, t.y), o); else this.townsfolk.damage(t, at(t.x, t.y)); }
     for (const u of [...this.police.units]) if (u.officer.onFoot && u.officer.health > 0 && inFire(u.officer.x, u.officer.y, 20)) this.police.damageOfficer(u.officer, at(u.officer.x, u.officer.y), o);
+    if (!cars) return;
     for (const v of [...this.vehicles.values()]) {
       if (!vehicleCircles(v, v.stats).some((c) => inFire(c.x, c.y, c.r))) continue;
       v.health -= at(v.x, v.y);
       if (blame && v.driver && v.driver !== o && !this.police.lawful(o, v.driver)) this.police.crime(o, 'assault');
       if (v.health <= 0 && this.vehicles.has(v.id)) this.#destroyVehicle(v, o, deaths, explosions);
+    }
+  }
+
+  /**
+   * Car scrappers at work: whoever's standing on the rollers goes in with the car. Nobody's to blame but
+   * them. What's left of them (and of any body lying there) comes out beside it, with all they had on them.
+   */
+  #grind(deaths, explosions) {
+    for (const { r, sec } of this.grinders.splice(0)) {
+      if (sec < config.warehouses.grindAfterSec) continue;
+      const edge = 14, on = (x, y) => x > r.x + edge && x < r.x + r.w - edge && y > r.y + edge && y < r.y + r.h - edge;
+      const caught = (x, y) => on(x, y) && Boolean(this.ground.push({ x: Math.round(x), y: Math.round(y) }));
+      this.#harmArea(r.x + r.w / 2, r.y + r.h / 2, r.w + r.h, () => 1e9, null, deaths, explosions, false, 'the car scrapper', caught, false);
+      for (const b of this.bodies.list.values()) {
+        if (b.carriedBy || b.ground || !on(b.x, b.y)) continue;
+        b.ground = true;
+        const out = [[r.x - 26, b.y], [r.x + r.w + 26, b.y], [b.x, r.y - 26], [b.x, r.y + r.h + 26]].filter(([x, y]) => !this.isBlocked(x, y, 12));
+        const [x, y] = out.sort((p, q) => Math.hypot(p[0] - b.x, p[1] - b.y) - Math.hypot(q[0] - b.x, q[1] - b.y))[0] ?? [b.x, b.y];
+        Object.assign(b, { x, y });
+      }
     }
   }
 
@@ -1988,7 +2076,7 @@ export class World {
     for (const h of this.hires.list) if (!h.vehicle && h.employer !== p.account) consider('hire', h, h.radius);
     for (const w of this.wolves.list) consider('wolf', w, config.wolves.radius);
     for (const b of this.bears.list) consider('bear', b, config.bear.radius);
-    for (const b of this.beasts?.list ?? []) consider('beast', b, b.c.radius);
+    for (const b of this.beasts?.list ?? []) if (!this.beasts.owns(p, b)) consider('beast', b, b.c.radius);
     for (const h of this.homeless?.list ?? []) consider('homeless', h, config.homeless.radius);
     for (const r of this.giantRats?.list ?? []) consider('rat', r, config.giantRats.radius);
     for (const f of this.oilHall?.folk ?? []) consider('oilfolk', f, config.oilHall.radius);
@@ -2073,7 +2161,7 @@ export class World {
         this.bears.damage(bear, b.damage, shooter);
         continue;
       }
-      const beast = this.beasts?.hitBy(px, py, b.x, b.y, b.radius, segmentDistSq);
+      const beast = this.beasts?.hitBy(px, py, b.x, b.y, b.radius, segmentDistSq, shooter);
       if (beast) {
         this.bullets.delete(b.id);
         this.beasts.damage(beast, b.damage, shooter);

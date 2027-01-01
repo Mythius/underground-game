@@ -399,6 +399,8 @@
             <label>Small map <input type="checkbox" id="set-minimap"></label>
             <label>Achievements <input type="checkbox" id="set-ach"></label>
             <label>Rain <input type="checkbox" id="set-rain"></label>
+            <label>Low graphics (if it's choppy) <input type="checkbox" id="set-low"></label>
+            <label>Screen shake and flashes <input type="checkbox" id="set-shake"></label>
             <label>Only the town's songs on car radios <input type="checkbox" id="set-songs"></label>
             <label>Hide spray paint <input type="checkbox" id="set-paint"></label>
             <button type="button" id="full-screen">⛶ Full screen</button>
@@ -442,6 +444,7 @@
   <div id="hotbar" hidden></div>
   <div id="talkers" role="status" hidden></div>
   <div id="vitals" hidden>
+    <div id="bunkerkey" title="The bunker key: yours for good. E at a bunker's trapdoor" hidden></div>
     <div id="hp" title="Your health"><i data-sym="heart"></i><span><i></i></span><b></b></div>
     <div id="carhp" title="The car: at 0 it blows up" hidden><i data-sym="car"></i><span><i></i></span><b></b></div>
   </div>
@@ -768,7 +771,7 @@
       beastKinds = msg.beasts ?? [];
       if (msg.depths) depthCfg = msg.depths;
       clearPaint();
-      depth = null; beastEase.clear(); leafSeen.clear(); beastTold = {};
+      depth = null; pet = carted = null; mounted = false; cartsShown.clear(); strikes.length = 0; storm.k = 0; beastEase.clear(); leafSeen.clear(); beastTold = {};
       if (msg.looks) looks = msg.looks;
       if (msg.dealership) dealerCfg = msg.dealership;
       if (msg.wardrobe) WARDROBE = msg.wardrobe;
@@ -915,6 +918,10 @@
           }
           if (msg.kind === 'beast' || msg.kind === 'beast_killed') onBeast(msg);
           if (msg.kind === 'stomp') { stamps.push({ x: msg.x, y: msg.y, r: msg.r, at: performance.now() }); if (stamps.length > 8) stamps.shift(); addShake(14); sfx('explosion', msg, 0.6); }
+          if (msg.kind.startsWith?.('disaster') || msg.kind === 'strikes') onDisaster(msg);
+          if (msg.kind === 'mount_died') { sfx('beastRoar', null, 0.6); toast(`💀 Your ${MOUNTS[msg.beast]} is dead`, 6000); }
+          if (msg.kind === 'mount_waiting') toast(`🐾 Your ${MOUNTS[msg.beast]} has been waiting for you here`, 4000);
+          if (msg.kind === 'cart_hit') { sfx('crash', null, 0.7); addShake(12); }
           if (msg.kind === 'air_low') { sfx('error'); toast('🫁 Your air is running out! Find a pocket of air.'.replace('🫁', '🌊'), 3500); }
           if (msg.kind === 'cold') { sfx('error'); toast('❄️ You\'re freezing. Find a fire or a hot spring — or make a fire.', 3500); }
           if (msg.kind === 'lava_rising') { sfx('beastRoar'); addShake(6); toast('🌋 The lava rivers are rising! Get away from the banks.', 4000); }
@@ -1001,6 +1008,7 @@
           if (msg.kind === 'tool_returned' && msg.miner) toast('⛏ Too far from the old miner — he wants his pickaxe back. Somehow it\'s gone.');
           else if (msg.kind === 'tool_returned') toast(`${TOOL_ICONS[msg.tool] ?? ''} You left the site — the ${TOOL_NAMES[msg.tool]?.toLowerCase() ?? 'tool'} went back to the foreman`);
           if (msg.kind === 'gathered') { sfx('pickup', null, 0.6); toast(`+ ${Object.entries(msg.items).map(([g, q]) => `${q} ${gi(g)}`).join(' ')}${msg.fee ? ` (−${msg.fee} ₽ to ${msg.owner})` : ''}`); }
+          if (msg.kind === 'loan_back') toast('🎯 The gun went back on the rack');
           if (msg.kind === 'body_found') toast('⚠️ Someone found a body you left — keep away from it');
           if (msg.kind === 'roadblock_clean') toast('👮 Checkpoint: they searched you — clean. Move along.');
           if (msg.kind === 'roadblock_waved') toast('👮 Checkpoint: the officer remembers your "gift" and waves you through');
@@ -1114,7 +1122,8 @@
           for (const l of msg.list) wh.live.set(l.id, { ...l, machines: new Map(l.machines.map((m) => [m[0], m])), at: performance.now() });
           break;
         case 'ledger': showBook(msg); break;
-        case 'crush': crushing.set(msg.id, { from: performance.now(), sec: msg.sec }); break;
+        case 'crush': crushing.set(msg.id, { from: performance.now(), sec: msg.sec, car: msg.car }); break;
+        case 'ground': minced(msg.x, msg.y); break;
         case 'place':
           if (econ.open && econ.open.id === msg.id) { econ.open.data = msg; renderPlace(); }
           if (msg.kind === 'market' && (msg.market === 'gas' || msg.market === 'shop')) econ.gas = msg;
@@ -1123,10 +1132,11 @@
         case 'done':
           sfx(msg.what === 'buy' || msg.what === 'refuel' ? 'coin' : msg.what === 'pour' ? 'pour' : msg.what === 'hire_vodka' ? 'coin' : msg.what?.startsWith('hire_') && msg.what !== 'hire_dismiss' ? 'hire' : 'pickup');
           if (msg.what === 'refuel') toast('⛽ Tank filled');
+          if (msg.what?.startsWith('ride_')) onRide(msg);
           if (msg.what === 'laundered') { coins = msg.cash; bankBalance = msg.bank; if (session) { session.bank = msg.bank; showBank(msg.bank); } sfx('coin'); toast(`🧺 ${money(msg.amount)} through the machine and into the bank, no questions asked`); }
           if (msg.what === 'hire_vodka') toast('🍾 The barman slides a bottle across — it\'s in your hotbar');
           if (msg.what === 'world') { toast(worldPref === 'underground' ? '🕳 You\'ll play in the underground (and respawn there) until you switch back' : worldPref === 'tutorial' ? '🌲 You\'ll start in the tutorial (the story from the top) every time until you switch back' : '🏙 Back to playing in town'); }
-          if (msg.what === 'trapdoor_open') { sfx('furnish'); toast('🗝️ The key turns. The padlock drops away and the hatch swings up — an iron ladder goes down into the dark. (The key stays in the lock.)', 4500); }
+          if (msg.what === 'trapdoor_open') { sfx('furnish'); toast('🗝️ The key turns. The padlock drops away and the hatch swings up — an iron ladder goes down into the dark. (The key is yours to keep.)', 4500); }
           if (msg.what === 'vodka_sold') { sfx('coin'); toast(`🍾 The gangster takes ${Object.entries(msg.sold).map(([g, q]) => `${q} ${econ.goods[g]?.name ?? g}`).join(', ')} — +${money(msg.total)}`); }
           if (msg.what === 'pour') toast(msg.good === 'vodka' ? '🍾 Vodka poured into the boost tank — Space to burn it' : '⛽ Fuel poured into the tank');
           if (msg.what === 'car_painted') { sfx('coin'); toast(`🎨 Your ${vehicleTypes[msg.type]?.name ?? 'car'} has a fresh coat of paint`); }
@@ -1162,7 +1172,7 @@
           if (msg.what === 'wh_take' || msg.what === 'wh_mtake') toast('📤 Loaded into your cargo');
           if (msg.what === 'wh_mload') toast('📥 Loaded into the machine');
           if (msg.what === 'wh_place' || msg.what === 'wh_run') sfx('build');
-          if (msg.what === 'traded') { sfx('pickup'); traderSays(pick(SPEECH.traderDeal ?? ['…'])); const n = trades.find((x) => x[0] === msg.item)?.[1] ?? 1; toast(`🕴️ ${n === 1 ? 'One bottle' : `${n} bottles`} of vodka for ${TRADE_INFO[msg.item]?.[0] ?? msg.item}.${TRADE_TIPS[msg.item] ?? ''}`, TRADE_TIPS[msg.item] ? 6000 : undefined); }
+          if (msg.what === 'traded') { sfx('pickup'); traderSays(pick(lineKinds(`${traderKind()}Deal`))); const n = trades.find((x) => x[0] === msg.item)?.[1] ?? 1; toast(`🕴️ ${n === 1 ? 'One bottle' : `${n} bottles`} of vodka for ${TRADE_INFO[msg.item]?.[0] ?? msg.item}.${TRADE_TIPS[msg.item] ?? ''}`, TRADE_TIPS[msg.item] ? 6000 : undefined); }
           if (msg.what === 'miner_tool') { toast(msg.borrowed ? '⛏ The old miner\'s pickaxe — swing it at the gold in the walls. Don\'t take it far.' : '⛏ You give him his pickaxe back. He sniffs it.'); if (msg.borrowed) minerSays(pick(SPEECH.minerLend)); }
           if (msg.what === 'work_tool') toast(msg.borrowed ? `${TOOL_ICONS[msg.borrowed]} ${TOOL_NAMES[msg.borrowed]} borrowed — click to work. It goes back when you leave.` : 'Tool handed back');
           if (msg.what === 'work_haul') { sfx('coin'); toast(`💰 The foreman paid ${money(msg.paid)} for ${msg.qty}`); }
@@ -1172,13 +1182,14 @@
           if (msg.what === 'body_carry') toast('🫳 Carrying a body — F to put it down. A dumpster, water or a tree hides it.');
           if (msg.what === 'body_drop') { sfx('drop'); toast({ dumpster: '🗑 Into the dumpster. Nobody will find it.', water: '🌊 It sinks out of sight.', tree: '🌲 Hidden under the tree.', ground: 'You put the body down.' }[msg.how]); }
           if (msg.what === 'junk_buy') { sfx('coin'); toast('🔧 It\'s outside, with your name on it. Stand by it and press E to put in what it needs', 6000); }
-          if (msg.what === 'junk_crush') { sfx('cabinet'); toast('🔧 The crusher bites. What\'s left will be lying on it in a moment'); }
+          if (msg.what === 'junk_crush') { sfx('cabinet'); toast('🔧 The crusher bites. Keep off it! What\'s left will be lying on it in a moment'); }
           if (msg.what === 'junk_feed') { sfx('eat'); toast('🐾 He wags his tail. You\'re friends till morning'); }
-          if (msg.what === 'wh_scrap') { sfx('cabinet'); toast('🔧 The scrapper is taking it apart'); }
+          if (msg.what === 'wh_scrap') { sfx('cabinet'); toast('🔧 The scrapper is taking it apart. Keep off it!'); }
           if (msg.what === 'car_built') { sfx('coin'); toast(`🚗 Your ${vehicleTypes[msg.type]?.name ?? 'car'} is finished. It is in your warehouse, and saved in your garage`, 6000); }
           if (msg.what === 'sellcar') { sfx('coin'); toast(`💰 Sold your ${vehicleTypes[msg.type]?.name ?? 'car'} for ${money(msg.price)}, paid into your bank`); }
           if (msg.what === 'train_deliver' || msg.what === 'black_sell' || msg.what === 'under') { sfx('coin'); toast(`💰 Sold ${msg.qty} ${econ.goods[msg.good]?.name ?? msg.good} for ${money(msg.paid)}`); }
-          if (msg.what === 'buygun') toast(`🔫 Bought a ${weapons[msg.type]?.name ?? msg.type}`);
+          if (msg.what === 'buygun' && msg.try) { sfx('pickup'); placeEl.hidden = true; econ.open = null; selectSlot(msg.slot); toast(`🎯 ${weapons[msg.type]?.name ?? msg.type}: yours to try, for free. The range is through the gap in the wall. The gun stays in the shop.`, 5000); }
+          else if (msg.what === 'buygun') toast(`🔫 Bought a ${weapons[msg.type]?.name ?? msg.type}`);
           if (msg.what === 'buycar') toast(`🚗 Your new ${vehicleTypes[msg.type]?.name ?? 'vehicle'} is parked outside`);
           if (msg.what === 'job_accept') toast('📦 Job accepted — go to the pickup (yellow on the minimap)');
           if (msg.what === 'job_pickup') toast('📦 Cargo loaded — now deliver it');
@@ -1236,6 +1247,7 @@
           trunkEl.hidden = true;
           lastTrunkKey = '';
           tellNews('skull', `Killed by ${msg.killedBy} — score ${msg.score}`);
+          if (msg.at && !story) markDeath(...msg.at);
           setPlay('Play again', true);
           showMenu();
           break;
@@ -1409,6 +1421,9 @@
           L(g, 20, 44, 34, 18, 'rgba(255,255,255,.8)', 3); L(g, 30, 48, 42, 26, 'rgba(255,255,255,.6)', 2);
         },
         parts: (g) => { gear(g, 26, 36, 18, '#8c9197', '#4a4f55'); gear(g, 46, 20, 11, '#b0945a', '#5a4a2a'); },
+        kelp: (g) => { for (const [x, l, c] of [[22, 40, '#2f7d4f'], [32, 50, '#3f9a5c'], [42, 38, '#2a6e48']]) { L(g, x, 58, x + 4, 58 - l / 2, c, 6); L(g, x + 4, 58 - l / 2, x - 3, 58 - l, c, 6); E(g, x + 8, 50 - l / 3, 7, 3.5, c); E(g, x - 5, 44 - l / 3, 7, 3.5, c); } R(g, 16, 46, 32, 5, '#c9a25a'); },
+        meat: (g) => { E(g, 28, 34, 20, 15, '#a3291f'); E(g, 27, 32, 15, 10, '#cf4a3a'); E(g, 24, 30, 5, 4, '#f2d6c4'); L(g, 42, 42, 56, 54, '#efe6d2', 6); C(g, 57, 52, 4, '#efe6d2'); C(g, 54, 57, 4, '#efe6d2'); L(g, 14, 28, 24, 22, '#f2d6c4', 2); },
+        hay: (g) => { RR(g, 8, 22, 48, 32, 5, '#d8b04a', '#9a7a2a'); for (let k = 0; k < 11; k++) L(g, 11 + k * 4.2, 24 + (k % 3) * 2, 13 + k * 4.2, 51, k % 2 ? '#b98f33' : '#edcd72', 2); R(g, 20, 22, 4, 32, '#8a3b22'); R(g, 40, 22, 4, 32, '#8a3b22'); for (const x of [14, 30, 48]) L(g, x, 23, x - 4, 14, '#d8b04a', 2); },
         fish: (g) => { // a river fish
           E(g, 30, 32, 22, 11, '#7f9aa8'); E(g, 30, 35, 18, 6, '#c9d6dc');
           P(g, [[50, 32], [62, 20], [62, 44]], '#6c8794'); C(g, 16, 29, 2.5, '#1e1f22'); L(g, 22, 26, 22, 38, 'rgba(0,0,0,.25)', 2);
@@ -1656,6 +1671,9 @@
       shotgun: ['Shotgun', 'For big animals · also goes on a tripwire'],
       sniper: ['Sniper rifle', 'One careful shot at a time'],
       fuel: ['Can of fuel', 'Fills a flamethrower (R) or a car'],
+      kelp: ['3 sweet kelp', 'What sea turtles live for · walk up to one with it in your hand, and press E · four helpings and it\'s yours to ride'],
+      meat: ['3 raw meat', 'Raptors leave you be while you hold it out and don\'t run · E feeds one · five helpings and it\'s yours to ride'],
+      hay: ['3 bundles of hay', 'For a mammoth · walk up with it in your hand, and press E · six helpings and it\'s yours to ride'],
       flamethrower: ['Flamethrower', 'Hold to spray fire · R fills the tank from a can of fuel · contraband'],
     };
     let trades = Object.keys(TRADE_INFO).map((id) => [id, 1]); // [[item, bottles], …]: what this level's traders have, from the server
@@ -1670,6 +1688,7 @@
       tripwire: ' Have a grenade or a shotgun in your hotbar too, face across a corridor and click. R swaps what it\'s rigged with.',
       flamethrower: ' Hold to spray. It drinks fuel: R fills it from a can.',
     };
+    Object.assign(TRADE_TIPS, { kelp: ' Hold it in your hand and walk (don\'t race) up to a sea turtle. E feeds it.', meat: ' Hold it in your hand and walk up to a raptor. Don\'t run! E feeds it.', hay: ' Hold it in your hand and walk up to a mammoth. E feeds it.' });
     const TRADER_ERRORS = {
       have_gear: '🕴️ "You have one already. Keep it, it\'s yours for good."',
       more_vodka: '🕴️ "For that? One bottle? Bring more vodka, friend."',
@@ -1681,7 +1700,7 @@
     };
     const vodkaCarried = () => inv.reduce((n, w) => n + (w?.[0] === 'goods' && w[1] === 'vodka' ? w[2] : 0), 0);
     /** The trader in reach (there's one in most bunkers), or null. */
-    const nearTrader = (extra = 0) => (me && under?.traders?.find((t, i) => !flood?.gone.has(i) && Math.hypot(t.x - me.x, t.y - me.y) < 100 + radiusOf(me.mass) + extra)) || null; // (not one who's left for the flood)
+    const nearTrader = (extra = 0) => (me && under?.traders?.find((t, i) => !traderAway(i) && Math.hypot(t.x - me.x, t.y - me.y) < 100 + radiusOf(me.mass) + extra)) || null; // (not one who's left for the flood)
     /** What a trader in the deep worlds knows of the way on down (or of the beast at the bottom): roughly which way, how far. */
     function wayHint() {
       const t = nearTrader(60), to = under?.theme && (under.passages.find((p) => p.k === 'down') ?? under.lair);
@@ -1690,15 +1709,19 @@
       const d = Math.hypot(to.x - t.x, to.y - t.y), far = d < 4500 ? 'Not far.' : d < 11000 ? 'A good walk.' : 'A very long way.';
       return `<br>"${under.lair ? 'The Master of the Ice? His lair is' : 'The way down? They say it is'} to the ${way}. ${far}"`;
     }
+    /** Each world has its own man: whose lines he says (src/characters.js and dialogue.js), what he's called, his first rule. */
+    const traderKind = () => (under?.theme ? `trader${under.theme[0].toUpperCase()}${under.theme.slice(1)}` : 'trader');
+    const TRADER_RULE = { traderOcean: 'Vodka only. Roubles go soft in the water.', traderJungle: 'Vodka only. Roubles rustle.', traderLava: 'Vodka only. Roubles catch fire.', traderFrozen: 'Vodka only. Roubles don\'t burn long enough.' };
+    const traderName = () => lines.who?.[traderKind()]?.name ?? 'The trader';
     function renderTrader() {
       const vodka = traderVodka = vodkaCarried();
-      shopEl.querySelector('h2').textContent = 'The trader';
-      shopEl.querySelector('.sub').innerHTML = `“Vodka only. No roubles.”${wayHint()}`;
+      shopEl.querySelector('h2').textContent = traderName();
+      shopEl.querySelector('.sub').innerHTML = `“${TRADER_RULE[traderKind()] ?? 'Vodka only. No roubles.'}”${wayHint()}`;
       document.getElementById('shop-fuel').replaceChildren();
       const about = (id) => TRADE_INFO[id] ?? [weapons[id]?.name ?? id, ''];
       const p = trades.find(([id]) => id === shopPick);
       shopItems.replaceChildren(
-        tiles(trades.map(([id, price], i) => ({ pic: id === 'bread' ? iconHTML('food:bread', 46) : id === 'rod' ? iconHTML('tool:rod', 46) : id === 'fuel' ? iconHTML(id, 46) : `<img src="${gunIcon(id)}" alt="">`,
+        tiles(trades.map(([id, price], i) => ({ pic: id === 'bread' ? iconHTML('food:bread', 46) : id === 'rod' ? iconHTML('tool:rod', 46) : ['fuel', 'kelp', 'meat', 'hay'].includes(id) ? iconHTML(id, 46) : `<img src="${gunIcon(id)}" alt="">`,
           name: about(id)[0], price: `${sym('vodka', 'in')} ${price}`, key: i < 9 ? i + 1 : '', on: id === shopPick, dim: vodka < price, onclick: () => shopTile(id, () => tradeWith(id), vodka < price) }))),
         p ? picked(about(p[0])[0], about(p[0])[1].split(' · ').map((w) => `${w[0].toUpperCase()}${w.slice(1)}.`), button(`Trade ${p[1]} ${gi('vodka')}`, () => tradeWith(p[0]), { disabled: vodka < p[1], cls: 'go' }))
           : Object.assign(document.createElement('p'), { className: 'note', textContent: vodka ? 'Pick a thing to hear about it.' : 'You have no vodka. Bottles lie about down here: tunnels, shafts, caves.' }));
@@ -2124,6 +2147,14 @@
       owner_broke: "The owner can't pay right now",
       cant_pay_owner: "You can't pay the owner's 1 ₽ a load to gather here",
       nothing_to_sell: 'You have nothing he buys',
+      on_loan: '🎯 It\'s only on loan, for the range',
+      range_only: '🎯 Not in the shop! Through the gap in the wall, at the bench',
+      no_feed: '🐾 Have its food in your hand: this world\'s traders sell it',
+      mount_full: '🐾 It has had enough, and it\'s in fine health',
+      have_mount: '🐾 You have one of those already. One each',
+      no_mount: '🐾 That one isn\'t yours',
+      hands_full: 'Not with your hands full',
+      cart_lava: '🔥 There\'s nothing but lava here. Ride on a bit',
       cant_drop_tool: "It's the foreman's — give it back at his hut",
       cant_drop_rod: "That's your fishing rod — you keep it",
       no_work_here: 'No work here',
@@ -2139,6 +2170,7 @@
       no_post: "That guard's post isn't on the map — load the property, or pick another post on the clipboard",
       already_away: "He's already put away",
       already_out: "He's already out",
+      have_key: '🗝️ You have the bunker key already, and it opens them all',
       trapdoor_locked: "🔒 Locked tight — it needs a key off one of the governor's guards",
       trapdoor_open: '🕳️ It’s already open',
       not_now: "You can't do that right now",
@@ -2572,7 +2604,8 @@
       box.append(tiles(d.catalog.map((x) => ({ pic: guns ? `<img src="${gunIcon(x.type)}" alt="">` : iconHTML(`car:${x.type}`, 64), name: name(x), price: money(cost(x)), dim: purse < cost(x), on: x.type === placePick, onclick: () => { placePick = placePick === x.type ? null : x.type; renderPlace(); } }))));
       if (c && guns) {
         const w = weapons[c.type];
-        box.append(picked(name(c), [w?.melee ? 'Hits harder the bigger you are, and smashes cash machines.' : `${w?.magazineSize ?? '?'} rounds.`, c.tax ? `${money(c.price)}, and ${money(c.tax)} licence tax.` : ''], button(`Buy for ${money(cost(c))}`, () => send({ t: 'buygun', id: d.id, type: c.type }), { disabled: coins < cost(c), cls: 'go' })));
+        box.append(picked(name(c), [w?.melee ? 'Hits harder the bigger you are, and smashes cash machines.' : `${w?.magazineSize ?? '?'} rounds.`, c.tax ? `${money(c.price)}, and ${money(c.tax)} licence tax.` : ''], button(`Buy for ${money(cost(c))}`, () => send({ t: 'buygun', id: d.id, type: c.type }), { disabled: coins < cost(c), cls: 'go' }),
+          ...(!w?.melee && buildings[d.id - 1]?.spots?.range ? [button('Try it on the range', () => send({ t: 'buygun', id: d.id, type: c.type, try: true }))] : [])));
       } else if (c) {
         box.append(picked(name(c), [`Top speed ${vehicleTypes[c.type]?.maxSpeed ?? '?'}, trunk for ${econ.cargo.vehicles?.[c.type] ?? '?'} things.`, 'Paid from your bank, parked outside with your name on.'], button(`Buy for ${money(c.price)}`, () => send({ t: 'buycar', id: d.id, type: c.type }), { disabled: bankBalance < c.price, cls: 'go' })));
       }
@@ -2609,8 +2642,55 @@
         const r = b.spots.crusher, job = crushing.get(b.id), done = job ? (now - job.from) / (job.sec * 1000) : 0;
         if (done >= 1) crushing.delete(b.id);
         const at = { id: b.id, kind: 'scrapper', dir: r.w > r.h ? 0 : 1 };
-        drawBigMachine(at, r.x + r.w / 2, r.y + r.h / 2, job && done < 1 ? { machines: new Map([[b.id, [b.id, Math.max(0.01, done)]]]) } : null, 0, now);
+        drawBigMachine(at, r.x + r.w / 2, r.y + r.h / 2, job && done < 1 ? { machines: new Map([[b.id, [b.id, Math.max(0.001, done), null, null, job.car]]]) } : null, 0, now);
         if (!night && ![...shownWolves.values()].some((wf) => wf.dog)) drawWolf({ x: b.spots.kennel.x, y: b.spots.kennel.y, angle: 0.4, running: false, dog: 1, asleep: true }, 0, 0);
+      }
+    }
+
+    // ---- the gun shops' shooting ranges: plates that fall over and paper men sliding about. Only for fun, so each
+    // browser works out its own hits from the bullets it sees. ----
+    const ranges = new Map(); // gun shop id -> { down: [when each plate fell], sheets: [[[x, y] holes]], last: Map(bullet -> [along, across]) }
+    const PLATES = [-72, -36, 0, 36, 72], PLATE_AT = 128, SHEET_AT = 196;
+    const sheetAcross = (i, now) => (i ? 46 : -46) + 36 * Math.sin(now / (i ? 1500 : 1150) + i * 2);
+    function drawRanges(now) {
+      for (const b of buildings) {
+        if (b.type !== 'gunstore' || !b.spots?.range || b.x > viewBox.r || b.x + b.w < viewBox.l || b.y > viewBox.b || b.y + b.h < viewBox.t) continue;
+        let R = ranges.get(b.id);
+        if (!R) ranges.set(b.id, (R = { down: PLATES.map(() => -1e9), sheets: [[], []], last: new Map() }));
+        const { bench, butt, range: hall } = b.spots, far = Math.hypot(butt.x - bench.x, butt.y - bench.y), ux = (butt.x - bench.x) / far, uy = (butt.y - bench.y) / far;
+        const seen = new Set();
+        for (const [id, o] of bulletsNow ?? []) {
+          if (o.x < hall.x - 30 || o.x > hall.x + hall.w + 30 || o.y < hall.y - 30 || o.y > hall.y + hall.h + 30) continue;
+          seen.add(id);
+          const dx = o.x - bench.x, dy = o.y - bench.y, along = dx * ux + dy * uy, across = -dx * uy + dy * ux, was = R.last.get(id);
+          R.last.set(id, [along, across]);
+          if (!was) continue;
+          const at = (row) => (was[0] < row && along >= row ? was[1] + ((across - was[1]) * (row - was[0])) / (along - was[0]) : null); // where it went through a row
+          const a = at(PLATE_AT), s = at(SHEET_AT);
+          if (a !== null) PLATES.forEach((p, i) => { if (Math.abs(a - p) < 12 && now - R.down[i] > 2600) { R.down[i] = now; sfx('plate', { x: bench.x + ux * PLATE_AT - uy * p, y: bench.y + uy * PLATE_AT + ux * p }); } });
+          if (s !== null) for (const i of [0, 1]) { const off = s - sheetAcross(i, now); if (Math.abs(off) < 18) { if (R.sheets[i].length >= 14) R.sheets[i] = []; R.sheets[i].push([off, (ugHash(id, 1, 1) - 0.5) * 34]); sfx('paperHit', { x: butt.x, y: butt.y }); } }
+        }
+        for (const id of R.last.keys()) if (!seen.has(id)) R.last.delete(id);
+        ctx.save();
+        ctx.translate(bench.x, bench.y); ctx.rotate(Math.atan2(uy, ux)); // (now +x is down the range)
+        ctx.fillStyle = '#4c4f54'; ctx.fillRect(SHEET_AT - 2, -94, 4, 188); ctx.fillRect(PLATE_AT - 2, -94, 4, 188); // the rails they're on
+        for (const i of [0, 1]) { // the paper men
+          ctx.save(); ctx.translate(SHEET_AT, sheetAcross(i, now));
+          ctx.fillStyle = 'rgba(0, 0, 0, .3)'; ctx.fillRect(-19, -15, 46, 38);
+          ctx.fillStyle = '#ece2c6'; ctx.fillRect(-23, -19, 46, 38);
+          ctx.fillStyle = '#23211f'; ctx.beginPath(); ctx.arc(12, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.beginPath(); ctx.roundRect(-21, -14, 27, 28, 6); ctx.fill();
+          ctx.strokeStyle = '#ece2c6'; ctx.lineWidth = 1; for (const r of [4, 9]) { ctx.beginPath(); ctx.arc(-7, 0, r, 0, Math.PI * 2); ctx.stroke(); }
+          for (const [x, y] of R.sheets[i]) { ctx.fillStyle = '#fff6da'; ctx.beginPath(); ctx.arc(y, x, 2.6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#5a4a30'; ctx.beginPath(); ctx.arc(y, x, 1.5, 0, Math.PI * 2); ctx.fill(); }
+          ctx.restore();
+        }
+        PLATES.forEach((p, i) => { // the steel plates: knocked flat, and up again after a while
+          const t = (now - R.down[i]) / 1000, flat = t < 2.3 ? Math.min(1, t * 9) : Math.max(0, 1 - (t - 2.3) * 3.4);
+          ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.beginPath(); ctx.ellipse(PLATE_AT + 3 + flat * 9, p + 3, 4 + flat * 7, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = flat > 0.5 ? '#7c838b' : '#d4dae0'; ctx.beginPath(); ctx.ellipse(PLATE_AT + flat * 9, p, 4 + flat * 7, 11, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#c0281c'; ctx.beginPath(); ctx.ellipse(PLATE_AT + flat * 9, p, 2 + flat * 3, 5, 0, 0, Math.PI * 2); ctx.fill();
+          if (t < 0.12) circle(PLATE_AT, p, 8, 'rgba(255, 244, 190, .9)');
+        });
+        ctx.restore();
       }
     }
 
@@ -2640,15 +2720,15 @@
       t.textContent = `🎨 Repaint one of your cars · ${money(dealerCfg.paintPrice)} bank`;
       div.append(t);
       if (!dealerCars.length) div.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Cars you buy are kept in your garage — the dealer can repaint any of them, even one out on the road.' }));
-      for (const [id, type, color, , out] of dealerCars) {
+      for (const [id, type, color, , out, worn] of dealerCars) {
         const row = document.createElement('div');
         row.style.cssText = 'display:flex; align-items:center; gap:.5rem; margin-top:.35rem; flex-wrap:wrap';
-        row.append(Object.assign(document.createElement('span'), { textContent: `🚗 ${vehicleTypes[type]?.name ?? type}${out ? ' (out)' : ''}` }));
+        row.append(Object.assign(document.createElement('span'), { textContent: `🚗 ${vehicleTypes[type]?.name ?? type}${out ? ' (out)' : ''}${worn ? ` · ${worn}% faded` : ''}` }));
         const swatches = Object.assign(document.createElement('div'), { className: 'swatches' });
         for (const c of dealerCfg.paintColors) {
-          const s = Object.assign(document.createElement('button'), { type: 'button', className: `swatch${c === color ? ' on' : ''}`, title: c === color ? 'Its colour now' : `Repaint — ${money(dealerCfg.paintPrice)}` });
+          const s = Object.assign(document.createElement('button'), { type: 'button', className: `swatch${c === color ? ' on' : ''}`, title: c === color && !worn ? 'Its colour now' : `Repaint — ${money(dealerCfg.paintPrice)}` });
           s.style.background = c;
-          s.disabled = c === color || bankBalance < dealerCfg.paintPrice;
+          s.disabled = (c === color && !worn) || bankBalance < dealerCfg.paintPrice;
           s.onclick = () => send({ t: 'garage', action: 'paint', id, color: c });
           swatches.append(s);
         }
@@ -3506,7 +3586,7 @@
     /** Who I'm dealing with at a counter, if they've anything to say: { key, who, x, y, say, back (their sheet again) }. */
     function counterPerson() {
       const at = (key, who, o, say, back) => (o && lines.who?.[who] ? { key: `here:${key}`, who, x: o.x, y: o.y, say, back } : null);
-      if (!shopEl.hidden && traderOpen) { const t = nearTrader(60), i = under?.traders?.indexOf(t); return at(`trader${i}`, 'trader', t, `trader${i}`, openTrader); }
+      if (!shopEl.hidden && traderOpen) { const t = nearTrader(60), i = under?.traders?.indexOf(t); return at(`trader${i}`, traderKind(), t, `trader${i}`, openTrader); }
       if (!shopEl.hidden) { const k = nearestShopkeeper(); return at(`k${k?.x},${k?.y}`, 'shop', k, `k${k?.x},${k?.y}`, openShop); }
       if (!bankEl.hidden) { const k = nearestBanker(); return k?.kind === 'teller' ? at(`t${k.x},${k.y}`, 'teller', k, `t${k.x},${k.y}`, () => openBank(k)) : null; }
       const p = econ.open && econ.places.find((x) => x.id === econ.open.id && x.role === econ.open.role);
@@ -3560,7 +3640,7 @@
       const { who, here } = talk;
       const act = (label, go) => [[label, () => { talkBye(); go(); }]];
       const pick0 = inv.some((w) => w?.[1] === 'pickaxe');
-      const business = here?.back ? act(who.who === 'trader' ? 'Show me what you have' : 'Back to business', here.back)
+      const business = here?.back ? act(who.who.startsWith('trader') ? 'Show me what you have' : 'Back to business', here.back)
         : who.who === 'miner' ? act(pick0 ? 'About your pickaxe…' : 'Can I borrow your pickaxe?', () => send({ t: 'miner' }))
           : who.who === 'gangster' ? act(`I have vodka to sell${vodkaCarried() ? `: ${vodkaCarried()}` : ''}`, () => { const id = Number(String(talk.lastId).split(':')[1]); send({ t: 'gangster', id, action: 'sell' }); }) : [];
       const answer = (q, kind) => {
@@ -4116,13 +4196,42 @@
       }
     }
 
+    // Whoever went through a car scrapper: red bits flung about, and a stain that stays a while.
+    const mince = []; // { x, y, at }
+    function minced(x, y) {
+      if (me && Math.hypot(x - me.x, y - me.y) > 2500) return;
+      mince.push({ x, y, at: performance.now() });
+      if (mince.length > 20) mince.shift();
+      sfx('groundUp', { x, y });
+      if (me && Math.hypot(x - me.x, y - me.y) < 500) addShake(7);
+    }
+    function drawMince(now) {
+      for (let i = mince.length - 1; i >= 0; i--) {
+        const { x, y, at } = mince[i], t = (now - at) / 1000;
+        if (t > 25) { mince.splice(i, 1); continue; }
+        if (!closeBy(x, y, 200)) continue;
+        ctx.globalAlpha = Math.min(1, (25 - t) / 6);
+        for (let k = 0; k < 30; k++) {
+          const a = ugHash(k, 1, i) * Math.PI * 2, far = 14 + 74 * ugHash(k, 2, i) ** 1.6, go = 1 - Math.exp(-t * (5 + 4 * ugHash(k, 3, i)));
+          const up = Math.max(0, Math.sin(Math.min(1, t * 2.2) * Math.PI)) * 0.8;
+          circle(x + Math.cos(a) * far * go, y + Math.sin(a) * far * go, (2.5 + 5 * ugHash(k, 4, i)) * (1 + up), ['#7d0d16', '#a3161f', '#5d0a10', '#c0392b'][k % 4]);
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
+
     // The big ones, 5×3 tiles. The car builder is a lift on a concrete slab, with a welding gantry running up and down
     // the car it's putting together (which appears from the back to the front). The scrapper is a pit with two toothed rollers.
+    const grinderHeard = new Map(); // scrapper → when its noise last started
     function drawBigMachine(p, cx, cy, live, age, now) {
       const T = WH_TILE, W = 5 * T, H = 3 * T, m = live?.machines.get(p.id), done = Math.min(1, m?.[1] ?? 0), running = done > 0;
-      const [dx, dy] = DIRV[p.dir], builder = p.kind === 'carbuilder';
+      const [dx, dy] = DIRV[p.dir], builder = p.kind === 'carbuilder', grinding = running && !builder;
       ctx.save();
       ctx.translate(cx, cy);
+      if (grinding) { // the whole thing shudders, and you hear it
+        ctx.translate(Math.sin(now / 23 + p.id) * 1.3, Math.cos(now / 19) * 1.3);
+        if (now - (grinderHeard.get(p.id) ?? 0) > 850) { grinderHeard.set(p.id, now); sfx('grinder', { x: cx, y: cy }); if (me && Math.hypot(cx - me.x, cy - me.y) < 260) addShake(1.6); }
+      }
       ctx.rotate(Math.atan2(dy, dx));
       ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(-W / 2 + 6, -H / 2 + 8, W - 6, H - 6);
       ctx.fillStyle = builder ? '#6f6a62' : '#4d4f52'; ctx.fillRect(-W / 2 + 3, -H / 2 + 3, W - 6, H - 6);
@@ -4146,21 +4255,54 @@
         } else { ctx.fillStyle = '#e07a1f'; ctx.fillRect(-W / 2 + 16, -H / 2 + 10, 10, H - 20); }
       } else {
         ctx.fillStyle = '#1b1c1e'; ctx.fillRect(-W / 2 + 14, -H / 2 + 14, W - 28, H - 28); // the pit
-        const spin = running ? now / 160 : 0;
+        const spin = running ? now / 60 : 0, chewed = Math.min(1, done + (grinding ? age / (wh.cfg?.scrapSec ?? 20) : 0)); // (how far it's got)
         for (const s of [-1, 1]) {
           ctx.fillStyle = '#6b7178'; ctx.fillRect(-W / 2 + 18, s * 20 - 13, W - 36, 26);
           ctx.fillStyle = 'rgba(255, 255, 255, .16)'; ctx.fillRect(-W / 2 + 18, s * 20 - 13, W - 36, 4);
           ctx.fillStyle = '#c3c8cd';
           for (let k = 0; k < 9; k++) for (let j = 0; j < 3; j++) { const t = ((j / 3 + spin * 0.16 * -s) % 1 + 1) % 1; ctx.fillRect(-W / 2 + 26 + k * 17 + (j % 2) * 7, s * 20 - 12 + t * 22, 7, 4); } // teeth going round
         }
-        if (running) for (let k = 0; k < 6; k++) circle(Math.sin(now / 90 + k * 1.9) * W * 0.34, Math.cos(now / 70 + k * 2.7) * 8, 3, ['#8a5a3a', '#7fa6c9', '#9aa1a8'][k % 3]); // bits of car
+        if (grinding) drawChewing(m[4], chewed, Math.atan2(dy, dx), W, H, now);
         const left = -W / 2 + 18;
         ctx.fillStyle = '#111'; ctx.fillRect(left, H / 2 - 13, W - 36, 4);
-        if (running) { ctx.fillStyle = '#f4c430'; ctx.fillRect(left, H / 2 - 13, (W - 36) * done, 4); }
+        if (running) { ctx.fillStyle = '#f4c430'; ctx.fillRect(left, H / 2 - 13, (W - 36) * chewed, 4); }
       }
       // Which way goods go through it.
       ctx.fillStyle = 'rgba(244, 196, 48, .85)'; ctx.beginPath(); ctx.moveTo(W / 2 - 5, 0); ctx.lineTo(W / 2 - 13, -6); ctx.lineTo(W / 2 - 13, 6); ctx.fill();
       ctx.restore();
+    }
+
+    /** A car going down between the scrapper's rollers: dragged in, crumpling to nothing, bits of it and sparks flying. In the machine's own frame. */
+    function drawChewing(car, done, turn, W, H, now) {
+      const k = Math.max(0, Math.min(1, (done - 0.06) / 0.74)), t = now / 1000;
+      if (car && k < 1) {
+        ctx.save();
+        ctx.beginPath(); ctx.rect(-W / 2, -H / 2, W, H); ctx.clip();
+        ctx.translate(Math.sin(t * 61) * 2.4, Math.sin(t * 47) * 2);
+        ctx.rotate(Math.sin(t * 9) * 0.05 * k);
+        ctx.scale(1 - 0.28 * k, 1 - 0.94 * k);
+        drawVehicle({ type: car[0], color: car[1], x: 0, y: 0, angle: car[2] - turn });
+        ctx.restore();
+      }
+      ctx.fillStyle = `rgba(12, 12, 14, ${0.35 + 0.5 * k})`; ctx.fillRect(-W / 2 + 18, -5, W - 36, 10); // the gap between them
+      ctx.fillStyle = '#d7dbdf';
+      for (let i = 0; i < 12; i++) for (const s of [-1, 1]) { // the teeth, biting inwards
+        const x = -W / 2 + 28 + i * ((W - 56) / 11) + (s > 0 ? 6 : 0), y = s * (15 - ((t * 2.6 + i * 0.37) % 1) * 13);
+        ctx.beginPath(); ctx.moveTo(x - 5, y + s * 5); ctx.lineTo(x + 5, y + s * 5); ctx.lineTo(x, y - s * 4); ctx.fill();
+      }
+      const paint = car?.[1] ?? '#7fa6c9', wide = W * 0.4;
+      if (done < 0.95) for (let i = 0; i < 16; i++) { // bits of it, thrown up and falling back
+        const life = (t * (1.1 + 0.7 * ugHash(i, 1, 7)) + ugHash(i, 2, 7)) % 1, n = Math.floor(t * (1.1 + 0.7 * ugHash(i, 1, 7)) + ugHash(i, 2, 7));
+        const x0 = (ugHash(i, n % 97, 3) - 0.5) * wide * 1.6, a = ugHash(n % 89, i, 5) * Math.PI * 2, d = life * (16 + 38 * ugHash(i, n % 83, 9)), size = (2 + 3.5 * ugHash(i, 5, 2)) * (1 + Math.sin(life * Math.PI));
+        ctx.save(); ctx.translate(x0 + Math.cos(a) * d, Math.sin(a) * d); ctx.rotate(t * 9 + i); ctx.globalAlpha = 1 - life * 0.6;
+        ctx.fillStyle = [paint, '#9aa1a8', '#b9dbe8', '#3a3d40'][i % 4]; ctx.fillRect(-size, -size * 0.6, size * 2, size * 1.2); ctx.restore();
+      }
+      if (k > 0 && done < 0.9) for (let i = 0; i < 9; i++) { // sparks
+        const life = (t * 3.4 + i * 0.37) % 1, a = Math.sin(i * 12.9 + Math.floor(t * 3.4 + i * 0.37) * 4.1) * Math.PI, x0 = Math.sin(i * 7.7 + Math.floor(t * 3.4 + i * 0.37)) * wide;
+        ctx.strokeStyle = i % 2 ? 'rgba(255, 240, 170, .95)' : 'rgba(255, 168, 50, .95)'; ctx.lineWidth = 1.6 * (1 - life) + 0.4;
+        ctx.beginPath(); ctx.moveTo(x0 + Math.cos(a) * life * 34, Math.sin(a) * life * 34); ctx.lineTo(x0 + Math.cos(a) * (life * 34 + 7), Math.sin(a) * (life * 34 + 7)); ctx.stroke();
+      }
+      for (const [x, y] of [[-1, -1], [1, 1]]) circle(x * (W / 2 - 10), y * (H / 2 - 14), 4, Math.sin(t * 9) > 0 ? '#ff4a2e' : '#5a1a12'); // its warning lights
     }
 
     function drawWarehouses(now) {
@@ -4917,7 +5059,7 @@
       bodyEl.replaceChildren();
       const d = bodyOpen.data;
       const h = document.createElement('h3');
-      h.textContent = d ? `💀 ${d.kind === 'officer' ? 'A Militsiya officer' : d.kind === 'npc' ? 'A local' : d.name || 'Someone'}` : '💀 …';
+      h.textContent = d?.bones ? `💀 ${d.kind === 'player' && d.name ? `What's left of ${d.name}` : 'Somebody\'s bones'}` : d ? `💀 ${d.kind === 'officer' ? 'A Militsiya officer' : d.kind === 'npc' ? 'A local' : d.name || 'Someone'}` : '💀 …';
       bodyEl.append(h);
       if (d) {
         const grid = document.createElement('div');
@@ -4942,14 +5084,32 @@
         bodyEl.append(grid);
         const carry = document.createElement('button');
         carry.className = 'act';
-        carry.textContent = '🫳 Carry the body (F)';
+        carry.textContent = d.bones ? '🫳 Carry the bones (F)' : '🫳 Carry the body (F)';
         carry.onclick = () => { send({ t: 'body', action: 'carry', id: d.id }); closeBody(); };
         bodyEl.append(carry);
-        bodyEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: 'Click to take things. F carries it. Hide it before someone finds it: a dumpster, the river or a lake, or under a tree.' }));
+        bodyEl.append(Object.assign(document.createElement('div'), { className: 'note', textContent: d.bones ? 'Click to take things. Nobody minds old bones.' : 'Click to take things. F carries it. Hide it before someone finds it: a dumpster, the river or a lake, or under a tree.' }));
       }
     }
 
     /** Lying bodies (with a pool of blood), and the ones being carried, slung over a shoulder. */
+    /** Only bones left of somebody (about the middle of them, lying along +x), in scraps of what they wore. */
+    function drawBones(look) {
+      const bone = '#e6dfca', line = (w, ...p) => { ctx.lineWidth = w; ctx.beginPath(); p.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke(); };
+      ctx.fillStyle = 'rgba(40, 32, 22, .3)'; ctx.beginPath(); ctx.ellipse(2, 3, 32, 17, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.55; ctx.fillStyle = look.shirt; ctx.beginPath(); ctx.ellipse(3, 1, 13, 9, 0.2, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = look.pants; ctx.fillRect(-19, -8, 11, 5); ctx.fillRect(-17, 3, 10, 5); ctx.globalAlpha = 1;
+      ctx.lineCap = 'round';
+      for (const [color, more] of [['rgba(60, 50, 36, .8)', 1.6], [bone, 0]]) { // an outline, then the bone
+        ctx.strokeStyle = color;
+        line(3 + more, [-8, 0], [15, 0]); // the spine
+        for (const x of [0, 4, 8, 12]) line(1.9 + more, [x - 1, -8], [x + 2, 0], [x - 1, 8]); // ribs
+        line(4 + more, [-9, -4], [-9, 4]); // hips
+        line(2.8 + more, [-9, -4], [-20, -8], [-32, -8]); line(2.8 + more, [-9, 4], [-20, 9], [-31, 12]); // legs
+        line(2.4 + more, [13, -8], [18, -16], [20, -25]); line(2.4 + more, [13, 8], [20, 14], [24, 21]); // arms
+      }
+      circle(25, 0, 8.6, 'rgba(60, 50, 36, .8)'); circle(25, 0, 7.6, bone); ctx.fillStyle = bone; ctx.fillRect(29, -4, 6, 8); // the skull
+      circle(27, -3, 2.1, '#2a2119'); circle(27, 3, 2.1, '#2a2119'); ctx.fillStyle = '#2a2119'; for (const y of [-2, 0, 2]) ctx.fillRect(32, y - 0.4, 3, 0.9);
+      ctx.lineCap = 'butt';
+    }
     function drawBodies(view, carried) {
       for (const [, raw] of view.bodies ?? []) {
         if (Boolean(raw.carrier) !== carried) continue;
@@ -4957,11 +5117,18 @@
         const mine = raw.carrier && raw.carrier === myId && me;
         const b = mine ? { ...raw, x: me.x - Math.cos(aimAngle()) * 10, y: me.y - Math.sin(aimAngle()) * 10, angle: aimAngle() + Math.PI / 2 } : raw;
         if (b.x < viewBox.l - 60 || b.x > viewBox.r + 60 || b.y < viewBox.t - 60 || b.y > viewBox.b + 60) continue;
+        if (b.kind === 3) { // been through a car scrapper: a heap, in what they were wearing
+          const look = resolveLook(b.look);
+          circle(b.x, b.y, 24, 'rgba(110, 10, 18, .6)');
+          for (let k = 0; k < 13; k++) { const a = k * 2.4, d = 3 + 1.25 * k; circle(b.x + Math.cos(a) * d, b.y + Math.sin(a) * d * 0.8, 6.5 - k * 0.25, ['#8d141d', look.shirt, '#a82630', look.pants, '#6d0d15', '#e9dfc8'][k % 6]); }
+          continue;
+        }
         const look = b.kind === 2 ? { ...POLICE_LOOK, hat: 'none' } : resolveLook(b.look);
         ctx.save();
         ctx.translate(b.x, b.y);
         ctx.rotate(b.angle);
         const s = b.carrier ? 0.75 : 1;
+        if (b.kind === 4) { ctx.scale(s, s); drawBones(look); ctx.restore(); continue; }
         if (!b.carrier) { // blood under them
           ctx.fillStyle = 'rgba(110, 10, 18, .55)';
           ctx.beginPath(); ctx.ellipse(4, 3, 30, 22, 0.4, 0, Math.PI * 2); ctx.fill();
@@ -5026,11 +5193,21 @@
     const TRAPDOOR_LINES = [
       'Locked. Looks like two big drunk guys have slept here recently.',
     ];
+    let hasKey = false; // the bunker key: mine for good, outside the hotbar (at the left of the screen)
+    function keyUpdate(has) {
+      if (has === hasKey) return;
+      hasKey = has;
+      const box = document.getElementById('bunkerkey');
+      if (!box.innerHTML) box.innerHTML = `${iconHTML('tool:bunkerkey', 30)}<b>Bunker key</b>`;
+      box.hidden = !has;
+      box.classList.toggle('new', has && Boolean(me)); // (its name shows a while, then just the key)
+      if (has && me) { sfx('pickup'); toast('🗝️ The bunker key! Yours for good: you never lose it, and it opens every trapdoor.', 5000); }
+    }
     let openTraps = new Set(), openTrapsKey = ''; // the trapdoors (decor) a guard's key has opened
     function rattleTrapdoor() {
       const t = nearestTrapdoor();
       if (t && openTraps.has(t)) { sfx('furnish'); return send({ t: 'trapdoor', id: t.bunker, action: 'down' }); } // open: down the ladder
-      if (t && inv.some((s) => isTool(s) && s[1] === 'bunkerkey')) return send({ t: 'trapdoor', id: t.bunker });
+      if (t && hasKey) return send({ t: 'trapdoor', id: t.bunker });
       sfx('error');
       toast(`🔒 ${TRAPDOOR_LINES[Math.floor(Math.random() * TRAPDOOR_LINES.length)]}`, 3600);
     }
@@ -5487,6 +5664,7 @@
     };
     /** What a minimap icon is, for the hover label. */
     function mapIconName(b) {
+      if (b.death) return '✖️ You died here';
       if (b.id === myHome?.[0]) return '🏠 Your home — garage on the car pad outside';
       const icon = mapIcon(b);
       if (icon === '📦') return '📦 Your warehouse';
@@ -5497,6 +5675,23 @@
     function mapSymbol(b) { const icon = mapIcon(b); return b.id === myHome?.[0] ? 'house' : icon === '📦' ? 'store' : icon ? EMOJI.get([...icon][0]) ?? 'flag' : null; }
     function stampMap(name, x, y, size, back) { mctx.fillStyle = back; mctx.fillRect(x - size * 0.72, y - size * 0.72, size * 1.44, size * 1.44); mctx.fillStyle = '#f0dcb4'; drawSymbol(mctx, name, x, y, size); }
     let shownNow = new Map(); // the players as last drawn (for hud.js)
+    // Where I last died: a red X on the ground and the map, for my eyes only, till I'm back there (or die somewhere else).
+    const mapMark = () => JSON.stringify([under?.theme ?? (under ? 'underground' : 'town'), world.width, ...buildings.slice(0, 3).map((b) => [b.x, b.y])]); // (which map I'm on: a new town has no X)
+    let deathMark = null; // { map, x, y }
+    try { deathMark = JSON.parse(sessionStorage.getItem('ug-death')); } catch { /* (none) */ }
+    function saveDeath() { try { deathMark ? sessionStorage.setItem('ug-death', JSON.stringify(deathMark)) : sessionStorage.removeItem('ug-death'); } catch { /* (private window) */ } }
+    function markDeath(x, y) { deathMark = { map: mapMark(), x, y }; saveDeath(); }
+    let deathHere = false; // is it on this map? (worked out as I arrive on one)
+    function checkDeathMark() {
+      deathHere = Boolean(deathMark) && deathMark.map === mapMark();
+      if (deathHere && me && playing && Math.hypot(me.x - deathMark.x, me.y - deathMark.y) < 60) { deathMark = null; deathHere = false; saveDeath(); }
+    }
+    setInterval(checkDeathMark, 250);
+    function paintX(g, x, y, r, width) { // two strokes of a brush
+      g.lineCap = 'round';
+      for (const [color, w] of [['rgba(20, 8, 6, .75)', width * 1.7], ['#d6261c', width]]) { g.strokeStyle = color; g.lineWidth = w; g.beginPath(); g.moveTo(x - r, y - r); g.lineTo(x + r, y + r); g.moveTo(x + r, y - r * 0.92); g.lineTo(x - r * 0.95, y + r); g.stroke(); }
+      g.lineCap = 'butt';
+    }
     let mapIconsDrawn = []; // [x, y (canvas px), building] for this frame, for hovering
 
     function mapIcon(b) {
@@ -5568,6 +5763,15 @@
         const cx = Math.min(Math.max((c.x - sx) * toMap, 10), px - 10), cy = Math.min(Math.max((c.y - sy) * toMap, 10), px - 10);
         mctx.font = `${(expanded ? 15 : 17) * devicePixelRatio}px Oswald, system-ui, sans-serif`;
         mctx.fillText('🚗', cx, cy);
+      }
+      if (pet && !mounted) { // my turtle, raptor or mammoth, where I left it
+        const bx = Math.min(Math.max((pet.x - sx) * toMap, 10), px - 10), by = Math.min(Math.max((pet.y - sy) * toMap, 10), px - 10);
+        stampMap('paw', bx, by, (expanded ? 13 : 11) * devicePixelRatio, '#b8241a');
+      }
+      if (deathHere) {
+        const dx = Math.min(Math.max((deathMark.x - sx) * toMap, 12), px - 12), dy = Math.min(Math.max((deathMark.y - sy) * toMap, 12), px - 12);
+        paintX(mctx, dx, dy, 6 * devicePixelRatio, 3.2 * devicePixelRatio);
+        mapIconsDrawn.push([dx, dy, { death: true }]);
       }
       mctx.textBaseline = 'alphabetic';
       // Teammates: green dots (pinned to the edge when off the small map), named on the full map.
@@ -5717,7 +5921,7 @@
 
     // The night's darkness and the fog are all soft gradients: drawn at a fraction of screen resolution and
     // stretched over the view, they look the same and cost a sliver of the pixels (they were most of a phone's frame).
-    const SKY_SCALE = 0.5;
+    let SKY_SCALE = 0.5; // (Low graphics: half that, see resize)
     const skyCanvas = document.createElement('canvas');
     const skx = skyCanvas.getContext('2d');
     const drops = [];
@@ -6137,7 +6341,7 @@
 
       // Snow in winter: big slow flakes drifting down.
       const snowing = season.main === 'winter'; // it never rains in winter
-      const want = settings.rain ? Math.round((snowing ? 420 : 550) * sky.rain) : 0;
+      const want = settings.rain ? Math.round((snowing ? 420 : 550) * sky.rain * (settings.lowGraphics ? 0.35 : 1)) : 0;
       while (drops.length < want) drops.push({ x: Math.random() * w, y: Math.random() * h, len: 12 + Math.random() * 16, speed: 900 + Math.random() * 500, size: 1.5 + Math.random() * 2.5, phase: Math.random() * 6 });
       drops.length = Math.min(drops.length, want);
       if (drops.length && snowing) {
@@ -6374,7 +6578,7 @@
 
     // ---- settings (a page of the menu) -----------------------------------------------------
 
-    const settings = loadSaved('ug-settings', { volume: 70, music: 40, mute: false, hint: true, minimap: true, rain: true, achievements: true, hidePaint: false, townSongs: false, voice: true, voiceVol: 80 });
+    const settings = loadSaved('ug-settings', { volume: 70, music: 40, mute: false, hint: true, minimap: true, rain: true, shake: !matchMedia('(prefers-reduced-motion: reduce)').matches, achievements: true, hidePaint: false, townSongs: false, voice: true, voiceVol: 80, lowGraphics: false });
     const settingsPanel = document.getElementById('settings');
     const settingInputs = {
       volume: document.getElementById('set-volume'),
@@ -6383,6 +6587,8 @@
       hint: document.getElementById('set-hint'),
       minimap: document.getElementById('set-minimap'),
       rain: document.getElementById('set-rain'),
+      lowGraphics: document.getElementById('set-low'),
+      shake: document.getElementById('set-shake'),
       achievements: document.getElementById('set-ach'),
       townSongs: document.getElementById('set-songs'),
       hidePaint: document.getElementById('set-paint'),
@@ -6648,6 +6854,14 @@
       },
       grenadePin: (o) => { tone(o, { dur: 0.04, type: 'square', freq: 3200, vol: 0.12, attack: 0.001 }); tone(o, { at: 0.07, dur: 0.09, type: 'triangle', freq: 2300, endFreq: 1700, vol: 0.2, attack: 0.001 }); noiseBurst(o, { at: 0.1, dur: 0.2, freq: 1400, q: 1, vol: 0.2 }); },
       dive: (o) => { noiseBurst(o, { dur: 1.1, filter: 'lowpass', freq: 2200, endFreq: 180, vol: 1 }); for (let i = 0; i < 8; i++) tone(o, { at: 0.3 + i * 0.13, dur: 0.12, freq: 260 + Math.random() * 300, endFreq: 700, vol: 0.08 }); },
+      grinder: (o) => { tone(o, { dur: 0.95, type: 'sawtooth', freq: 58, endFreq: 52, vol: 0.22, attack: 0.05 }); noiseBurst(o, { dur: 0.95, freq: 900, endFreq: 500, q: 1.2, vol: 0.3 }); for (const at of [0.1, 0.34, 0.52, 0.8]) noiseBurst(o, { at, dur: 0.1, freq: 2400, endFreq: 1400, q: 4, vol: 0.35 }); },
+      groundUp: (o) => { noiseBurst(o, { dur: 0.7, filter: 'lowpass', freq: 1400, endFreq: 200, vol: 0.9 }); for (const at of [0.05, 0.16, 0.25, 0.38]) noiseBurst(o, { at, dur: 0.06, freq: 1900, endFreq: 700, q: 3, vol: 0.6 }); tone(o, { dur: 0.5, type: 'sawtooth', freq: 120, endFreq: 40, vol: 0.4 }); },
+      disasterWarn: (o) => { for (let i = 0; i < 4; i++) { tone(o, { at: i * 0.7, dur: 0.6, type: 'sawtooth', freq: 240, endFreq: 420, vol: 0.16 }); tone(o, { at: i * 0.7, dur: 0.6, type: 'triangle', freq: 120, endFreq: 210, vol: 0.2 }); } noiseBurst(o, { dur: 2.6, filter: 'lowpass', freq: 160, vol: 0.9 }); },
+      rockFall: (o) => { noiseBurst(o, { dur: 0.7, filter: 'lowpass', freq: 700, endFreq: 90, vol: 1 }); tone(o, { dur: 0.45, freq: 85, endFreq: 30, vol: 0.8 }); for (let i = 1; i < 4; i++) noiseBurst(o, { at: 0.1 * i + Math.random() * 0.08, dur: 0.07, freq: 900, vol: 0.25 }); },
+      munch: (o) => { for (let i = 0; i < 4; i++) noiseBurst(o, { at: i * 0.17, dur: 0.08, freq: 620 + 140 * (i % 2), vol: 0.35 }); tone(o, { at: 0.75, dur: 0.5, type: 'triangle', freq: 120, endFreq: 92, vol: 0.25 }); },
+      plate: (o) => { tone(o, { dur: 0.5, freq: 1750, endFreq: 1690, vol: 0.28, attack: 0.002 }); tone(o, { dur: 0.32, freq: 2640, endFreq: 2600, vol: 0.14, attack: 0.002 }); noiseBurst(o, { dur: 0.04, freq: 3500, vol: 0.3 }); },
+      paperHit: (o) => { noiseBurst(o, { dur: 0.06, freq: 1500, endFreq: 800, vol: 0.28 }); },
+      footfall: (o) => { tone(o, { dur: 0.24, freq: 62, endFreq: 28, vol: 0.9 }); noiseBurst(o, { dur: 0.16, filter: 'lowpass', freq: 240, endFreq: 70, vol: 0.6 }); },
       beastRoar: (o) => { tone(o, { dur: 1.3, type: 'sawtooth', freq: 95, endFreq: 48, vol: 0.5, attack: 0.12 }); tone(o, { dur: 1.1, type: 'square', freq: 63, endFreq: 38, vol: 0.25, attack: 0.1 }); noiseBurst(o, { dur: 1.2, filter: 'lowpass', freq: 700, endFreq: 160, vol: 0.7 }); },
       beastBite: (o) => { noiseBurst(o, { dur: 0.12, freq: 1300, q: 1.5, vol: 0.6 }); tone(o, { dur: 0.14, type: 'sawtooth', freq: 170, endFreq: 70, vol: 0.35, attack: 0.004 }); tone(o, { at: 0.1, dur: 0.03, type: 'square', freq: 900, vol: 0.15, attack: 0.001 }); },
       spray: (o) => { noiseBurst(o, { dur: 0.32, filter: 'highpass', freq: 3800, vol: 0.28 }); noiseBurst(o, { dur: 0.3, filter: 'bandpass', freq: 6200, q: 1.2, vol: 0.2 }); },
@@ -7303,11 +7517,39 @@
     }
 
     // ---- gunfire you can see: a muzzle flash and a puff of smoke at the gun; a kick of screen shake when it's mine ----
+    let bulletsNow = null; // the bullets as they're drawn this frame: id -> { x, y }
     const flashes = []; // { x, y, a, born }
     const smoke = []; // { x, y, vx, vy, born, life, r }
     const seenShots = new Set();
     const shake = { mag: 0 }; // screen shake, decaying
-    function addShake(mag) { shake.mag = Math.max(shake.mag, mag); }
+    function addShake(mag) { if (settings.shake) shake.mag = Math.max(shake.mag, mag); }
+    // A crash throws the whole view the way I was going, and it rattles for the best part of a second.
+    const jolt = { k: 0, x: 0, y: 0, at: -1e9 };
+    const joltLeft = (now) => Math.max(0, 1 - (now - jolt.at) / (450 + 450 * jolt.k)); // 1 as it hits, 0 once it's over
+    /** k: how hard, 0–1 (1: flat out into a wall); (dx, dy): the way I was thrown. */
+    function addCrash(k, dx, dy) {
+      const now = performance.now(), d = Math.hypot(dx, dy) || 1;
+      if (!settings.shake || k < jolt.k * joltLeft(now) ** 2) return; // (still rattling from a harder one)
+      Object.assign(jolt, { k: Math.min(1, k), x: dx / d, y: dy / d, at: now });
+    }
+    /** Where the crash has thrown the view this frame: [x, y, turn], in screen pixels and radians. */
+    function joltNow(now, w, h) {
+      const left = joltLeft(now);
+      if (!left) return [0, 0, 0];
+      const t = (now - jolt.at) / 1000, size = Math.min(w, h) / 800, rattle = 42 * size * jolt.k * left * left, throwBy = 75 * size * jolt.k * left * left * Math.cos(Math.min(1, t / 0.45) * Math.PI * 0.5);
+      return [-jolt.x * throwBy + Math.sin(t * 71) * rattle, -jolt.y * throwBy + Math.sin(t * 89 + 1) * rattle, Math.sin(t * 47) * 0.035 * jolt.k * left * left];
+    }
+    /** Something big walking near me: the ground jumps at each step (`foot` keeps count of them). */
+    function footfall(foot, step, r, x, y) {
+      const n = Math.floor(step / (r * 1.9));
+      if (foot.n === n) return;
+      const first = foot.n === undefined;
+      foot.n = n;
+      const near = me && playing ? Math.max(0, 1 - Math.hypot(x - me.x, y - me.y) / 800) : 0;
+      if (first || !near) return;
+      addShake(16 * near * Math.min(1, r / 60));
+      sfx('footfall', { x, y }, 0.9 * Math.min(1, r / 60));
+    }
     /** New bullets this snapshot: find who fired each (the nearest gun-holder) and flash their muzzle. */
     function muzzleFlashes(bullets, shooters) {
       for (const [id, x, y] of bullets) {
@@ -7762,6 +8004,16 @@
     }
 
     let shownBears = new Map();
+    const bearFeet = new Map(); // id → how far it's walked, for its footfalls
+    function bearSteps() {
+      for (const id of bearFeet.keys()) if (!shownBears.has(id)) bearFeet.delete(id);
+      for (const [id, b] of shownBears) {
+        let f = bearFeet.get(id);
+        if (!f) bearFeet.set(id, (f = { x: b.x, y: b.y, step: 0 }));
+        f.step += Math.min(60, Math.hypot(b.x - f.x, b.y - f.y)); f.x = b.x; f.y = b.y;
+        if (b.state === 2) footfall(f, f.step, 42, b.x, b.y); // (charging)
+      }
+    }
     // The homeless underground: patched coats in drab colours, an ushanka or a knitted hat (or nothing), a
     // sitter on his bit of cardboard with a bottle by him; the knife's out once one gets up after you.
     const HOMELESS_COATS = ['#4a4036', '#3b3a33', '#55493a', '#2f3530', '#5b4b3b', '#46403f'];
@@ -7808,8 +8060,23 @@
     }
     // The trader: a trench coat and a fedora, collar up, keeping an eye on you; a crate of his wares at his feet.
     const UG_TRADER_LOOK = { skin: '#d9a877', shirt: '#2e2b28', pants: '#1c1c1c', hat: 'fedora', coat: '#5d5142' };
+    const DEPTH_TRADER_LOOKS = { // (the deeper, the odder)
+      ocean: { skin: '#cfa07a', shirt: '#1f3a44', pants: '#16262c', hat: 'beanie', coat: '#2c5a68' },
+      jungle: { skin: '#b9865a', shirt: '#6b6a3a', pants: '#4a4326', hat: 'cowboy', coat: '#59603a' },
+      lava: { skin: '#a8694a', shirt: '#3a2a24', pants: '#221815', hat: 'cap', coat: '#6e2f1f' },
+      frozen: { skin: '#e2b596', shirt: '#7a6a58', pants: '#3a342e', hat: 'ushanka', coat: '#8d7a63' },
+    };
     /** Each trader's own bits: where he's looking, and anything he's about to say. */
     const traderState = (t) => (t.st ??= { aim: Math.PI / 2, say: null });
+    /** He's packed up and gone (a disaster's coming): a board nailed to his crate says so. */
+    function drawTraderSign(t) {
+      if (!closeBy(t.x, t.y, 60)) return;
+      ctx.fillStyle = 'rgba(0, 0, 0, .35)'; ctx.fillRect(t.x - 15, t.y - 9, 38, 28);
+      ctx.fillStyle = '#7a5a36'; ctx.fillRect(t.x - 19, t.y - 14, 38, 28);
+      ctx.strokeStyle = '#4f3820'; ctx.lineWidth = 2; ctx.strokeRect(t.x - 19, t.y - 14, 38, 28);
+      ctx.fillStyle = '#d9c294'; ctx.fillRect(t.x - 24, t.y - 8, 48, 16);
+      ctx.fillStyle = '#8f1f16'; ctx.font = '700 11px Oswald, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('УШЁЛ', t.x, t.y + 1);
+    }
     function drawTrader(t, now) {
       const ugTrader = traderState(t);
       if (t.x < viewBox.l - 300 || t.x > viewBox.r + 300 || t.y < viewBox.t - 300 || t.y > viewBox.b + 300) return;
@@ -7824,7 +8091,7 @@
       ctx.fillStyle = '#c8954f'; ctx.beginPath(); ctx.ellipse(cx + 9, cy + 6, 8, 5, 0.3, 0, Math.PI * 2); ctx.fill();
       ctx.save(); ctx.translate(cx - 18, cy + 9); ctx.rotate(-0.15); ctx.scale(22, 22); drawGun(ctx, 'bat'); ctx.restore();
       const sway = Math.sin(now / 1300) * 1.5;
-      drawPerson({ x: t.x + sway, y: t.y, r: 18, aim: ugTrader.aim, weapon: null, thrust: 0 }, UG_TRADER_LOOK);
+      drawPerson({ x: t.x + sway, y: t.y, r: 18, aim: ugTrader.aim, weapon: null, thrust: 0 }, DEPTH_TRADER_LOOKS[under?.theme] ?? UG_TRADER_LOOK);
     }
     function traderSays(text) { const t = nearTrader(60); if (t) traderState(t).say = text; }
 
@@ -7921,7 +8188,7 @@
     /** The black ice: the screen goes black, a few lines, and you wake up in the gulag. */
     function storyBlackout() {
       sfx('skid');
-      setTimeout(() => { sfx('crash'); addShake(18); }, 1100);
+      setTimeout(() => { sfx('crash'); addCrash(1, 1, 0); }, 1100);
       const lines = [
         'The wheel goes light in your hands. Black ice.',
         'A birch trunk fills the windscreen —',
@@ -8281,8 +8548,12 @@
       });
       for (const [theme, type, freq, q, vol] of [['ocean', 'lowpass', 170, 1, 0.5], ['jungle', 'bandpass', 4300, 9, 0.1], ['lava', 'lowpass', 120, 2, 0.6], ['frozen', 'bandpass', 520, 2.2, 0.22]]) {
         const name = `depth${theme[0].toUpperCase()}${theme.slice(1)}`, on = playing && under?.theme === theme;
-        if (on || audio.loops[name]) loopGain(airOf(name, type, freq, q), name, on ? vol * (0.75 + 0.25 * Math.sin(now * 0.7) * Math.sin(now * 0.23)) : 0, now, 0.8);
+        if (on || audio.loops[name]) loopGain(airOf(name, type, freq, q), name, on ? vol * (theme === 'frozen' ? 1 + 3.5 * storm.k : 1) * (0.75 + 0.25 * Math.sin(now * 0.7) * Math.sin(now * 0.23)) : 0, now, 0.8);
       }
+      const quaking = playing && under?.theme && under.theme !== 'frozen' ? storm.k : 0; // the ground rumbling
+      if (quaking > 0.01 || audio.loops.quake) loopGain(airOf('quake', 'lowpass', 75, 3), 'quake', quaking * 1.5 * (0.75 + 0.25 * Math.sin(now * 3.1)), now, 0.3);
+      const rolling = playing && carted ? Math.min(1, Math.abs(carted.v) / 600) : 0;
+      if (rolling > 0.02 || audio.loops.cart) loopGain(airOf('cart', 'bandpass', 240, 1.4), 'cart', rolling * 0.9 * (0.7 + 0.3 * Math.sin(now * 23)), now, 0.1);
       const flameLoop = loop('flamethrower', () => { // a steady roaring hiss
         const src = a.createBufferSource(); src.buffer = audio.noise; src.loop = true;
         const f = a.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500; f.Q.value = 0.7;
@@ -9316,10 +9587,11 @@
           slot.insertAdjacentHTML('beforeend', `<span class="goods-icon">${iconHTML(`tool:${w[1]}`, 42)}</span>`);
         } else if (w) {
           const [type] = w;
-          slot.title = w[3] ? weapons[type]?.use || weapons[type]?.thrown ? `${weapons[type].name} — contraband. ${TRADE_INFO[type]?.[1] ?? ''}` : `Unregistered ${(weapons[type]?.name ?? 'pistol').toLowerCase()} — illegal: a cop who sees it in your hand reports you, and checkpoints seize it. The smuggler buys it.` : weapons[type]?.name ?? type;
+          slot.title = w[4] ? `${weapons[type]?.name ?? type} — on loan, for the shooting range. It goes back on the rack when you leave the shop` : w[3] ? weapons[type]?.use || weapons[type]?.thrown ? `${weapons[type].name} — contraband. ${TRADE_INFO[type]?.[1] ?? ''}` : `Unregistered ${(weapons[type]?.name ?? 'pistol').toLowerCase()} — illegal: a cop who sees it in your hand reports you, and checkpoints seize it. The smuggler buys it.` : weapons[type]?.name ?? type;
           slot.style.borderBottomColor = w[3] ? '#e74c3c' : RARITY[type];
           if (w[3]) slot.insertAdjacentHTML('beforeend', '<span class="illegal-badge" title="Unregistered">🚫</span>');
           slot.insertAdjacentHTML('beforeend', `<span class="reload"></span><img src="${gunIcon(type)}" alt="">`);
+          if (w[4]) slot.insertAdjacentHTML('beforeend', '<span class="loan">loan</span>');
           const ammo = document.createElement('span');
           ammo.className = 'ammo';
           // Small magazines get one pip per shot; big ones a number. (A knife has none.)
@@ -9546,6 +9818,7 @@
           else if (t?.kind === 'snowball') inspectSnowball(); // Katya's snowball, by the bed
           else if (t?.kind === 'trapdoor') rattleTrapdoor(); // a bunker's trapdoor: locked (or open: down the ladder)
           else if (t?.kind === 'trader') openTrader(); // the trader: vodka for things
+          else if (t?.kind === 'ride' || t?.kind === 'rideFeed' || t?.kind === 'rideOff' || t?.kind === 'cart') send({ t: 'ride', action: { ride: 'mount', rideFeed: 'feed', rideOff: 'off', cart: 'cart' }[t.kind] });
           else if (t?.kind === 'pass') send({ t: 'trapdoor', id: 0, action: 'pass' }); // down (or up) to another world
           else if (t?.kind === 'casino') send({ t: 'casino', table: t.target, a: 'open' });
           else if (t?.kind === 'talk') typeof t.target === 'number' ? send({ t: 'talk', id: t.target }) : talkTo(t.target); // stop someone for a talk
@@ -9861,9 +10134,28 @@
       else p.y = rect.y + rect.h + r;
     }
 
+    // The solid things filed in a coarse grid, each in every square it comes within SOLID_NEAR of (and in the same
+    // order), so a step looks at the few round here and not at all ~8000 trees and buildings.
+    const SOLID_CELL = 300, SOLID_NEAR = 200, solidCells = new Map();
+    let solidsFiled = null;
+    function solidsNear(x, y) {
+      if (solidsFiled !== solidGroups) {
+        solidsFiled = solidGroups;
+        solidCells.clear();
+        for (const g of solidGroups) {
+          const x1 = Math.floor((g.x + g.w + SOLID_NEAR) / SOLID_CELL), y1 = Math.floor((g.y + g.h + SOLID_NEAR) / SOLID_CELL);
+          for (let cx = Math.floor((g.x - SOLID_NEAR) / SOLID_CELL); cx <= x1; cx++) for (let cy = Math.floor((g.y - SOLID_NEAR) / SOLID_CELL); cy <= y1; cy++) {
+            const k = cellKey(cx, cy), list = solidCells.get(k);
+            if (list) list.push(g); else solidCells.set(k, [g]);
+          }
+        }
+      }
+      return solidCells.get(cellKey(Math.floor(x / SOLID_CELL), Math.floor(y / SOLID_CELL))) ?? [];
+    }
+
     function collideWalls(p, r) {
       for (let pass = 0; pass < 2; pass++) {
-        for (const b of solidGroups) {
+        for (const b of solidsNear(p.x, p.y)) {
           if (p.x < b.x - r || p.x > b.x + b.w + r || p.y < b.y - r || p.y > b.y + b.h + r) continue;
           for (const wall of b.walls) pushOut(p, r, wall);
           if (b.doors) for (const d of b.doors) if (!d.open) pushOut(p, r, d);
@@ -9924,10 +10216,11 @@
     // p needs x, y, mass, stamina, staminaDelay, exhausted.
     function stepMove(p, angle, throttle, boost, dt) {
       const o = playerParams;
-      const swimming = swimmingAt(p.x, p.y);
-      let v = speedOf(p.mass) * throttle * (swimming ? o.swimSpeed ?? 0.5 : 1) * (carrying ? o.carrySpeed ?? 0.65 : 1) * depthPace(p.x, p.y); // keep in sync with the server
+      if (carted) { p.vx = p.vy = 0; return; } // in a minecart: it takes me where it goes
+      const swimming = swimmingAt(p.x, p.y), ride = mounted ? depthCfg.mounts?.[under?.theme] : null;
+      let v = speedOf(p.mass) * throttle * (ride?.speed ?? 1) * (swimming ? o.swimSpeed ?? 0.5 : 1) * (carrying ? o.carrySpeed ?? 0.65 : 1) * depthPace(p.x, p.y); // keep in sync with the server
       if (boost && !swimming && throttle > 0 && !p.exhausted && p.stamina > 0) {
-        v *= o.sprintMultiplier;
+        v *= ride?.boost ?? o.sprintMultiplier;
         p.stamina = Math.max(0, p.stamina - o.staminaDrainPerSec * dt);
         p.staminaDelay = o.staminaRegenDelaySec;
         if (p.stamina === 0) p.exhausted = true;
@@ -9944,7 +10237,7 @@
         p.vx = (p.vx ?? 0) + (wantX - (p.vx ?? 0)) * k;
         p.vy = (p.vy ?? 0) + (wantY - (p.vy ?? 0)) * k;
       } else [p.vx, p.vy] = [wantX, wantY];
-      const r = radiusOf(p.mass);
+      const r = ride?.r ?? radiusOf(p.mass);
       const fromX = p.x, fromY = p.y;
       // Knocked flying by a car (keep in sync with knockStep on the server).
       let kx = 0, ky = 0;
@@ -9978,7 +10271,7 @@
     function collideCircle(c) {
       const before = { x: c.x, y: c.y };
       pushOutOfWater(c); // vehicles stay on land (bridges are fine)
-      for (const b of solidGroups) {
+      for (const b of solidsNear(c.x, c.y)) {
         if (c.x < b.x - c.r || c.x > b.x + b.w + c.r || c.y < b.y - c.r || c.y > b.y + b.h + c.r) continue;
         for (const wall of b.walls) pushOut(c, c.r, wall);
         if (b.doors) for (const d of b.doors) if (!d.open) pushOut(c, c.r, d);
@@ -10111,7 +10404,7 @@
       const bullets = new Map();
       for (const [id, x, y] of msg.bullets ?? []) bullets.set(id, { x, y });
       const vehicles = new Map();
-      for (const [id, type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, radio, broken] of msg.vehicles ?? []) vehicles.set(id, { type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, broken: broken || null, radio: radio ? { song: radio[0], playing: radio[1], mine: radio[2] ?? null, at: performance.now() } : null });
+      for (const [id, type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, radio, broken, worn] of msg.vehicles ?? []) vehicles.set(id, { type, x, y, angle, driver, health, color, slipping, owner, siren, lights, locked, boosting, broken: broken || null, worn: worn ?? 0, radio: radio ? { song: radio[0], playing: radio[1], mine: radio[2] ?? null, at: performance.now() } : null });
       soundsFromSnapshot(players, msg.bullets ?? []);
       const npcs = new Map();
       for (const [id, x, y, angle, state, job = 0, work = 0] of msg.npcs ?? []) npcs.set(id, { x, y, angle, armed: state === 1 || state === 3, robbed: state === 3, fleeing: state === 2, job, work });
@@ -10156,6 +10449,10 @@
       while (pending.length && pending[0].seq <= ack) pending.shift();
 
       const [stamina, staminaDelay, exhausted] = you.stamina;
+      pet = you.pet ? { id: you.pet[0], x: you.pet[1], y: you.pet[2], hp: you.pet[3], of: you.pet[4] } : null;
+      const up = Boolean(you.pet?.[5]);
+      if (up !== mounted) { mounted = up; if (up) sfx('munch', null, 0.4); }
+      carted = you.cart ? { id: you.cart[0], v: you.cart[1], a: you.cart[2] } : null;
       const [vx, vy] = you.vel ?? [0, 0];
       const target = { x: you.x, y: you.y, vx, vy, mass: you.mass, stamina, staminaDelay, exhausted: exhausted === 1, kx: you.knock?.[0] ?? 0, ky: you.knock?.[1] ?? 0 };
       if (you.knock && !(me?.kx || me?.ky)) addShake(9); // hit by a car: a jolt
@@ -10242,6 +10539,7 @@
         if (!shopEl.hidden) renderShop();
         if (!bankEl.hidden) renderBank();
       }
+      keyUpdate(Boolean(you.key));
       me.hp = mine?.hp ?? (you.hp || null)?.[0] ?? me.hp ?? 100; // (you.hp: in a car)
       me.maxHp = mine?.maxHp ?? (you.hp || null)?.[1] ?? me.maxHp ?? 100;
     }
@@ -11289,6 +11587,54 @@
       return ctx.createPattern(c, 'repeat');
     })();
 
+    // The roads, sidewalks, parking and vents never move, so they're painted once onto a picture a bit bigger than the
+    // screen, and that's what's drawn each frame. As I move, the picture slides along and only the new strip is painted.
+    const roadPic = { c: null, g: null, spare: null, key: '', x: 0, y: 0 }; // x, y: its top left corner, in its own pixels from the map's
+    const forgetRoads = () => { roadPic.key = ''; };
+    document.fonts?.addEventListener?.('loadingdone', forgetRoads); // (the signs painted on the ground)
+    function paintRoads() { drawRoads(); drawParking(); drawVents(); }
+    function drawRoadPicture(z) {
+      if (editing || under || !terrain.city) return paintRoads();
+      const scale = DPR * z, edge = Math.ceil(105 * scale), slack = 160; // (the edge: thrown about in a crash, I see past the screen's)
+      const W = canvas.width + 2 * (edge + slack), H = canvas.height + 2 * (edge + slack);
+      if (!roadPic.c || roadPic.c.width !== W || roadPic.c.height !== H) {
+        for (const k of ['c', 'spare']) { const c = roadPic[k] = document.createElement('canvas'); c.width = W; c.height = H; c.addEventListener('contextrestored', forgetRoads); }
+        roadPic.key = '';
+      }
+      const key = [scale, season.main, Math.round(snowAmount * 40), myHome?.[0]].join();
+      const left = Math.floor(camera.x * scale - canvas.width / 2), top = Math.floor(camera.y * scale - canvas.height / 2);
+      const dx = left - edge - roadPic.x, dy = top - edge - roadPic.y; // how far into the slack I've got
+      const paint = (x, y, w, h) => { // (in the picture's pixels)
+        if (w <= 0 || h <= 0) return;
+        const g = roadPic.c.getContext('2d'), seen = viewBox;
+        viewBox = { l: (roadPic.x + x) / scale - 4, t: (roadPic.y + y) / scale - 4, r: (roadPic.x + x + w) / scale + 4, b: (roadPic.y + y + h) / scale + 4 };
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        g.beginPath(); g.rect(x, y, w, h); g.clip();
+        g.clearRect(x, y, w, h);
+        g.setTransform(scale, 0, 0, scale, -roadPic.x, -roadPic.y);
+        g.lineCap = g.lineJoin = 'round'; // (as the footpaths, drawn before them, leave it)
+        withContext(g, paintRoads);
+        g.restore();
+        viewBox = seen;
+      };
+      if (roadPic.key !== key || roadPic.terrain !== terrain || roadPic.roads !== terrain.roads || Math.abs(dx - slack) > W / 2 || Math.abs(dy - slack) > H / 2) {
+        Object.assign(roadPic, { key, terrain, roads: terrain.roads, x: left - edge - slack, y: top - edge - slack });
+        paint(0, 0, W, H);
+      } else if (dx < 0 || dy < 0 || dx > 2 * slack || dy > 2 * slack) { // near its edge: slide it back to the middle
+        const sx = dx < 0 || dx > 2 * slack ? dx - slack : 0, sy = dy < 0 || dy > 2 * slack ? dy - slack : 0;
+        const g = roadPic.spare.getContext('2d');
+        g.globalCompositeOperation = 'copy';
+        g.drawImage(roadPic.c, -sx, -sy);
+        g.globalCompositeOperation = 'source-over';
+        [roadPic.c, roadPic.spare] = [roadPic.spare, roadPic.c];
+        roadPic.x += sx; roadPic.y += sy;
+        paint(sx > 0 ? W - sx : 0, 0, Math.abs(sx), H);
+        paint(0, sy > 0 ? H - sy : 0, W, Math.abs(sy));
+      }
+      ctx.drawImage(roadPic.c, roadPic.x / scale, roadPic.y / scale, W / scale, H / scale);
+    }
+
     /** Town roads are asphalt with sidewalks; outside the town they're gravel tracks. */
     function drawRoads() {
       const city = terrain.city;
@@ -11498,16 +11844,23 @@
 
     function drawPowerLines() {
       const { poles, wires, drops } = powerGrid();
-      const m = 300;
-      const seen = (x, y) => x > viewBox.l - m && x < viewBox.r + m && y > viewBox.t - m && y < viewBox.b + m;
-      const lines = [];
-      for (const [a, b] of wires) if (seen(poles[a].x, poles[a].y) || seen(poles[b].x, poles[b].y)) lines.push([poles[a], poles[b], 2]);
-      for (const d of drops) if (seen(d.x1, d.y1) || seen(d.x2, d.y2)) lines.push([{ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, d.main ? 3 : 1]);
+      // The ones round here, picked out again only once I've gone a fair way (there are thousands over the map).
+      let near = grid.near;
+      if (!near || Math.abs(near.l - viewBox.l) > 200 || Math.abs(near.t - viewBox.t) > 200 || Math.abs(near.r - viewBox.r) > 200 || Math.abs(near.b - viewBox.b) > 200) {
+        const m = 500, { l, t, r, b: btm } = viewBox;
+        const seen = (x, y) => x > l - m && x < r + m && y > t - m && y < btm + m;
+        near = grid.near = { l, t, r, b: btm, lines: [], poles: poles.filter((p) => seen(p.x, p.y)) };
+        for (const [a, b] of wires) if (seen(poles[a].x, poles[a].y) || seen(poles[b].x, poles[b].y)) near.lines.push([poles[a], poles[b], 2]);
+        for (const d of drops) if (seen(d.x1, d.y1) || seen(d.x2, d.y2)) near.lines.push([{ x: d.x1, y: d.y1 }, { x: d.x2, y: d.y2 }, d.main ? 3 : 1]);
+      }
+      const { lines } = near;
       ctx.lineCap = 'round';
       // Shadows on the ground first (the wires are high up), then the wires: 2 per span, 3 thick ones to the ТЭЦ.
       for (const [shadow, color] of [[true, 'rgba(0, 0, 0, .14)'], [false, 'rgba(25, 26, 28, .85)']]) {
+        if (shadow && settings.lowGraphics) continue;
         ctx.strokeStyle = color;
         for (const [p, q, n] of lines) {
+          if (Math.max(p.x, q.x) < viewBox.l || Math.min(p.x, q.x) > viewBox.r || Math.max(p.y, q.y) < viewBox.t || Math.min(p.y, q.y) > viewBox.b) continue;
           const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
           const nx = -(q.y - p.y) / len, ny = (q.x - p.x) / len;
           ctx.lineWidth = n === 3 ? 2 : 1.2;
@@ -11522,8 +11875,8 @@
         }
       }
       // Poles from above: just the crossarm the wires hang from.
-      for (const p of poles) {
-        if (!seen(p.x, p.y)) continue;
+      for (const p of near.poles) {
+        if (p.x < viewBox.l || p.x > viewBox.r || p.y < viewBox.t || p.y > viewBox.b) continue;
         ctx.fillStyle = 'rgba(0, 0, 0, .25)';
         ctx.fillRect(p.x + 10, p.y + 12, 6, 6);
         ctx.fillStyle = '#3d3f42';
@@ -11533,6 +11886,7 @@
 
     // Smoke drifting off the ТЭЦ's chimneys.
     function drawSmoke(visible, now) {
+      if (settings.lowGraphics) return;
       for (const b of visible) {
         for (const c of b.roofDecor) {
           if (!c.chimney) continue;
@@ -11706,7 +12060,7 @@
       const bare = isBirch(t) && season.main === 'winter';
       ctx.globalAlpha = alpha * (snowAmount > 0.5 ? 0.4 : 0.5);
       ctx.fillStyle = snowAmount > 0.5 ? '#5a6a7a' : '#000';
-      ctx.beginPath(); ctx.arc(t.x + 12, t.y + 14, R * (bare ? 0.8 : 1), 0, Math.PI * 2); ctx.fill(); // shadow
+      if (!settings.lowGraphics) { ctx.beginPath(); ctx.arc(t.x + 12, t.y + 14, R * (bare ? 0.8 : 1), 0, Math.PI * 2); ctx.fill(); } // shadow
       ctx.globalAlpha = alpha;
       if (isBirch(t) && !bare) {
         const greens = { spring: ['#6fa84a', '#7cb856', '#8bc766', '#5e9440'], summer: ['#2f5e27', '#356b2b', '#3c7731', '#2a5523'], autumn: ['#c98a1a', '#e0b030', '#d4731e', '#b5651d'] }[season.main];
@@ -11774,7 +12128,16 @@
       }
     }
 
+    /** Is its roof on, hiding everything in it? (Then only what sticks out past the roof is worth drawing.) */
+    function roofOn(b) { return b.pattern !== 'none' && !editing && (roofAlpha.get(b.id) ?? 1) === 1; }
+    /** Is `r` wholly under b's roof, and its shadow too (m: how far that reaches)? */
+    const underRoof = (b, r, m = 6) => r.x >= b.x && r.y >= b.y && r.x + r.w + m <= b.x + b.w && r.y + r.h + m <= b.y + b.h;
+
     function drawFloor(b) {
+      if (roofOn(b)) {
+        for (const d of b.decor) if (!underRoof(b, d)) drawDecor(d);
+        return;
+      }
       if (b.type === 'logging' || b.type === 'farm' || b.type === 'governor') { // lumberyard, farm and the governor's grounds: on the ordinary ground (with the seasons), just their own bits drawn
         for (const d of b.decor) drawDecor(d);
         if (b.type === 'governor') { drawHearthGlow(b, performance.now()); drawFurnishings(b); }
@@ -12803,7 +13166,9 @@
     }
 
     function drawWalls(b) {
+      const roofed = roofOn(b);
       for (const wall of b.walls) {
+        if (roofed && underRoof(b, wall, wall.fireplace || wall.prop || wall.bunker || wall.tower || wall.gate || wall.wire || wall.railing || wall.column || wall.picket ? 6 : 0)) continue;
         if (wall.npc || wall.pump) continue; // the shopkeeper's invisible blocker; pumpjacks are drawn by drawPumps
         if (wall.wire) { drawWire(wall); continue; }
         if (wall.gate) { drawCampGate(wall); continue; }
@@ -13257,6 +13622,17 @@
       if (ladder) options.push({ kind: 'ladder', dist: ladder.d, turn: turned(ladder, 24), x: ladder.x, y: ladder.y - 70 });
       const trap = nearestTrapdoor();
       if (trap) options.push({ kind: 'trapdoor', turn: turnedBox(trap), dist: d({ x: trap.x + trap.w / 2, y: trap.y + trap.h / 2 }) + 10, x: trap.x + trap.w / 2, y: trap.y - 18 });
+      if (carted) options.push({ kind: 'rideOff', dist: -20, turn: 0, x: me.x, y: me.y - 50 });
+      else if (mounted) options.push({ kind: 'rideOff', dist: 90, turn: 0, x: me.x, y: me.y - 74 });
+      else if (under?.theme) {
+        const reach = (depthCfg.mounts?.reach ?? 46) + radiusOf(me.mass), ride = depthCfg.mounts?.[under.theme], feeding = ride && isGoods(inv[selectedSlot]) && inv[selectedSlot][1] === ride.feed;
+        if (ride) for (const b of shownBeasts) {
+          const off = Math.hypot(b.x - me.x, b.y - me.y) - b.r;
+          if (b.kind !== ride.kind || off > reach || (b.owner ? b.id !== pet?.id : !feeding)) continue;
+          options.push({ kind: feeding && (!b.owner || b.hp < 0.995) ? 'rideFeed' : 'ride', dist: off - 30, turn: turned(b, b.r), x: b.x, y: b.y - b.r - 20 });
+        }
+        for (const [, c] of cartsShown) if (!c.rider && Math.hypot(c.x - me.x, c.y - me.y) < 52 + radiusOf(me.mass)) options.push({ kind: 'cart', dist: d(c) - 20, turn: turned(c, 24), x: c.x, y: c.y - 40 });
+      }
       const way = nearestPassage();
       if (way) options.push({ kind: 'pass', target: way.to, dist: way.d - 40, turn: turned(way, 40), x: way.x, y: way.y });
       const set = nearestTrap();
@@ -13286,7 +13662,7 @@
       return best;
     }
 
-    const E_SYMBOLS = { shop: 'cart', bank: 'rub', place: 'cart', body: 'skull', garage: 'car', gangster: 'vodka', cat: 'paw', dog: 'bread', catDown: 'paw', crows: 'bread', vent: 'eye', miner: 'pick', trader: 'vodka', ladder: 'up', trapdoor: 'down', pass: 'down', trap: 'hand', snowball: 'snow', casino: 'dice', talk: 'talk', furnish: 'hand', use: 'hand' };
+    const E_SYMBOLS = { ride: 'up', rideOff: 'down', rideFeed: 'paw', cart: 'up', shop: 'cart', bank: 'rub', place: 'cart', body: 'skull', garage: 'car', gangster: 'vodka', cat: 'paw', dog: 'bread', catDown: 'paw', crows: 'bread', vent: 'eye', miner: 'pick', trader: 'vodka', ladder: 'up', trapdoor: 'down', pass: 'down', trap: 'hand', snowball: 'snow', casino: 'dice', talk: 'talk', furnish: 'hand', use: 'hand' };
     /** A key to press, and (`symbol`) what for. `color` is the edge under it: whose business it is. */
     /** Writing on a slanted block (the poster look), its middle at (x, y), in the font that's set. */
     function plate(text, x, y, back = '#1d1512', color = '#f0dcb4', max = 1e4) {
@@ -13485,11 +13861,30 @@
       ctx.restore();
     }
 
+    /** A car that's stood about with an empty tank (v.worn: 1–100): its paint gone dull, rust coming through, dust over it all. */
+    function drawWornCar(v, id, L, W) {
+      const k = v.worn / 100, mix = (a, b) => Math.round(a + (b - a) * 0.6 * k);
+      const dull = `#${[1, 3, 5].map((i, n) => mix(parseInt(v.color.slice(i, i + 2), 16), [136, 122, 104][n]).toString(16).padStart(2, '0')).join('')}`;
+      drawVehicle({ ...v, color: dull, worn: 0 }, id);
+      ctx.save();
+      ctx.translate(v.x, v.y);
+      ctx.rotate(v.angle);
+      const rnd = seeded((Number(id) || 7) * 13 + 5);
+      ctx.fillStyle = `rgba(158, 138, 108, ${0.34 * k})`; ctx.beginPath(); ctx.roundRect(-L / 2, -W / 2, L, W, 4); ctx.fill(); // dust
+      for (let i = 0, n = Math.round(20 * k); i < n; i++) { // rust: along the edges first
+        const side = i % 3, s = rnd() < 0.5 ? -1 : 1, x = side === 2 ? (rnd() - 0.5) * L * 0.8 : side ? s * L * (0.4 + rnd() * 0.07) : (rnd() - 0.5) * L * 0.9, y = side === 2 ? (rnd() - 0.5) * W * 0.6 : side ? (rnd() - 0.5) * W * 0.8 : s * W * (0.38 + rnd() * 0.07);
+        ctx.fillStyle = ['rgba(122, 62, 28, .8)', 'rgba(92, 45, 20, .7)', 'rgba(150, 84, 40, .7)'][i % 3];
+        ctx.beginPath(); ctx.ellipse(x, y, 2.5 + rnd() * 6 * k, 1.8 + rnd() * 3 * k, rnd() * 3, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
     function drawVehicle(v, id = null) {
       const stats = vehicleTypes[v.type];
       if (!stats) return;
       const L = stats.length, W = stats.width;
       if (v.broken) return drawBrokenCar(v, id, L, W);
+      if (v.worn) return drawWornCar(v, id, L, W);
       const body = v.color, dark = shade(v.color, 0.6), glass = '#1c2a38';
       ctx.save();
       ctx.translate(v.x, v.y);
@@ -13742,12 +14137,12 @@
         }
         return null;
       });
-      for (const [i, tr] of (under?.traders ?? []).entries()) if (!flood?.gone.has(i)) speaker(`trader${i}`, tr.x, tr.y, 40, (s, d) => { // a word as you come up; now and then while you're near
+      for (const [i, tr] of (under?.traders ?? []).entries()) if (!traderAway(i)) speaker(`trader${i}`, tr.x, tr.y, 40, (s, d) => { // a word as you come up; now and then while you're near
         const st = traderState(tr);
         if (st.say) { const text = st.say; st.say = null; s.next = t + 8; return { text, urgent: true }; }
         const edge = approach(s, d, 260, 340);
-        if (edge === 'in') { s.next = t + 10 + Math.random() * 6; return { text: pick(SPEECH.trader ?? ['Psst.']), urgent: true }; }
-        if (d < 300 && t > (s.next ?? 0)) { s.next = t + 12 + Math.random() * 10; return { text: pick(SPEECH.trader ?? ['Psst.']) }; }
+        if (edge === 'in') { s.next = t + 10 + Math.random() * 6; return { text: pick(lineKinds(traderKind())), urgent: true }; }
+        if (d < 300 && t > (s.next ?? 0)) { s.next = t + 12 + Math.random() * 10; return { text: pick(lineKinds(traderKind())) }; }
         return null;
       });
       // Players: what they typed in chat (a /team message too), over their heads.
@@ -13897,7 +14292,7 @@
         if (!TAGGED[c.who] || Math.hypot(c.x - me.x, c.y - me.y) > 420 || hiddenUnderRoof(c.x, c.y) || speech.get(c.say)?.until > now / 1000) continue;
         nameTag(TAGGED[c.who], c.x, c.y - 42);
       }
-      for (const [i, t] of (under?.traders ?? []).entries()) if (!flood?.gone.has(i) && Math.hypot(t.x - me.x, t.y - me.y) < 420 && !(speech.get(`trader${i}`)?.until > now / 1000)) nameTag('The trader', t.x, t.y - 42);
+      for (const [i, t] of (under?.traders ?? []).entries()) if (!traderAway(i) && Math.hypot(t.x - me.x, t.y - me.y) < 420 && !(speech.get(`trader${i}`)?.until > now / 1000)) nameTag(traderName(), t.x, t.y - 42);
     }
 
     // ---- vodka visions: how the world looks for a couple of minutes after a drink ----------------------
@@ -14219,13 +14614,17 @@
     // Pixels per CSS pixel on the game canvas. Phones are often 3x; past 2x the difference is hard to see but the
     // phone fills 2.25x as many pixels every frame, which is where the stutter came from.
     const MAX_DPR = 2;
+    // Low graphics (Settings): a good half fewer pixels than an ordinary screen has, and no tree shadows, smoke or the like.
+    const LOW_DPR = 0.7;
     let DPR = Math.min(devicePixelRatio, MAX_DPR);
     function resize() {
-      DPR =Math.min(devicePixelRatio, MAX_DPR);
+      DPR = settings.lowGraphics ? LOW_DPR : Math.min(devicePixelRatio, MAX_DPR);
+      SKY_SCALE = settings.lowGraphics ? 0.25 : 0.5;
       canvas.width = Math.round(innerWidth * DPR);
       canvas.height = Math.round(innerHeight * DPR);
     }
     addEventListener('resize', resize);
+    settingInputs.lowGraphics.addEventListener('change', resize);
     resize();
 
     let lastFrame = performance.now();
@@ -15103,7 +15502,212 @@
     let beastKinds = []; // [kind, size, name], by the index in snapshots
     let depth = null; // from the snapshot: { air, warmth, surge, crusts: Map(index -> 1 cracking, 2 gone), burnt: Set(leaves) }
     function depthFromSnapshot(v) {
-      depth = v ? { air: v[0], warmth: v[1], surge: v[2], crusts: new Map(v[3]), burnt: new Set(v[4]) } : null;
+      depth = v ? { air: v[0], warmth: v[1], surge: v[2], crusts: new Map(v[3]), burnt: new Set(v[4]), disaster: v[5] ? { phase: v[5][0], left: v[5][1], gone: v[5][2] === 1 } : null } : null;
+    }
+
+    // ---- disasters (src/game/disasters.js): an earthquake under the sea, rocks in the jungle, an eruption, a blizzard ----
+    const DISASTERS = {
+      ocean: { name: 'EARTHQUAKE', warn: 'The sea bed is trembling. An earthquake in 30 seconds! Fill your tank: no pocket of air will hold.', on: 'EARTHQUAKE! Keep off the cracks!' },
+      jungle: { name: 'ROCKFALL', warn: 'Pebbles are dropping from the roof. It all comes down in 30 seconds!', on: 'The roof is coming down! Keep out of the shadows!' },
+      lava: { name: 'ERUPTION', warn: 'The ground is swelling. An eruption in 30 seconds! Get far from the rivers.', on: 'ERUPTION! The rivers are over their banks!' },
+      frozen: { name: 'BLIZZARD', warn: 'The wind has turned. A blizzard in 30 seconds! It blows out campfires: find a hot spring, or a rock to put between you and the wind.', on: 'BLIZZARD! Get behind a rock, or into a hot spring!' },
+    };
+    const WIND = Math.PI * 0.8; // as on the server
+    const disasterOn = () => Boolean(under?.theme && depth?.disaster?.phase === 2);
+    /** Is the trader (by his index) away: the flood, or a disaster on its way? */
+    const traderAway = (i) => Boolean(flood?.gone.has(i) || depth?.disaster?.gone);
+    const strikes = []; // what's coming down: { type (0 rock, 1 burning rock, 2 a crack), x, y, r, a, len, from, at (ms, when it lands), hit }
+    function onDisaster(msg) {
+      const D = DISASTERS[under?.theme], now = performance.now();
+      if (!D) return;
+      if (msg.kind === 'disaster_warning') {
+        sfx('disasterWarn'); addShake(7); toast(`⚠️ ${D.warn}`, 9000);
+        for (const t of under.traders ?? []) traderState(t).say = pick(lineKinds(`${traderKind()}Leave`));
+      }
+      if (msg.kind === 'disaster') { sfx('disasterWarn'); addShake(16); toast(`⚠️ ${D.on}`, 6000); }
+      if (msg.kind === 'disaster_jolt') { addCrash(0.55, Math.random() - 0.5, Math.random() - 0.5); sfx('rockFall', null, 0.7); }
+      if (msg.kind === 'disaster_over') toast(msg.survived ? '🏆 It\'s over, and you lived through it. Not many can say that.' : 'It\'s over', 5000);
+      if (msg.kind === 'disaster_traders_back') toast('🕵️ The traders are back in their camps', 3500);
+      if (msg.kind === 'strikes') for (const [type, x, y, r, a, ms, len] of msg.list) strikes.push({ type, x, y, r, a, len, from: now, at: now + ms, hit: false });
+    }
+    const STRIKE_LAST = [14000, 7000, 3000]; // how long what's left of each lies there (ms)
+    /** What's under everyone: the cracks, the broken rocks, and the shadows of what's still to come. */
+    function drawStrikes(now) {
+      for (let i = strikes.length - 1; i >= 0; i--) if (now > strikes[i].at + STRIKE_LAST[strikes[i].type]) strikes.splice(i, 1);
+      for (const s of strikes) {
+        if (!s.hit && now >= s.at) {
+          s.hit = true;
+          sfx('rockFall', s);
+          if (me) addShake(20 * Math.max(0, 1 - Math.hypot(s.x - me.x, s.y - me.y) / 620));
+        }
+        if (!closeBy(s.x, s.y, s.r + (s.len ?? 0))) continue;
+        const wait = Math.max(0, Math.min(1, (now - s.from) / (s.at - s.from))), age = (now - s.at) / 1000, last = STRIKE_LAST[s.type] / 1000, fade = Math.max(0, Math.min(1, (last - age) / (last * 0.3)));
+        ctx.save(); ctx.translate(s.x, s.y);
+        if (s.type === 2) { // a crack: a thin line, and then it opens, scalding
+          ctx.rotate(s.a); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          const open = age < 0 ? 0.1 + 0.12 * wait : Math.min(1, 0.4 + age * 5) * fade, n = 14, path = (w) => {
+            ctx.beginPath();
+            for (const side of [1, -1]) for (let k = 0; k <= n; k++) { const j = side > 0 ? k : n - k, t = j / n, x = (t - 0.5) * s.len, y = (ugHash(s.x, j, 3) - 0.5) * 34 + side * w * Math.sin(Math.PI * t) ** 0.6 * (0.7 + 0.5 * ugHash(s.y, j, side + 2)); if (side > 0 && k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }
+            ctx.closePath();
+          };
+          if (age < 0) { path(s.r); ctx.fillStyle = `rgba(255, 120, 60, ${0.10 + 0.16 * wait + 0.06 * Math.sin(now / 50)})`; ctx.fill(); }
+          path(s.r * open + 5); ctx.fillStyle = '#4b3f2c'; ctx.fill();
+          path(s.r * open); ctx.fillStyle = '#0a0706'; ctx.fill();
+          if (age >= 0) { path(s.r * open * 0.55); ctx.fillStyle = `rgba(255, ${100 + 50 * Math.sin(now / 90)}, 40, ${0.8 * fade})`; ctx.fill(); }
+        } else if (age < 0) { // its shadow, growing and hardening
+          const r = s.r * (0.35 + 0.65 * wait);
+          oval(0, 0, r, r * 0.92, `rgba(0, 0, 0, ${0.2 + 0.45 * wait})`);
+          ctx.strokeStyle = `rgba(${s.type ? '255, 120, 30' : '240, 60, 40'}, ${0.35 + 0.55 * wait})`; ctx.lineWidth = 3; ctx.setLineDash([12, 9]); ctx.lineDashOffset = -now / 30;
+          ctx.beginPath(); ctx.ellipse(0, 0, s.r, s.r * 0.92, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+        } else { // broken up where it hit
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = s.type ? 'rgba(20, 8, 4, .6)' : 'rgba(20, 16, 12, .4)'; blob(0, 0, s.r * 0.8, s.x, 0.2); ctx.fill();
+          const out = Math.min(1, age * 5), col = s.type ? ['#3a1a10', '#5a2413'] : under.theme === 'ocean' ? ['#3d5250', '#58716c'] : ['#5b5345', '#7a705c'];
+          for (let k = 0; k < 9; k++) {
+            const a = ugHash(s.x, k, 1) * 6.28, d = s.r * (0.15 + 0.75 * ugHash(s.y, k, 2)) * out, b = s.r * (0.1 + 0.16 * ugHash(k, s.x, 3));
+            ctx.fillStyle = 'rgba(0, 0, 0, .3)'; blob(Math.cos(a) * d + 4, Math.sin(a) * d + 5, b, k + s.x, 0.25, 8); ctx.fill();
+            ctx.fillStyle = col[0]; blob(Math.cos(a) * d, Math.sin(a) * d, b, k + s.x, 0.25, 8); ctx.fill();
+            ctx.fillStyle = col[1]; blob(Math.cos(a) * d - b * 0.2, Math.sin(a) * d - b * 0.25, b * 0.6, k + s.y, 0.25, 8); ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+    }
+    /** What's over everyone: rocks on their way down, and the dust they throw up. */
+    function drawFalling(now) {
+      for (const s of strikes) {
+        if (!closeBy(s.x, s.y, 500)) continue;
+        const left = (s.at - now) / 1000, age = -left;
+        if (s.type !== 2 && left > 0 && left < 0.55) {
+          const h = left * 900, y = s.y - h, r = s.r * 0.55;
+          if (s.type) { const g = ctx.createLinearGradient(s.x, y, s.x, y - 190); g.addColorStop(0, 'rgba(255, 170, 50, .85)'); g.addColorStop(1, 'rgba(255, 70, 10, 0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(s.x - r * 0.8, y); ctx.lineTo(s.x, y - 190); ctx.lineTo(s.x + r * 0.8, y); ctx.fill(); }
+          ctx.fillStyle = s.type ? '#4a1d10' : '#4d463a'; blob(s.x, y, r, s.x, 0.2, 10); ctx.fill();
+          ctx.fillStyle = s.type ? '#ff8a2a' : '#7a705c'; blob(s.x - r * 0.2, y - r * 0.25, r * 0.6, s.y, 0.25, 9); ctx.fill();
+        }
+        if (age > 0 && age < 1.1) { // dust (or steam, or sparks)
+          const steam = s.type === 2;
+          for (let k = 0; k < 10; k++) {
+            const a = (k / 10) * 6.28 + s.x, t = age / 1.1, d = steam ? (ugHash(k, s.x, 1) - 0.5) * s.len : s.r * (0.5 + 0.9 * t), x = steam ? s.x + Math.cos(s.a) * d : s.x + Math.cos(a) * d, y = steam ? s.y + Math.sin(s.a) * d - t * 40 : s.y + Math.sin(a) * d;
+            circle(x, y, s.r * (0.18 + 0.35 * t), `rgba(${s.type === 1 ? '255, 130, 50' : steam || under.theme === 'ocean' ? '200, 225, 225' : '170, 155, 125'}, ${0.4 * (1 - t)})`);
+          }
+        }
+      }
+    }
+    /** In front of the whole view: driving snow (thick enough to hide almost everything), ash, falling dust, silt. Screen coordinates. */
+    const storm = { k: 0 };
+    function drawStorm(w, h, now, dt) {
+      const d = depth?.disaster, theme = under.theme, want = !d ? 0 : d.phase === 2 ? 1 : d.phase === 1 ? 0.3 * (1 - d.left / 30) : 0;
+      storm.k += (want - storm.k) * (1 - Math.exp(-dt * 1.2));
+      if (d?.phase === 2 && theme !== 'frozen') addShake(theme === 'ocean' ? 5 : 2.5);
+      if (d?.phase === 1 && Math.random() < dt * 0.5) addShake(4 + 5 * (1 - d.left / 30));
+      const k = storm.k, t = now / 1000;
+      if (k < 0.01) return;
+      ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const [fog, thick] = { frozen: ['222, 234, 242', 0.97], lava: ['50, 22, 14', 0.5], jungle: ['92, 82, 60', 0.5], ocean: ['40, 62, 60', 0.6] }[theme];
+      const near = theme === 'frozen' ? 0.13 : 0.26, g = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * near, w / 2, h / 2, Math.min(w, h) * (theme === 'frozen' ? 0.46 : 0.8));
+      g.addColorStop(0, `rgba(${fog}, ${theme === 'frozen' ? 0.28 * k : 0.06 * k})`); g.addColorStop(1, `rgba(${fog}, ${thick * k})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+      const cx = Math.cos(WIND), cy = Math.sin(WIND), wrap = (v, m) => ((v % m) + m) % m;
+      if (theme === 'frozen') { // streaks going the way the wind does
+        for (const [wide, color] of [[2, 'rgba(255, 255, 255, .8)'], [4, 'rgba(240, 247, 252, .45)']]) {
+          ctx.strokeStyle = color; ctx.lineWidth = wide; ctx.lineCap = 'round'; ctx.beginPath();
+          for (let i = 0; i < 130 * k; i++) {
+            const z = 0.6 + ugHash(i, wide, 1), v = 900 * z, x = wrap(ugHash(i, 1, wide) * w + cx * v * t - camera.x * viewZ, w + 120) - 60, y = wrap(ugHash(i, 2, wide) * h + cy * v * t + Math.sin(t * 3 + i) * 20 - camera.y * viewZ, h + 120) - 60, l = 26 * z;
+            ctx.moveTo(x, y); ctx.lineTo(x - cx * l, y - cy * l);
+          }
+          ctx.stroke();
+        }
+      } else {
+        const c = theme === 'lava' ? 'rgba(255, 140, 50, .8)' : theme === 'ocean' ? 'rgba(210, 225, 215, .4)' : 'rgba(190, 172, 135, .7)';
+        ctx.fillStyle = c; ctx.beginPath();
+        for (let i = 0; i < 90 * k; i++) { const z = 0.5 + ugHash(i, 5, 1), fall = theme === 'ocean' ? -60 : 330, x = wrap(ugHash(i, 1, 5) * w + Math.sin(t * 2 + i) * 14 - camera.x * viewZ, w + 20) - 10, y = wrap(ugHash(i, 2, 5) * h + fall * z * t - camera.y * viewZ, h + 20) - 10, r = 1 + 2 * z; ctx.moveTo(x + r, y); ctx.arc(x, y, r, 0, Math.PI * 2); }
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    /** How long till it starts, or ends: at the top of the screen. */
+    function drawDisasterLine(w, now) {
+      const d = depth?.disaster, D = DISASTERS[under.theme];
+      if (!playing || !d || d.phase > 2) return;
+      ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = `700 ${w < 600 ? 14 : 18}px Oswald, system-ui, sans-serif`;
+      plate(d.phase === 1 ? `${D.name} IN ${d.left}` : `${D.name}: HOLD ON ${d.left}`, w / 2, depth.air != null || depth.warmth != null ? 116 : 80, d.phase === 2 || (d.left <= 10 && Math.sin(now / 110) > 0) ? '#b8241a' : '#1d1512', '#f0dcb4', w - 20);
+      ctx.restore();
+    }
+
+    // ---- riding (src/game/mounts.js, minecarts.js): a turtle, a raptor or a mammoth of my own; the lava land's minecarts ----
+    const MOUNTS = { turtle: 'turtle', raptor: 'raptor', mammoth: 'mammoth' };
+    let pet = null; // mine, if it's down here: { id, x, y, hp, of }
+    let mounted = false; // am I on it?
+    let carted = null; // the minecart I'm in: { id, v, a }
+    const cartsShown = new Map(); // id -> { x, y, a, rider, v, roll } as drawn this frame
+    function onRide(msg) {
+      const name = MOUNTS[msg.mount];
+      if (msg.what === 'ride_feed') {
+        sfx('munch');
+        if (msg.healed) toast(`🐾 Your ${name} feels better (${msg.healed}%)`);
+        else if (msg.left) toast(`🐾 The ${name} eats out of your hand. ${msg.left} more and it's yours`, 3500);
+        else toast(`🏆 The ${name} is yours! E gets you on and off. It waits where you leave it, and it bites when you click`, 8000);
+      }
+      if (msg.what === 'ride_mount' && !rideTold.mount) { rideTold.mount = true; toast('🐾 Click to bite (with a blade, or nothing, in your hand). A gun still shoots. E gets you off', 6000); }
+      if (msg.what === 'ride_cart') { sfx('furnish'); if (!rideTold.cart) { rideTold.cart = true; toast('🛤️ Walk the way you want to go, and steer at the forks. The lava can\'t touch you in here. E gets you out', 6000); } }
+    }
+    const rideTold = {};
+    /** The tracks: sleepers and two rails, on trestles over the lava. */
+    function drawTracks() {
+      const u = under;
+      for (const r of u.rails) {
+        r.box ??= [Math.min(...r.points.map((p) => p[0])), Math.min(...r.points.map((p) => p[1])), Math.max(...r.points.map((p) => p[0])), Math.max(...r.points.map((p) => p[1]))];
+        if (r.box[0] > viewBox.r + 40 || r.box[2] < viewBox.l - 40 || r.box[1] > viewBox.b + 40 || r.box[3] < viewBox.t - 40) continue;
+        if (!r.path) { // (worked out once)
+          r.path = new Path2D(); r.ties = new Path2D(); r.between = new Path2D();
+          r.points.forEach(([x, y], i) => (i ? r.path.lineTo(x, y) : r.path.moveTo(x, y)));
+          let left = 0;
+          for (let i = 1; i < r.points.length; i++) {
+            const [ax, ay] = r.points[i - 1], [bx, by] = r.points[i], len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
+            for (; left < len; left += 24) { const x = ax + dx * left, y = ay + dy * left; r.ties.moveTo(x - dy * 23, y + dx * 23); r.ties.lineTo(x + dy * 23, y - dx * 23); r.between.moveTo(x - dy * 12, y + dx * 12); r.between.lineTo(x + dy * 12, y - dx * 12); }
+            left -= len;
+          }
+        }
+        ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+        ctx.strokeStyle = 'rgba(0, 0, 0, .35)'; ctx.lineWidth = 50; ctx.stroke(r.path);
+        ctx.strokeStyle = '#4a3222'; ctx.lineWidth = 9; ctx.stroke(r.ties);
+        ctx.strokeStyle = '#8d9298'; ctx.lineWidth = 31; ctx.stroke(r.path); // two rails: a wide line, its middle painted over…
+        ctx.strokeStyle = '#1d1411'; ctx.lineWidth = 24; ctx.stroke(r.path);
+        ctx.strokeStyle = '#5b3e2a'; ctx.lineWidth = 9; ctx.stroke(r.between);
+      }
+    }
+    function drawCarts(now, dt, shown) {
+      const here = new Set();
+      for (const [id, x, y, a, rider, v] of snapshot?.carts || []) {
+        here.add(id);
+        let c = cartsShown.get(id);
+        if (!c || Math.hypot(c.x - x, c.y - y) > 500) cartsShown.set(id, (c = { x, y, a, roll: 0 }));
+        const s = 1 - Math.exp(-dt * 12), ox = c.x, oy = c.y, who = rider && rider !== myId ? shown.get(rider) : null;
+        if (rider === myId && carted && me) { c.x = me.x; c.y = me.y; } else if (who) { c.x = who.x; c.y = who.y; } else { c.x += (x - c.x) * s; c.y += (y - c.y) * s; }
+        c.a += Math.atan2(Math.sin(a - c.a), Math.cos(a - c.a)) * s;
+        Object.assign(c, { rider, v }); c.roll += Math.hypot(c.x - ox, c.y - oy);
+      }
+      for (const [id, c] of cartsShown) {
+        if (!here.has(id)) { cartsShown.delete(id); continue; }
+        if (!closeBy(c.x, c.y, 60)) continue;
+        const shake = Math.abs(c.v) > 60 ? Math.sin(c.roll / 9) * 0.9 : 0;
+        ctx.save(); ctx.translate(c.x + shake, c.y - shake); ctx.rotate(c.a);
+        ctx.fillStyle = 'rgba(0, 0, 0, .4)'; ctx.fillRect(-30, -19, 66, 46);
+        for (const x of [-20, 20]) { ctx.fillStyle = '#17181a'; ctx.fillRect(x - 8, -24, 16, 48); ctx.fillStyle = '#6d7278'; const k = (c.roll / 5) % 8; ctx.fillRect(x - 8 + k, -24, 2, 48); }
+        ctx.fillStyle = '#5b6168'; ctx.beginPath(); ctx.roundRect(-34, -21, 68, 42, 6); ctx.fill();
+        ctx.fillStyle = '#8a4a26'; ctx.beginPath(); ctx.roundRect(-31, -18, 62, 36, 4); ctx.fill();
+        ctx.fillStyle = '#2b1a12'; ctx.beginPath(); ctx.roundRect(-26, -14, 52, 28, 3); ctx.fill();
+        ctx.fillStyle = '#c9ced3'; for (const [x, y] of [[-28, -16], [28, -16], [-28, 16], [28, 16], [0, -16], [0, 16]]) { ctx.beginPath(); ctx.arc(x, y, 1.7, 0, Math.PI * 2); ctx.fill(); }
+        for (const e of [-1, 1]) { ctx.fillStyle = '#26282b'; ctx.fillRect(e > 0 ? 33 : -40, -5, 7, 10); }
+        ctx.restore();
+        if (Math.abs(c.v) > 300 && Math.random() < dt * 40) embersAt(c.x - Math.cos(c.a) * Math.sign(c.v) * 24, c.y - Math.sin(c.a) * Math.sign(c.v) * 24);
+      }
+      drawSparks(dt);
+    }
+    const sparks = []; // off a fast cart's wheels
+    function embersAt(x, y) { if (sparks.length < 80) sparks.push({ x: x + (Math.random() - 0.5) * 30, y: y + (Math.random() - 0.5) * 30, vx: (Math.random() - 0.5) * 160, vy: (Math.random() - 0.5) * 160, t: 0.4 }); }
+    function drawSparks(dt) {
+      for (let i = sparks.length - 1; i >= 0; i--) { const s = sparks[i]; if ((s.t -= dt) <= 0) { sparks.splice(i, 1); continue; } s.x += s.vx * dt; s.y += s.vy * dt; circle(s.x, s.y, 1.8, `rgba(255, 200, 90, ${s.t * 2.4})`); }
     }
 
     const inDepthCircle = (list, x, y) => Boolean(list?.some((c) => Math.hypot(c.x - x, c.y - y) < c.r));
@@ -15129,7 +15733,7 @@
     function depthPace(x, y) {
       if (!under?.theme) return 1;
       const o = under.pace;
-      if (under.theme === 'ocean') return inDepthCircle(under.airs, x, y) ? 1 : o.base;
+      if (under.theme === 'ocean') return !disasterOn() && inDepthCircle(under.airs, x, y) ? 1 : o.base;
       if (under.theme === 'lava' && inLavaAt(x, y)) return o.lava;
       if (under.theme === 'jungle' && inLeavesAt(x, y)) return o.leaves;
       return o.base;
@@ -15475,7 +16079,7 @@
         ctx.restore();
       }
       for (const a of u.airs ?? []) { // the skin of each pocket of air
-        if (!closeBy(a.x, a.y, a.r + 20)) continue;
+        if (disasterOn() || !closeBy(a.x, a.y, a.r + 20)) continue; // (an earthquake bursts them)
         ctx.strokeStyle = 'rgba(190, 235, 245, .55)'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(a.x, a.y, a.r + 3 * Math.sin(now / 700 + a.x), 0, Math.PI * 2); ctx.stroke();
         ctx.strokeStyle = 'rgba(255, 255, 255, .5)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(a.x, a.y, a.r - 14, 3.6, 4.5); ctx.stroke();
         for (let k = 0; k < 7; k++) { const t = (now / 2600 + ugHash(a.x, k, 1)) % 1, an = ugHash(a.y, k, 2) * 6.28; ctx.strokeStyle = `rgba(210, 240, 250, ${0.7 * (1 - t)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(a.x + Math.cos(an) * a.r, a.y + Math.sin(an) * a.r - t * 90, 3 + ugHash(k, a.r, 3) * 6, 0, Math.PI * 2); ctx.stroke(); }
@@ -15505,10 +16109,12 @@
       const u = under;
       if (me && playing) lightHole(me.x, me.y, 30, DEPTHS[u.theme].eyes, 0.6);
       for (const p of u.passages) if (seen(p.x, p.y, 300)) lightHole(p.x, p.y, 10, 260, p.k === 'up' ? 0.85 : 0.5);
-      for (const a of u.airs ?? []) if (seen(a.x, a.y, a.r + 80)) lightHole(a.x, a.y, a.r * 0.5, a.r + 70, 0.6);
+      for (const [, c] of cartsShown) if (c.rider && seen(c.x, c.y, 300)) lightHole(c.x + Math.cos(c.a) * 70 * Math.sign(c.v || 1), c.y + Math.sin(c.a) * 70 * Math.sign(c.v || 1), 20, 210, 0.6); // (a lamp on the front)
+      for (const s of strikes) if (now < s.at + 900 && seen(s.x, s.y, s.r + (s.len ?? 0) / 2 + 60)) { const along = (s.len ?? 0) * 0.3; for (const k of along ? [-1, 0, 1] : [0]) lightHole(s.x + Math.cos(s.a) * along * k, s.y + Math.sin(s.a) * along * k, s.r * 0.6, s.r * 1.9, 0.75); } // (what's coming down: you've got to see it)
+      for (const a of u.airs ?? []) if (!disasterOn() && seen(a.x, a.y, a.r + 80)) lightHole(a.x, a.y, a.r * 0.5, a.r + 70, 0.6);
       for (const l of u.lavas ?? []) if (seen(l.x, l.y, l.r + 220)) lightHole(l.x, l.y, l.r * 0.6, l.r + 200 + 10 * Math.sin(now / 400 + l.x), 0.9);
       for (const r of u.lavaRivers ?? []) for (const [i, [x, y]] of r.points.entries()) if (i % 2 === 0 && seen(x, y, 300)) lightHole(x, y, 20, 270, 0.6);
-      for (const w of u.warms ?? []) if (seen(w.x, w.y, w.r)) lightHole(w.x, w.y, 40, w.r + 60, 0.7);
+      if (!(u.theme === 'frozen' && disasterOn())) for (const w of u.warms ?? []) if (seen(w.x, w.y, w.r)) lightHole(w.x, w.y, 40, w.r + 60, 0.7);
       for (const d of u.shining ??= u.decor.filter((o) => o.k === 'glowshroom' || o.k === 'vent' || o.rich)) { const x = d.x + d.w / 2, y = d.y + d.h / 2; if (seen(x, y, 160)) lightHole(x, y, 0, 150, 0.6); }
       for (const b of shownBeasts) if (b.kind === 'angler' && seen(b.x, b.y, 200)) lightHole(b.lx ?? b.x, b.ly ?? b.y, 0, 130, 0.85);
         else if ((b.kind === 'golem' || b.kind === 'salamander') && seen(b.x, b.y, 200)) lightHole(b.x, b.y, 0, b.r * 3.4, 0.6);
@@ -15519,6 +16125,20 @@
       const p = nearestPassage(), x = (p.x - camera.x) * viewZ + w / 2, y = (p.y - camera.y) * viewZ + h / 2 + 58, text = `▼ ${worldName(p.to)}`;
       ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       ctx.font = '700 15px Oswald, system-ui, sans-serif'; plate(text, x, y); ctx.restore();
+    }
+
+    /** What's left of my air, or my warmth: over everything else, so it's plain when it matters most. */
+    function drawDepthGauge(w, now) {
+      const theme = under.theme, v = depth?.air ?? depth?.warmth;
+      if (v == null || !playing || !me) return;
+      ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      const x = w / 2 - 110, y = 62, bad = v < 25, blink = bad && Math.sin(now / 130) > 0;
+      ctx.fillStyle = blink ? '#b8241a' : '#1d1512'; ctx.beginPath(); ctx.moveTo(x + 1, y); ctx.lineTo(x + 233, y); ctx.lineTo(x + 219, y + 30); ctx.lineTo(x - 13, y + 30); ctx.fill();
+      ctx.fillStyle = '#f0dcb4'; ctx.font = '700 12px Oswald, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(theme === 'ocean' ? 'AIR' : 'WARMTH', x + 10, y + 16);
+      ctx.fillStyle = 'rgba(255, 255, 255, .12)'; ctx.fillRect(x + 72, y + 11, 138, 9);
+      ctx.fillStyle = bad ? '#e0402f' : theme === 'ocean' ? '#5fc3e4' : '#f39a3a'; ctx.fillRect(x + 72, y + 11, 1.38 * v, 9);
+      ctx.restore();
     }
 
     function drawDepthAir(w, h, now) {
@@ -15541,15 +16161,6 @@
         g.addColorStop(0, `rgba(${c}, 0)`); g.addColorStop(1, `rgba(${c}, ${0.85 * low})`);
         ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
       }
-      const v = depth?.air ?? depth?.warmth;
-      if (v != null && playing && me) { // the gauge
-        const x = w / 2 - 110, y = 62, bad = v < 25, blink = bad && Math.sin(now / 130) > 0;
-        ctx.fillStyle = blink ? '#b8241a' : '#1d1512'; ctx.beginPath(); ctx.moveTo(x + 1, y); ctx.lineTo(x + 233, y); ctx.lineTo(x + 219, y + 30); ctx.lineTo(x - 13, y + 30); ctx.fill();
-        ctx.fillStyle = '#f0dcb4'; ctx.font = '700 12px Oswald, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-        ctx.fillText(theme === 'ocean' ? 'AIR' : 'WARMTH', x + 10, y + 16);
-        ctx.fillStyle = 'rgba(255, 255, 255, .12)'; ctx.fillRect(x + 72, y + 11, 138, 9);
-        ctx.fillStyle = bad ? '#e0402f' : theme === 'ocean' ? '#5fc3e4' : '#f39a3a'; ctx.fillRect(x + 72, y + 11, 1.38 * v, 9);
-      }
       const p = nearestPassage();
       if (p && playing) {
         const text = `${p.k === 'up' ? '▲' : '▼'} ${worldName(p.to)}`, x = (p.x - camera.x) * viewZ + w / 2, y = (p.y - camera.y) * viewZ + h / 2 + 58;
@@ -15565,8 +16176,8 @@
       const list = snapshot?.beasts || [];
       const alive = new Set();
       shownBeasts = [];
-      for (const [id, k, x, y, a, hp, state, hurt] of list) {
-        const [kind, r] = beastKinds[k] ?? [];
+      for (const [id, k, x, y, a, hp, state, hurt, owned] of list) {
+        const [kind, wildR] = beastKinds[k] ?? [], r = wildR * (owned ? depthCfg.mounts?.[under.theme]?.size ?? 1 : 1);
         if (!kind) continue;
         alive.add(id);
         let e = beastEase.get(id);
@@ -15575,7 +16186,13 @@
         e.x += (x - e.x) * s; e.y += (y - e.y) * s; e.a += Math.atan2(Math.sin(a - e.a), Math.cos(a - e.a)) * s; e.step += moved; e.at = now;
         if (state === 2 && e.state !== 2) { e.strikeAt = now; sfx('beastBite', { x, y }, 0.7); }
         e.state = state;
-        shownBeasts.push({ id, kind, r, x: e.x, y: e.y, a: e.a, hp, state, hurt, step: e.step, strike: state === 2 ? 1 : Math.max(0, 1 - (now - (e.strikeAt ?? -1e9)) / 400) });
+        if (r >= 50 && state && state !== 3) { // a big one after me: I feel it coming
+          if (kind === 'leviathan') addShake(4 * Math.max(0, 1 - Math.hypot(e.x - (me?.x ?? 1e9), e.y - (me?.y ?? 1e9)) / 700)); // (it swims: a rumble)
+          else footfall(e.foot ??= {}, e.step, r, e.x, e.y);
+        }
+        const rider = owned?.[1]; // somebody's on it: it's where they are
+        if (rider) { const on = rider === myId ? (me && mounted ? me : null) : lastShown.get(rider); if (on) { e.step += Math.hypot(on.x - e.x, on.y - e.y); e.x = on.x; e.y = on.y; if (rider === myId && Math.hypot(me.vx ?? 0, me.vy ?? 0) > 15) { const want = Math.atan2(me.vy, me.vx); e.a += Math.atan2(Math.sin(want - e.a), Math.cos(want - e.a)) * s; } } }
+        shownBeasts.push({ owner: owned?.[0], rider, id, kind, r, x: e.x, y: e.y, a: e.a, hp, state, hurt, step: e.step, strike: state === 2 ? 1 : Math.max(0, 1 - (now - (e.strikeAt ?? -1e9)) / 400) });
       }
       if (beastEase.size > alive.size + 30) for (const id of [...beastEase.keys()]) if (!alive.has(id)) beastEase.delete(id);
       for (const b of shownBeasts) {
@@ -15584,7 +16201,12 @@
         if (b.state !== 3) oval(6, 9, b.r * 1.05, b.r * 0.85, 'rgba(0, 0, 0, .28)');
         ctx.rotate(b.a); ctx.scale(b.r, b.r); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         BEASTS[b.kind](b, now);
+        if (b.owner) { // a saddle and its girth: somebody's
+          ctx.fillStyle = '#7d1f18'; ctx.beginPath(); ctx.roundRect(-0.42, -0.34, 0.62, 0.68, 0.12); ctx.fill(); ctx.fillStyle = '#d9a63a'; ctx.fillRect(-0.42, -0.34, 0.07, 0.68); ctx.fillRect(0.13, -0.34, 0.07, 0.68);
+          ctx.fillStyle = '#4a2616'; ctx.beginPath(); ctx.roundRect(-0.28, -0.2, 0.36, 0.4, 0.1); ctx.fill();
+        }
         ctx.restore();
+        if (b.owner && !b.rider) { ctx.font = '600 13px Oswald, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = b.id === pet?.id ? '#f4c430' : '#ddd'; ctx.fillText(b.id === pet?.id ? `Your ${MOUNTS[b.kind]}` : `${b.owner}'s ${MOUNTS[b.kind]}`, b.x, b.y + b.r + 14); }
         if (b.hp < 1 && (b.hurt || b.kind === 'yeti')) {
           const w = Math.max(40, b.r * 1.5), y = b.y - b.r - 20;
           ctx.fillStyle = 'rgba(0, 0, 0, .6)'; ctx.fillRect(b.x - w / 2 - 1, y - 1, w + 2, 7);
@@ -15598,6 +16220,14 @@
     const eyesAt = (x, y, r, color = '#f7e463') => { for (const s of [-1, 1]) { oval(x, s * y, r, r, color); oval(x + r * 0.3, s * y, r * 0.45, r * 0.8, '#111'); } };
     const teeth = (x0, x1, y, n, size = 0.09) => { for (let k = 0; k < n; k++) { const x = x0 + ((x1 - x0) * k) / (n - 1); for (const s of [-1, 1]) poly('#f3efe0', [x - size * 0.5, s * y], [x + size * 0.5, s * y], [x, s * (y - size * 1.5)]); } };
     const BEASTS = {
+      turtle(b, now) {
+        const t = Math.sin(b.step / 34 + now / 700) * 0.35;
+        for (const s of [-1, 1]) { stroke('#3f6b52', 0.3, [0.45, s * 0.5], [0.75 - t * 0.5, s * 1.15]); oval(0.72 - t * 0.5, s * 1.1, 0.34, 0.17, '#4f8265', s * (1 - t)); oval(-0.75 + t * 0.3, s * 0.7, 0.24, 0.13, '#4f8265', -s * 0.9); }
+        oval(1.12, 0, 0.3, 0.23, '#5f9676'); poly('#5f9676', [1.48, 0], [1.25, -0.14], [1.25, 0.14]); eyesAt(1.22, 0.14, 0.05, '#101510');
+        oval(0, 0, 0.98, 0.84, '#3b4a2c'); oval(0, 0, 0.88, 0.74, '#6a7a3c'); ctx.strokeStyle = '#3b4a2c'; ctx.lineWidth = 0.06;
+        for (let k = -1; k <= 1; k++) { ctx.beginPath(); for (let j = 0; j <= 6; j++) { const a = j * 1.0472; ctx.lineTo(k * 0.5 + Math.cos(a) * 0.27, Math.sin(a) * 0.27); } ctx.stroke(); }
+        for (let k = 0; k < 10; k++) { const a = k * 0.628; stroke('#3b4a2c', 0.05, [Math.cos(a) * 0.62, Math.sin(a) * 0.5], [Math.cos(a) * 0.88, Math.sin(a) * 0.74]); }
+      },
       shark(b, now) {
         const t = wag(b, now, 0.35);
         poly('#4d6470', [-1.1, 0], [-1.9, -0.55 + t], [-1.6, t], [-1.9, 0.55 + t]);
@@ -15681,7 +16311,7 @@
       },
     };
 
-    const BEAST_SEEN = { shark: '🦈 Sharks!', leviathan: '🐋 Something huge is moving down there…', angler: '🐟 That was no lantern!', raptor: '🦖 Raptors! They\'ve seen you.', triceratops: '🦕 It\'s pawing the ground. Back off!', trex: '🦖 The ground shakes. It heard you. Stand still, or run.', salamander: '🔥 A fire salamander!', golem: '🌋 The rock is getting up…', icewolf: '🐺 Ice wolves!', mammoth: '🦣 You\'ve upset a mammoth. Move!', yeti: '❄️ THE MASTER OF THE ICE has woken up' };
+    const BEAST_SEEN = { turtle: '🐢 You\'ve annoyed a turtle. That takes some doing.', shark: '🦈 Sharks!', leviathan: '🐋 Something huge is moving down there…', angler: '🐟 That was no lantern!', raptor: '🦖 Raptors! They\'ve seen you.', triceratops: '🦕 It\'s pawing the ground. Back off!', trex: '🦖 The ground shakes. It heard you. Stand still, or run.', salamander: '🔥 A fire salamander!', golem: '🌋 The rock is getting up…', icewolf: '🐺 Ice wolves!', mammoth: '🦣 You\'ve upset a mammoth. Move!', yeti: '❄️ THE MASTER OF THE ICE has woken up' };
     let beastTold = {};
     function onBeast(msg) {
       const now = performance.now();
@@ -16588,6 +17218,7 @@
         case 'campfire': { // a ring of stones, embers, a dented kettle on top
           const cx = x + w / 2, cy = y + h / 2;
           for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; circle(cx + Math.cos(a) * 17, cy + Math.sin(a) * 17, 5, k % 2 ? '#5a554d' : '#6c665c'); }
+          if (under?.theme === 'frozen' && disasterOn()) { circle(cx, cy, 11, '#1b1715'); circle(cx - 2, cy - 1, 6, '#4b4a4a'); break; } // (blown out)
           const fl = 0.6 + 0.4 * Math.sin(now / 90) * Math.sin(now / 37);
           circle(cx, cy, 11, '#2a1a10'); circle(cx, cy, 8, `rgba(230, ${110 + 50 * fl}, 40, ${0.6 + 0.3 * fl})`);
           ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -17091,7 +17722,7 @@
       for (const d of under.lights) {
         const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
         if (d.k === 'signal') { if (seen(cx, cy, 120)) lightHole(cx, cy, 0, 95, 0.35); }
-        else if (d.k === 'campfire') { if (seen(cx, cy, 420)) lightHole(cx, cy, 40, 360 + 16 * Math.sin(now / 110 + cx) * Math.sin(now / 270), 0.95); }
+        else if (d.k === 'campfire') { if (!(under.theme === 'frozen' && disasterOn()) && seen(cx, cy, 420)) lightHole(cx, cy, 40, 360 + 16 * Math.sin(now / 110 + cx) * Math.sin(now / 270), 0.95); }
         else if (seen(cx, cy, 340)) lightHole(cx, cy, 40, 320, 0.95);
       }
       if (under.theme) depthLights(seen, now);
@@ -17141,7 +17772,7 @@
       for (const [id, r] of shownRats) drawRatEyeGlow(r, id, performance.now(), 0.8); // the giant rats' eyes glow through the dark
       drawWaveCrest(0.25, now); // (the wave's white water shows in the dark: see it coming)
       ctx.restore();
-      if (under.theme) drawDepthAir(w, h, now);
+      if (under.theme) { drawDepthAir(w, h, now); drawStorm(w, h, now, Math.min(0.1, (now - (storm.at ?? now)) / 1000)); storm.at = now; }
       else if (nearestPassage()) drawDepthAirLabel(w, h);
       drawFloodBanner(w, h);
       if (!torchUsed && !(under.theme && under.theme !== 'ocean') && me && playing && !hiddenSelf) { // first time down here: how to see anything
@@ -17263,12 +17894,13 @@
         } else if (me.car) {
           const carGas = me.car.fuel > 0 ? gas : emptyTankGas(me.car, gas);
           stepVehicle(me.car, vehicleTypes[me.car.type], carGas, steer, drift, dt, undefined, boostStep(me.car, boost, carGas, dt));
-          // Crashing into something (a sudden loss of speed, beyond what the brakes do): shake, harder the faster.
-          const carSpeed = Math.hypot(me.car.vx, me.car.vy);
-          if (me.lastCarId !== me.car.id) [me.lastCarId, me.lastCarSpeed] = [me.car.id, carSpeed]; // (just got in)
-          const lost = me.lastCarSpeed - carSpeed - vehicleTypes[me.car.type].brake * dt * 1.2;
-          if (lost > 60) { addShake(Math.min(16, 3 + lost / 22)); if (lost > 90) sfx('crash', null, Math.min(1, 0.35 + lost / 400)); }
-          me.lastCarSpeed = carSpeed;
+          // A crash, or being rammed: my speed (or its direction) changes more at once than driving ever does. Shake, harder the faster.
+          const { vx, vy } = me.car, kind = vehicleTypes[me.car.type];
+          if (me.lastCarId !== me.car.id) [me.lastCarId, me.lastCarV] = [me.car.id, [vx, vy]]; // (just got in)
+          const [wasX, wasY] = me.lastCarV, driving = (kind.brake * 1.2 + kind.accel * 2 + kind.grip * Math.hypot(wasX, wasY) * 1.2) * dt;
+          const knock = Math.hypot(wasX - vx, wasY - vy) - driving;
+          if (knock > 45) { addCrash(0.3 + knock / 240, wasX - vx, wasY - vy); if (knock > 90) sfx('crash', null, Math.min(1, 0.35 + knock / 400)); }
+          me.lastCarV = [vx, vy];
           me.car.x += me.cx * k; me.car.y += me.cy * k; me.car.angle += me.car.ca * k;
           me.cx -= me.cx * k; me.cy -= me.cy * k; me.car.ca -= me.car.ca * k;
           me.x = me.car.x;
@@ -17278,6 +17910,7 @@
           stepMove(body, angle, 0, boost, dt);
           ({ stamina: me.stamina, staminaDelay: me.staminaDelay, exhausted: me.exhausted } = body);
         } else {
+          if (carted) { me.x += Math.cos(carted.a) * carted.v * dt; me.y += Math.sin(carted.a) * carted.v * dt; }
           if (!hiddenSelf && !inBed) stepMove(me, angle, throttle, boost, dt); // in a dumpster (or in bed) you stay put
           me.x += me.cx * k; me.y += me.cy * k;
           me.cx -= me.cx * k; me.cy -= me.cy * k;
@@ -17328,18 +17961,20 @@
       // Screen shake (gunfire, crashes): a jitter that dies away fast.
       shake.mag *= Math.exp(-dt * 9);
       const sx = shake.mag > 0.2 && !editing ? (Math.random() * 2 - 1) * shake.mag : 0, sy = shake.mag > 0.2 && !editing ? (Math.random() * 2 - 1) * shake.mag : 0;
+      const [jx, jy, turn] = joltNow(performance.now(), w, h), pad = turn || jx || jy ? 170 / z : shake.mag / z; // (thrown about, I see a little past the edges)
       ctx.save();
-      ctx.translate(w / 2 + sx, h / 2 + sy);
+      ctx.translate(w / 2 + sx + jx, h / 2 + sy + jy);
+      ctx.rotate(turn);
       ctx.scale(z, z);
       ctx.translate(-camera.x, -camera.y);
 
       ctx.fillStyle = GROUND[season.cur];
-      const gx = Math.max(0, camera.x - vw / 2), gy = Math.max(0, camera.y - vh / 2);
-      ctx.fillRect(gx, gy, Math.min(world.width, camera.x + vw / 2) - gx, Math.min(world.height, camera.y + vh / 2) - gy);
+      const gx = Math.max(0, camera.x - vw / 2 - pad), gy = Math.max(0, camera.y - vh / 2 - pad), gw = Math.min(world.width, camera.x + vw / 2 + pad) - gx, gh = Math.min(world.height, camera.y + vh / 2 + pad) - gy;
+      ctx.fillRect(gx, gy, gw, gh);
       if (season.blend > 0) { // the next season creeping in
         ctx.globalAlpha = season.blend;
         ctx.fillStyle = GROUND[season.next];
-        ctx.fillRect(gx, gy, Math.min(world.width, camera.x + vw / 2) - gx, Math.min(world.height, camera.y + vh / 2) - gy);
+        ctx.fillRect(gx, gy, gw, gh);
         ctx.globalAlpha = 1;
       }
       ctx.strokeStyle = '#5d6b78';
@@ -17353,10 +17988,8 @@
       drawPaths();
       drawWater(frameTime);
       drawIceHoles(frameTime);
-      drawRoads();
+      drawRoadPicture(z); // (roads, parking and vents)
       drawRailway(frameTime);
-      drawParking();
-      drawVents();
       drawRails();
       drawLamps(1 - daylight(clockNow(frameTime)));
       drawBoardShadows();
@@ -17378,23 +18011,25 @@
       }
 
       const visibleBuildings = buildings.filter((b) => inView(b, viewL - 20, viewT - 20, viewR + 20, viewB + 20));
-      for (const b of visibleBuildings) drawFloor(b);
-      drawWarehouses(performance.now());
-      drawJunkyards(performance.now(), daylight(clockNow(performance.now())) < 0.35);
-      drawPaint();
-      if (playing && me) sprayFrame(frameTime, view.vehicles ?? new Map());
-      for (const f of furn.list) if (!f[7] && f[1] === 'poster' && inView(furnRect(f), viewL - 60, viewT - 60, viewR + 60, viewB + 60)) drawPoster(furnRect(f), f[6], f[9] ?? 0); // posters up in the open
-
-      // Roofs fade out over the building I'm standing in.
+      // Roofs fade out over the building I'm standing in (worked out first: what's under a shut roof isn't drawn).
       const myBuilding = me && playing ? insideBuilding(me.x, me.y) : null;
       for (const b of buildings) {
         const target = editing ? edRoofAlpha : b === myBuilding ? 0 : 1;
         const a = roofAlpha.get(b.id) ?? 1;
         if (a !== target) roofAlpha.set(b.id, Math.abs(target - a) < 0.001 ? target : a + (target - a) * ease); // (most sit at 1: nothing to do)
       }
+      for (const b of visibleBuildings) drawFloor(b);
+      drawWarehouses(performance.now());
+      bulletsNow = view.bullets;
+      drawRanges(performance.now());
+      drawJunkyards(performance.now(), daylight(clockNow(performance.now())) < 0.35);
+      drawPaint();
+      if (playing && me) sprayFrame(frameTime, view.vehicles ?? new Map());
+      for (const f of furn.list) if (!f[7] && f[1] === 'poster' && inView(furnRect(f), viewL - 60, viewT - 60, viewR + 60, viewB + 60)) drawPoster(furnRect(f), f[6], f[9] ?? 0); // posters up in the open
 
       // Guns on the ground: a pulsing glow in the gun's colour, the gun slowly turning, and its name.
-      for (const [id, x, y, type, amount, extra] of snapshot?.pickups ?? []) {
+      for (const [id, x, y, type, amount, extra, left] of snapshot?.pickups ?? []) {
+        ctx.globalAlpha = left ? 0.55 + 0.45 * Math.sin(frameTime / (left > 10 ? 170 : 75)) : 1; // (about to disappear: blinking, faster at the very end)
         if (type === 'cash') { drawCashBag(x, y, amount, frameTime + id * 97); continue; }
         if (type === 'goods' && amount === 'vodka' && extra === 1) { drawLooseBottle(x, y, id, frameTime); continue; } // one bottle on its own: lying on the floor
         if (type === 'goods') { drawGoodsCrate(x, y, amount, extra, frameTime + id * 97); continue; }
@@ -17418,6 +18053,7 @@
         ctx.fillStyle = RARITY[type];
         ctx.fillText(weapons[type]?.name ?? TOOL_NAMES[type] ?? type, x, y + 38);
       }
+      ctx.globalAlpha = 1;
 
       // Molotovs: pools of fire where they broke, and bottles turning over in the air.
       const [flying, burning] = snapshot?.molotovs || [[], []];
@@ -17444,9 +18080,12 @@
       }
 
       drawWorkNodes();
+      if (deathHere && closeBy(deathMark.x, deathMark.y, 60)) paintX(ctx, deathMark.x, deathMark.y, 42 + 2 * Math.sin(performance.now() / 300), 10);
+      if (under?.rails) drawTracks();
+      drawMince(performance.now());
       drawBodies(view, false);
       drawCats(view, shown, frameTime, false);
-      if (under?.theme) drawBeasts(frameTime);
+      if (under?.theme) { drawStrikes(performance.now()); drawBeasts(frameTime); if (under.rails) drawCarts(frameTime, dt, shown); }
       for (const [id, p] of shown) {
         if (id === myId && hiddenSelf) continue; // inside the bin
         if (swimmingAt(p.x, p.y)) {
@@ -17469,6 +18108,7 @@
       drawStoryPeople(frameTime, dt);
       drawSisters(view, frameTime, dt);
       drawBodies(view, true);
+      if (under?.theme) drawFalling(performance.now());
       for (const [id, x, y, h] of thrown) {
         if (!seenGrenades.has(id)) { if (seenGrenades.size > 300) seenGrenades.clear(); seenGrenades.add(id); sfx('grenadePin', { x, y }); }
         drawGrenade(x, y, h, id, frameTime);
@@ -17506,7 +18146,7 @@
       drawDumpsters();
       drawLampArms(1 - daylight(clockNow(frameTime))); // (over the cars and people, under the roofs and trees)
 
-      for (const b of visibleBuildings) { drawWalls(b); drawDisplays(b, true); drawDoors(b, dt); if (b.pumps) drawPumps(b, frameTime); }
+      for (const b of visibleBuildings) { drawWalls(b); if (!roofOn(b)) drawDisplays(b, true); drawDoors(b, dt); if (b.pumps) drawPumps(b, frameTime); }
       if (paintBox) drawPaint(under?.rocks ? [...visibleBuildings, { walls: under.rocks.filter((w) => inView(w, viewL, viewT, viewR, viewB)) }] : visibleBuildings); // (what's on the walls)
       drawPlaceKeepers();
       drawRoadblocks();
@@ -17578,8 +18218,9 @@
       }
       wolfSounds(frameTime);
       if (under?.miner && !flood?.minerGone) drawOldMiner(under.miner, frameTime);
-      for (const [i, tr] of (under?.traders ?? []).entries()) if (!flood?.gone.has(i)) drawTrader(tr, frameTime); // (gone, while it's flooded)
+      for (const [i, tr] of (under?.traders ?? []).entries()) if (!traderAway(i)) drawTrader(tr, frameTime); else if (!flood) drawTraderSign(tr); // (gone, while it's flooded)
       shownBears = view.bears ?? new Map();
+      bearSteps();
       for (const [id, bf] of shownBears) {
         if (bf.x < viewBox.l - 100 || bf.x > viewBox.r + 100 || bf.y < viewBox.t - 100 || bf.y > viewBox.b + 100) continue;
         drawBear(bf, id, frameTime);
@@ -17645,7 +18286,8 @@
       const banker = me && playing && !me.car ? nearestBanker() : null;
       const place = me && playing && !me.car ? nearestPlace() : null;
       const eNow = ePrompt = playing ? eTarget() : null;
-      if (eNow) drawKeyPrompt(eNow.x, eNow.y, 'E', '', eNow.kind === 'pass' && nearestPassage()?.k === 'up' ? 'up' : E_SYMBOLS[eNow.kind]); // just the one E
+      if (eNow?.kind !== 'rideOff') rideTold.since = performance.now();
+      if (eNow && !(eNow.kind === 'rideOff' && performance.now() - rideTold.since > 5000)) drawKeyPrompt(eNow.x, eNow.y, 'E', '', eNow.kind === 'pass' && nearestPassage()?.k === 'up' ? 'up' : E_SYMBOLS[eNow.kind]); // just the one E
       if (playing && !touchMode) { // P: pet the cat in my arms, or one beside me that knows me
         const pc = heldCat() ? { x: me.x, y: me.y - 46 + 0 } : nearestCat();
         if (pc && (heldCat() || pc.knows)) drawKeyPrompt(pc.x + 30, pc.y - (heldCat() ? 0 : 32), 'P', '#f58ab0');
@@ -17846,8 +18488,85 @@
       } else {
         drawSky(frameTime, dt, w, h, cars);
         drawVision(frameTime, dt, w, h);
+        drawFx(w, h, frameTime, dt);
+        if (under?.theme) { drawDepthGauge(w, performance.now()); drawDisasterLine(w, performance.now()); }
         updateLoops(dt);
       }
+    }
+
+    // ---- what state I'm in, at the edges of the screen: badly hurt, drowning, on fire ----
+    const fx = { low: 0, hurt: 0, drown: 0, fire: 0, hp: null, beat: 0 };
+    const fxEdges = new Map(); // colour → its edges, painted once and stretched over the screen
+    function edges(color, alpha, w, h) {
+      if (alpha < 0.01) return;
+      let c = fxEdges.get(color);
+      if (!c) {
+        c = document.createElement('canvas'); c.width = 256; c.height = 144;
+        const g = c.getContext('2d'); g.scale(1, 144 / 256);
+        const grad = g.createRadialGradient(128, 128, 62, 128, 128, 176);
+        grad.addColorStop(0, `rgba(${color}, 0)`); grad.addColorStop(0.45, `rgba(${color}, .3)`); grad.addColorStop(1, `rgba(${color}, 1)`);
+        g.fillStyle = grad; g.fillRect(0, 0, 256, 256);
+        fxEdges.set(color, c);
+      }
+      ctx.globalAlpha = Math.min(1, alpha); ctx.drawImage(c, 0, 0, w, h); ctx.globalAlpha = 1;
+    }
+    /** Is fire on me: a Molotov's pool, somebody's flamethrower, lava? (Not in a car: that burns instead.) */
+    function burningMe() {
+      if (me.car || riding || hiddenSelf || carted) return false;
+      if (flames.some(([, x, y, r]) => Math.hypot(x - me.x, y - me.y) < r + 10)) return true;
+      if (jets.some(([x, y, a, len]) => { const dx = me.x - x, dy = me.y - y, along = dx * Math.cos(a) + dy * Math.sin(a), off = Math.abs(dy * Math.cos(a) - dx * Math.sin(a)); return along > 30 && along < len + 15 && off < 20 + along * 0.25; })) return true;
+      return under?.theme === 'lava' && inLavaAt(me.x, me.y);
+    }
+    function drawFx(w, h, now, dt) {
+      if (!me || !playing) { Object.assign(fx, { low: 0, hurt: 0, drown: 0, fire: 0, hp: null }); return; }
+      const ease = (k, to, up, down) => k + (to - k) * (1 - Math.exp(-dt * (to > k ? up : down)));
+      const left = Math.max(0, me.hp) / (me.maxHp || 100), air = under?.theme === 'ocean' ? depth?.air ?? 100 : 100;
+      if (fx.hp !== null && fx.hp - me.hp >= 3 && settings.shake) fx.hurt = Math.min(1, Math.max(fx.hurt, 0.3 + (fx.hp - me.hp) / 50));
+      fx.hp = me.hp;
+      fx.hurt *= Math.exp(-dt * 4);
+      fx.low = ease(fx.low, Math.max(0, Math.min(1, (0.4 - left) / 0.35)), 5, 2);
+      fx.drown = ease(fx.drown, Math.max(0, Math.min(1, (45 - air) / 45)), 3, 4);
+      fx.fire = ease(fx.fire, burningMe() ? 1 : 0, 9, 1.6);
+      if (Math.max(fx.low, fx.hurt, fx.drown, fx.fire) < 0.02) return; // (nothing the matter: nothing to draw)
+      const t = now / 1000;
+      ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      if (fx.drown >= 0.02) { // the dark closing in, blue, and my last breath going up past me
+        const gasp = settings.shake ? 0.08 * Math.sin(t * (2 + 4 * fx.drown)) : 0;
+        edges('4, 22, 48', fx.drown * (0.95 + gasp), w, h);
+        if (fx.drown > 0.6) { ctx.fillStyle = `rgba(4, 16, 36, ${(fx.drown - 0.6) * 1.1})`; ctx.fillRect(0, 0, w, h); }
+        ctx.strokeStyle = 'rgba(205, 238, 250, .8)'; ctx.fillStyle = 'rgba(190, 230, 250, .18)';
+        for (let i = 0, n = Math.round(34 * fx.drown); i < n; i++) {
+          const up = (t * (0.16 + 0.14 * ugHash(i, 4, 1)) + ugHash(i, 1, 9)) % 1, side = ugHash(i, 2, 5), r = (4 + 13 * ugHash(i, 3, 3)) * (0.6 + 0.4 * up);
+          const x = (side < 0.5 ? side * 0.62 : 1 - (1 - side) * 0.62) * w + Math.sin(t * 3 + i * 2) * 12, y = h * (1.05 - up * 1.1);
+          ctx.globalAlpha = Math.min(1, (1 - up) * 2.5); ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x - r * 0.35, y - r * 0.35, r * 0.25, Math.PI, Math.PI * 1.7); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      if (fx.fire >= 0.02) { // flames licking up from the bottom, and up the sides
+        const wave = settings.shake ? 0.1 * Math.sin(t * 23) * Math.sin(t * 7) : 0;
+        edges('226, 82, 10', fx.fire * (0.75 + wave), w, h);
+        const tall = Math.min(w, h) * 0.3 * fx.fire, n = Math.ceil(w / 62);
+        for (const [color, k] of [['rgba(206, 52, 12, .75)', 1], ['rgba(244, 138, 24, .8)', 0.68], ['rgba(255, 221, 96, .85)', 0.36]]) {
+          ctx.fillStyle = color; ctx.beginPath();
+          for (let i = -1; i <= n; i++) {
+            const x = (i + 0.5) * (w / n), edge = Math.abs(x / w - 0.5) * 2, wide = (w / n) * 0.85 * (0.5 + k * 0.5);
+            const up = tall * k * (0.35 + 0.65 * edge * edge) * (0.65 + 0.35 * Math.sin(t * 7 + i * 1.9) + 0.25 * Math.sin(t * 12.3 + i * 4.1)), lean = Math.sin(t * 5 + i * 1.3) * wide * 0.5;
+            ctx.moveTo(x - wide, h + 2);
+            ctx.quadraticCurveTo(x - wide * 0.7, h - up * 0.45, x + lean, h - up);
+            ctx.quadraticCurveTo(x + wide * 0.7, h - up * 0.45, x + wide, h + 2);
+          }
+          ctx.fill();
+        }
+      }
+      if (fx.low >= 0.02) { // my heart, thumping (steady, with flashes off)
+        fx.beat = (fx.beat + dt * (1 + 0.9 * fx.low)) % 1;
+        const thump = settings.shake ? Math.exp(-fx.beat * 7) + 0.6 * (fx.beat > 0.26 ? Math.exp(-(fx.beat - 0.26) * 7) : 0) : 0.4;
+        edges('140, 8, 12', fx.low * (0.5 + 0.45 * thump), w, h);
+      }
+      edges('196, 18, 18', fx.hurt * 0.8, w, h);
+      ctx.restore();
     }
 
     // ---- the main menu and the loading screens: a moving poster (public/film.js) behind both ------------------

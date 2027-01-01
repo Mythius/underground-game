@@ -91,7 +91,7 @@ export class Railway {
 
   #postContracts() {
     const r = config.railway;
-    const goods = Object.entries(config.goods).filter(([, g]) => !g.illegal && g.tier !== 'raw' && !g.vehicles).map(([k]) => k);
+    const goods = Object.entries(config.goods).filter(([, g]) => !g.illegal && !g.feed && g.tier !== 'raw' && !g.vehicles).map(([k]) => k);
     const n = r.contracts[0] + Math.floor(Math.random() * (r.contracts[1] - r.contracts[0] + 1));
     const picked = [...goods].sort(() => Math.random() - 0.5).slice(0, n);
     this.contracts = picked.map((good) => {
@@ -175,7 +175,7 @@ export class Railway {
    */
   deliver(p, good, qty) {
     if (!this.#near(p, this.clerk)) return 'too_far';
-    if (!config.goods[good] || config.goods[good].illegal) return 'not_wanted';
+    if (!config.goods[good] || config.goods[good].illegal || config.goods[good].feed) return 'not_wanted';
     const holder = this.world.economy.cargoOf(p);
     qty = Math.min(qty, holder.count(good));
     if (qty <= 0) return 'not_carrying';
@@ -236,7 +236,7 @@ export class Railway {
       nextIn: this.nextIn,
       leavesIn: this.train.state === 'docked' ? Math.round(this.train.timer) : 0,
       contracts: this.contracts.map((c) => ({ ...c, have: holder?.count(c.good) ?? 0 })),
-      freight: Object.entries(config.goods).filter(([, g]) => !g.illegal).map(([good]) => ({ good, price: this.freightPrice(good), have: holder?.count(good) ?? 0 })),
+      freight: Object.entries(config.goods).filter(([, g]) => !g.illegal && !g.feed).map(([good]) => ({ good, price: this.freightPrice(good), have: holder?.count(good) ?? 0 })),
       black: Object.entries(config.goods).filter(([, g]) => g.illegal).map(([good]) => ({ good, price: this.blackPrice(good), have: (holder?.count(good) ?? 0) + (good === 'blackguns' && p ? this.#unregistered(p).length : 0) })),
     };
   }

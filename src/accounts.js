@@ -74,6 +74,7 @@ export class AccountStore {
     const has = (table, column) => this.db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
     if (!has('accounts', 'cash')) this.db.exec('ALTER TABLE accounts ADD COLUMN cash INTEGER NOT NULL DEFAULT 0');
     if (!has('accounts', 'carried')) this.db.exec('ALTER TABLE accounts ADD COLUMN carried TEXT'); // JSON hotbar slots when they left
+    if (!has('cars', 'wear')) this.db.exec('ALTER TABLE cars ADD COLUMN wear REAL NOT NULL DEFAULT 0'); // seconds it's stood about without petrol
     if (!has('identities', 'email')) this.db.exec('ALTER TABLE identities ADD COLUMN email TEXT');
     if (!has('accounts', 'home_items')) this.db.exec('ALTER TABLE accounts ADD COLUMN home_items TEXT'); // JSON: furniture placed at home
     if (!has('accounts', 'cop')) this.db.exec('ALTER TABLE accounts ADD COLUMN cop INTEGER NOT NULL DEFAULT 0'); // joined the Militsiya
@@ -369,9 +370,9 @@ export class AccountStore {
   /** An account's bought cars: [{ id, type, color, fuel, cargo }]. */
   cars(accountId) {
     return this.db
-      .prepare('SELECT id, type, color, fuel, cargo FROM cars WHERE account_id = ? ORDER BY id')
+      .prepare('SELECT id, type, color, fuel, cargo, wear FROM cars WHERE account_id = ? ORDER BY id')
       .all(accountId)
-      .map((r) => ({ id: r.id, type: r.type, color: r.color, fuel: r.fuel, cargo: JSON.parse(r.cargo) }));
+      .map((r) => ({ id: r.id, type: r.type, color: r.color, fuel: r.fuel, cargo: JSON.parse(r.cargo), wear: r.wear }));
   }
 
   /** Saves a newly bought car; returns its id. */
@@ -384,7 +385,7 @@ export class AccountStore {
 
   /** A new coat of paint for a saved car. */
   paintCar(id, color) {
-    this.db.prepare('UPDATE cars SET color = ? WHERE id = ?').run(color, id);
+    this.db.prepare('UPDATE cars SET color = ?, wear = 0 WHERE id = ?').run(color, id);
   }
 
   /** Sold or scrapped. */
@@ -393,8 +394,8 @@ export class AccountStore {
   }
 
   /** A car's fuel and trunk, as they are now. */
-  saveCar(id, { fuel, cargo }) {
-    this.db.prepare('UPDATE cars SET fuel = ?, cargo = ? WHERE id = ?').run(fuel, JSON.stringify(cargo), id);
+  saveCar(id, { fuel, cargo, wear = 0 }) {
+    this.db.prepare('UPDATE cars SET fuel = ?, cargo = ?, wear = ? WHERE id = ?').run(fuel, JSON.stringify(cargo), wear, id);
   }
 
   setBank(id, amount) {

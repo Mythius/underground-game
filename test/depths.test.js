@@ -344,3 +344,26 @@ test('messages: taking a passage, and the admin\'s switch to any world', () => {
   assert.ok(!decodeClientMessage(JSON.stringify({ t: 'world', to: 'moon', token: 'x' })).ok);
   assert.ok(undergroundMap({ width: 27000, height: 27000, buildings: [] }).underground.passages.length);
 });
+
+test('mazes: more rock than floor, passages that go nowhere, and a way for a person between everything that stands about', () => {
+  for (const theme of order) {
+    const w = level(theme), L = w.underground.layout, C = L.cell, n = L.cols;
+    const floor = (i) => L.grid[i] !== '0', open = [...L.grid].filter((c) => c !== '0').length / (n * n);
+    assert.ok(open > 0.3 && open < 0.52, `${theme}: ${(open * 100).toFixed(0)}% open`);
+    // In a straight line you soon meet rock.
+    let run = 0, runs = 0;
+    for (let y = 0; y < n; y++) for (let x = 0, k = 0; x < n; x++) { if (floor(y * n + x)) k++; else if (k) { run += k; runs++; k = 0; } }
+    assert.ok(run / runs < 7, `${theme}: ${(run / runs).toFixed(1)} cells at a stretch`);
+    // On foot, on a fine grid (lava crossed only by the bridges), from the way in.
+    const step = 20, k = Math.floor(w.width / step), seen = new Uint8Array(k * k), q = [];
+    const ok = (x, y) => !w.isBlocked(x, y, 24) && !w.depths.inLava(x, y);
+    const at = L.passages[0], s = Math.floor(at.y / step) * k + Math.floor(at.x / step);
+    seen[s] = 1; q.push(s);
+    for (let h = 0; h < q.length; h++) for (const d of [1, -1, k, -k]) { const j = q[h] + d; if (!seen[j] && ok((j % k) * step, Math.floor(j / k) * step)) { seen[j] = 1; q.push(j); } }
+    const near = (o, r) => { for (let y = Math.floor((o.y - r) / step); y <= (o.y + r) / step; y++) for (let x = Math.floor((o.x - r) / step); x <= (o.x + r) / step; x++) if (seen[y * k + x]) return true; return false; };
+    for (const o of [...L.passages, ...L.traders]) assert.ok(near(o, 80), `${theme}: on foot to ${JSON.stringify(o)}`);
+    const shut = L.cabinets.filter((c) => !near({ x: c.x + 30, y: c.y + 20 }, 90));
+    assert.ok(shut.length <= 1, `${theme}: ${shut.length} chests out of reach`);
+    if (L.lair) { const up = L.passages[0]; assert.ok(Math.hypot(up.x - L.lair.x, up.y - L.lair.y) > 6000, 'the lair is a long way in'); }
+  }
+});

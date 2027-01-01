@@ -112,3 +112,40 @@ test('the dog: out at night, after whoever is in the yard, a friend once fed', (
   assert.equal(p.health, health);
   w.wolves.hurt?.(dog, 1, p);
 });
+
+test('whoever stands on a working crusher is ground up, with all they had left beside it', () => {
+  const { w, p, yard, junk } = town();
+  const r = yard.spots.crusher, mid = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  for (const c of [...w.vehicles.values()]) if (c.x > yard.x && c.x < yard.x + yard.w && c.y > yard.y && c.y < yard.y + yard.h) w.vehicles.delete(c.id);
+  const v = w.parkNewVehicle('sedan', yard.id, p.account);
+  Object.assign(v, mid);
+  const unlucky = w.spawnPlayer('Unlucky');
+  unlucky.account = { id: 2, name: 'Unlucky', bank: 0, cars: [] };
+  unlucky.cash = 77;
+  const stand = () => { Object.assign(unlucky, { x: mid.x, y: mid.y + 20, vx: 0, vy: 0 }); Object.assign(p, { x: yard.npc.x, y: yard.npc.y + 1, vx: 0, vy: 0 }); hold?.(); };
+  let hold = null;
+  const run = (sec) => { const deaths = []; for (let t = 0; t < sec; t += 1 / 30) { if (unlucky.alive) stand(); else hold?.(); deaths.push(...w.step(1 / 30).deaths); } return deaths; };
+  assert.deepEqual(run(2).filter((d) => d.victim === unlucky), [], 'it is still: safe');
+  const walker = w.townsfolk.people[0];
+  const officer = w.police.units[0]?.officer;
+  assert.equal(junk.crush(p), null);
+  assert.ok(junk.events.at(-1).car[0] === 'sedan', 'everyone sees which car goes in');
+  assert.deepEqual(run(config.warehouses.grindAfterSec - 0.2).filter((d) => d.victim === unlucky), [], 'a moment to jump off');
+  if (walker) Object.assign(walker, { x: mid.x, y: mid.y - 20, inside: 0 });
+  if (officer) hold = () => officer.health > 0 && Object.assign(officer, { x: mid.x, y: mid.y, onFoot: true }); // (or off he walks, some days)
+  hold?.();
+  const deaths = run(0.5);
+  assert.deepEqual(deaths.filter((d) => d.victim === unlucky).map((d) => d.killer.name), ['the car scrapper']);
+  assert.ok(p.alive, 'beside it you are safe');
+  assert.ok(!walker || !w.townsfolk.people.includes(walker), 'the townsfolk too');
+  assert.ok(!officer || officer.health <= 0, 'and the Militsiya');
+  assert.ok(w.ground.length >= 1, 'for everyone to see');
+  const body = [...w.bodies.list.values()].find((b) => b.victimId === unlucky.id);
+  assert.ok(body.ground && body.cash === 77);
+  assert.ok(body.x < r.x || body.x > r.x + r.w || body.y < r.y || body.y > r.y + r.h, 'beside it, to be looted');
+  run(config.junkyard.crushSec);
+  const late = w.spawnPlayer('Late');
+  Object.assign(late, mid);
+  for (let i = 0; i < 60; i++) { Object.assign(late, mid); w.step(1 / 30); }
+  assert.ok(late.alive, 'done: safe again');
+});

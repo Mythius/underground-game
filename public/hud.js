@@ -365,9 +365,11 @@ function hudFrame(now) {
   }
   // The car I'm in, whether I'm driving or beside the driver. (How much of it is left: a KAMAZ takes more than a Lada.)
   const car = me?.car && snapshots.at(-1)?.vehicles.get(me.car.id), carBox = el$('carhp');
-  carBox.hidden = !car;
-  if (car) {
-    const left = Math.min(100, Math.max(0, Math.ceil((100 * car.health) / (vehicleTypes[car.type]?.health || 100))));
+  const beast = mounted ? pet : null; // (or what I'm riding, in the deep worlds)
+  carBox.hidden = !car && !beast;
+  if (carBox.dataset.of !== (beast ? 'paw' : 'car')) { carBox.dataset.of = beast ? 'paw' : 'car'; carBox.querySelector('.sym, i').outerHTML = `<i data-sym="${carBox.dataset.of}">${sym(carBox.dataset.of)}</i>`; }
+  if (car || beast) {
+    const left = Math.min(100, Math.max(0, Math.ceil(beast ? (100 * beast.hp) / beast.of : (100 * car.health) / (vehicleTypes[car.type]?.health || 100))));
     carBox.classList.toggle('low', left < 30);
     carBox.querySelector('span i').style.width = `${left}%`;
     if (carBox.lastElementChild.textContent !== `${left}%`) carBox.lastElementChild.textContent = `${left}%`;

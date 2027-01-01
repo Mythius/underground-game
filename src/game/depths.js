@@ -1,5 +1,7 @@
 import { config } from '../config.js';
 import { CELL, UG } from './underground.js';
+import { Disaster } from './disasters.js';
+import { layRails } from './minecarts.js';
 
 // The worlds beneath the underground, each deeper than the last: the ocean, the jungle, the lava land and the
 // frozen world (config.depths.order). They're built like the underground (a grid of square cells, anything that
@@ -20,8 +22,6 @@ function seeded(seed) {
 }
 
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
-/** How much of each world starts as rock (before it's smoothed into caverns): less, and it's more open. */
-const ROCK = { ocean: 0.41, jungle: 0.42, lava: 0.41, frozen: 0.43 };
 
 /**
  * The landmarks of each world: places worth finding, with a clearing dug round them and chests in it (one of them
@@ -79,28 +79,56 @@ export function generateDepth(theme, seed = config.depths.seed) {
   const n = cfg.size, at = (x, y) => y * n + x;
   const inside = (x, y) => x >= 2 && y >= 2 && x < n - 2 && y < n - 2;
 
-  // ---- the caverns: random rock, smoothed; only the biggest of them kept ----
-  let g = new Uint8Array(n * n);
-  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) g[at(x, y)] = inside(x, y) && rnd() > ROCK[theme] ? 1 : 0;
-  for (let step = 0; step < 5; step++) {
-    const next = new Uint8Array(n * n);
-    for (let y = 2; y < n - 2; y++) {
-      for (let x = 2; x < n - 2; x++) {
-        let open = 0;
-        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) open += g[at(x + dx, y + dy)];
-        next[at(x, y)] = open >= 5 ? 1 : 0;
-      }
-    }
-    g = next;
+  // ---- the caves: a maze dug through solid rock. Caverns on a rough lattice, winding passages from one to the next
+  // (every one reached, some by two ways), and plenty that go nowhere ----
+  const g = new Uint8Array(n * n), M = cfg.maze;
+  const dig = (x, y, r) => { for (let cy = Math.floor(y - r); cy <= y + r; cy++) for (let cx = Math.floor(x - r); cx <= x + r; cx++) if (inside(cx, cy) && Math.hypot(cx - x, cy - y) <= r) g[at(cx, cy)] = 1; };
+  /** A passage from (x, y) to (tx, ty), swaying to one side and the other on the way. */
+  const burrow = (x, y, tx, ty, r) => {
+    const len = Math.hypot(tx - x, ty - y), nx = -(ty - y) / len, ny = (tx - x) / len, a = (rnd() - 0.5) * 2 * M.sway, b = (rnd() - 0.5) * M.sway;
+    for (let k = 0, steps = Math.ceil(len * 2); k <= steps; k++) { const t = k / steps, off = a * Math.sin(Math.PI * t) + b * Math.sin(2 * Math.PI * t); dig(x + (tx - x) * t + nx * off, y + (ty - y) * t + ny * off, r); }
+  };
+  const side0 = Math.floor((n - 14) / M.spacing) + 1, nodes = [];
+  for (let j = 0; j < side0; j++) for (let i = 0; i < side0; i++) nodes.push({ i, j, x: 7 + i * M.spacing + ri(-M.jitter, M.jitter), y: 7 + j * M.spacing + ri(-M.jitter, M.jitter), ways: 0, r: 0 });
+  for (const o of nodes) { o.x = Math.max(7, Math.min(n - 8, o.x)); o.y = Math.max(7, Math.min(n - 8, o.y)); }
+  const nodeAt = (i, j) => (i >= 0 && j >= 0 && i < side0 && j < side0 ? nodes[j * side0 + i] : null), joined = new Set();
+  const join = (a, b) => { joined.add(`${nodes.indexOf(a)} ${nodes.indexOf(b)}`).add(`${nodes.indexOf(b)} ${nodes.indexOf(a)}`); a.ways++; b.ways++; burrow(a.x, a.y, b.x, b.y, M.wide[0] + rnd() * (M.wide[1] - M.wide[0])); };
+  const live = [nodes[ri(0, nodes.length - 1)]], got = new Set(live);
+  while (live.length) { // (mostly on from the last one dug, which makes long passages; now and then from any of them, which makes forks)
+    const k = rnd() < 0.62 ? live.length - 1 : ri(0, live.length - 1), a = live[k];
+    const on = SIDES.map(([dx, dy]) => nodeAt(a.i + dx, a.j + dy)).filter((b) => b && !got.has(b));
+    if (!on.length) { live.splice(k, 1); continue; }
+    const b = on[ri(0, on.length - 1)];
+    join(a, b); got.add(b); live.push(b);
   }
-  // Clearings for the landmarks, well apart (those that turn out to be cut off are dropped below).
+  for (const a of nodes) for (const [dx, dy] of [[1, 0], [0, 1]]) { const b = nodeAt(a.i + dx, a.j + dy); if (b && !joined.has(`${nodes.indexOf(a)} ${nodes.indexOf(b)}`) && rnd() < M.loops) join(a, b); }
+  const ends = nodes.filter((o) => o.ways === 1);
+  for (const a of nodes) if (rnd() < M.stubs) { // a passage off to nowhere
+    const t = rnd() * Math.PI * 2, d = 4 + rnd() * 3, x = Math.max(4, Math.min(n - 5, a.x + Math.cos(t) * d)), y = Math.max(4, Math.min(n - 5, a.y + Math.sin(t) * d));
+    burrow(a.x, a.y, x, y, 1.05); ends.push({ x: Math.round(x), y: Math.round(y) });
+  }
+  // The caverns: clearings for the landmarks, well apart; big ones for the camps, lakes and the like; and small ones.
   const more = (n / 84) ** 2, side = n / 84; // (how much more room than the 84 cells the numbers below were worked out for)
+  const shuffled = [...nodes];
+  for (let k = shuffled.length - 1; k > 0; k--) { const j = ri(0, k); [shuffled[k], shuffled[j]] = [shuffled[j], shuffled[k]]; }
   let sites = [];
-  for (let k = 0; k < 400 && sites.length < cfg.landmarks * 2; k++) {
-    const cx = ri(9, n - 10), cy = ri(9, n - 10);
-    if (sites.some((s) => (s.cx - cx) ** 2 + (s.cy - cy) ** 2 < (k < 200 ? 30 : 20) ** 2)) continue;
-    sites.push({ cx, cy });
-    for (let y = cy - 6; y <= cy + 6; y++) for (let x = cx - 6; x <= cx + 6; x++) if (Math.hypot(x - cx, y - cy) < 5.2 + rnd() * 1.2) g[at(x, y)] = 1;
+  for (const apart of [30, 20]) for (const o of shuffled) {
+    if (sites.length >= cfg.landmarks + 2 || o.r || o.x < 9 || o.y < 9 || o.x > n - 10 || o.y > n - 10 || sites.some((s) => (s.cx - o.x) ** 2 + (s.cy - o.y) ** 2 < apart ** 2)) continue;
+    sites.push({ cx: o.x, cy: o.y });
+    o.r = 6;
+    for (let y = o.y - 6; y <= o.y + 6; y++) for (let x = o.x - 6; x <= o.x + 6; x++) if (inside(x, y) && Math.hypot(x - o.x, y - o.y) < 5.2 + rnd() * 1.2) g[at(x, y)] = 1;
+  }
+  const halls = [];
+  for (const o of shuffled) {
+    if (o.r || halls.length >= M.halls || halls.some((h) => Math.hypot(h.x - o.x, h.y - o.y) < M.spacing * 1.6)) continue;
+    o.r = halls.length < 3 ? 6 : M.hall[0] + rnd() * (M.hall[1] - M.hall[0]);
+    dig(o.x, o.y, o.r); halls.push(o);
+  }
+  for (const o of shuffled) if (!o.r && rnd() < M.caverns) { o.r = M.cavern[0] + rnd() * (M.cavern[1] - M.cavern[0]); dig(o.x, o.y, o.r); }
+  for (let pass = 0; pass < 2; pass++) { // ragged edges, and no lone pillars
+    const next = Uint8Array.from(g);
+    for (let y = 2; y < n - 2; y++) for (let x = 2; x < n - 2; x++) if (!g[at(x, y)]) { let open = 0; for (const [dx, dy] of SIDES) open += g[at(x + dx, y + dy)]; if (open === 4 || (open && rnd() < (pass ? 0.05 : 0.16))) next[at(x, y)] = 1; }
+    g.set(next);
   }
   const seen = new Uint8Array(n * n);
   let biggest = [];
@@ -116,6 +144,8 @@ export function generateDepth(theme, seed = config.depths.seed) {
   sites = sites.filter((s) => g[at(s.cx, s.cy)]).slice(0, cfg.landmarks).map((s) => ({ ...s, x: (s.cx + 0.5) * CELL, y: (s.cy + 0.5) * CELL }));
 
   // How many cells each floor cell is from the rock.
+  const nowhere = new Uint8Array(n * n); // (the far end of a passage that goes nowhere: where the chests are)
+  for (const o of ends) for (let y = o.y - 2; y <= o.y + 2; y++) for (let x = o.x - 2; x <= o.x + 2; x++) if (inside(x, y)) nowhere[at(x, y)] = 1;
   const clear = new Int16Array(n * n).fill(-1), q = [];
   for (let i = 0; i < g.length; i++) if (!g[i]) { clear[i] = 0; q.push(i); }
   for (let h = 0; h < q.length; h++) for (const [dx, dy] of SIDES) { const x = (q[h] % n) + dx, y = ((q[h] / n) | 0) + dy; if (x >= 0 && y >= 0 && x < n && y < n && clear[at(x, y)] < 0) { clear[at(x, y)] = clear[q[h]] + 1; q.push(at(x, y)); } }
@@ -126,6 +156,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
     for (let h = 0; h < w.length; h++) for (const [dx, dy] of SIDES) { const j = w[h] + dy * n + dx; if (g[j] && d[j] < 0 && !shut?.[j]) { d[j] = d[w[h]] + 1; w.push(j); } }
     return d;
   };
+  const roomy = (i) => clear[i] >= 2 || (clear[i] === 1 && (i * 7) % 5 === 0); // (things in the way mostly stand where there's a way round them)
   const mid = (i) => ({ x: ((i % n) + 0.5) * CELL, y: (((i / n) | 0) + 0.5) * CELL });
 
   // ---- what goes where: each thing keeps its distance from the ones before it ----
@@ -167,7 +198,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
   const far = (i) => steps[i] - Math.abs(clear[i] - 2) * 4;
   const down = below ? spot(2, 500, far, 520) : null;
   if (down) passages.push({ x: down.x, y: down.y, to: below, k: 'down' });
-  if (theme === 'frozen') { const l = spot(4, 900, (i) => steps[i] + clear[i] * 9, 1000); out.lair = { x: l.x, y: l.y, r: 760, i: l.i }; }
+  if (theme === 'frozen') { const l = spot(4, 420, (i) => steps[i] + Math.hypot(mid(i).x - up.x, mid(i).y - up.y) / 40 + clear[i] * 9, 1000); out.lair = { x: l.x, y: l.y, r: 760, i: l.i }; }
 
   // The traders' camps: a man, his tent and a lantern, a few cells of safe ground round them.
   for (let c = 0; c < cfg.camps; c++) {
@@ -200,7 +231,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
   const rivers = [], lakes = [];
   /** Adds to `list` ({ x, y, r }) till nowhere's more than `most` cells' walk from one. */
   const within = (list, most, make) => {
-    for (let guard = 0; guard < 80; guard++) {
+    for (let guard = 0; guard < 300; guard++) {
       const d = walk(list.map((o) => at(Math.floor(o.x / CELL), Math.floor(o.y / CELL))));
       let worst = -1;
       for (const i of cells) if (clear[i] >= 1 && !shut[i] && d[i] > most && (worst < 0 || d[i] > d[worst])) worst = i;
@@ -237,7 +268,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 90, y = p.y + (rnd() - 0.5) * 90, r = rnd();
       if (!free(x, y, 60)) continue;
       if (r < 0.1) thing('coral', x, y, ri(40, 80), ri(40, 80));
-      else if (r < 0.14) { const s = ri(40, 70); thing('seastone', x, y, s, s, { solid: true }); }
+      else if (r < 0.14 && roomy(i)) { const s = ri(40, 70); thing('seastone', x, y, s, s, { solid: true }); }
       else if (r < 0.17) thing('bones', x, y, 48, 32);
       else if (r < 0.185) thing('skeleton', x, y, 90, 90, { a: rnd() * 6.28 });
     }
@@ -255,7 +286,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 80, y = p.y + (rnd() - 0.5) * 80, r = rnd();
       if (traders.some((t) => Math.hypot(t.x - x, t.y - y) < 260) || passages.some((t) => Math.hypot(t.x - x, t.y - y) < 230) || atSite(x, y, 60)) continue;
       if (r < 0.17 && out.leaves.length < 170 * more) { const s = ri(65, 120); if (!wet(x, y, s * 0.4)) out.leaves.push({ x: Math.round(x), y: Math.round(y), r: s }); }
-      else if (r < 0.28) { if (!wet(x, y, 50) && clear[i] >= 1) thing('jungletree', x, y, 54, 54, { solid: true, r: ri(120, 190) }); }
+      else if (r < 0.28) { if (!wet(x, y, 50) && roomy(i)) thing('jungletree', x, y, 54, 54, { solid: true, r: ri(120, 190) }); }
       else if (r < 0.4) thing('fern', x, y, ri(50, 80), ri(50, 80));
       else if (r < 0.43) { if (!wet(x, y, 40)) thing('glowshroom', x, y, 44, 44); }
       else if (r < 0.44) { if (!wet(x, y, 60)) thing('nest', x, y, 100, 90); }
@@ -277,7 +308,9 @@ export function generateDepth(theme, seed = config.depths.seed) {
     for (const i of biggest) { const p = mid(i); hotCell[i] = hot(p.x, p.y, 70) ? 1 : 0; }
     // Rock bridges, wherever the way to a camp, the way down or a chest has to cross it.
     out.bridges = [];
-    const bridged = new Set();
+    const bridged = new Map(), trod = (out.trod = new Set()); // cell -> its slab; the cells you've got to be able to walk through
+    const built = new Uint8Array(n * n); // round a landmark: gone round, if there's any other way
+    for (const i of biggest) { const p = mid(i); if (atSite(p.x, p.y, -60)) built[i] = 1; }
     out.span = (to) => {
       const cost = new Int32Array(n * n).fill(1e9), from = new Int32Array(n * n).fill(-1), queue = [[up.i]]; // (queue[c]: the cells that cost c)
       cost[up.i] = 0;
@@ -287,7 +320,7 @@ export function generateDepth(theme, seed = config.depths.seed) {
           for (const [dx, dy] of SIDES) {
             const j = i + dy * n + dx;
             if (!g[j]) continue;
-            const next = c + (hotCell[j] && !bridged.has(j) ? 18 : 2) + (clear[j] < 2 ? 1 : 0);
+            const next = c + (hotCell[j] && !bridged.has(j) ? 18 : 2) + (clear[j] < 2 ? 1 : 0) + (built[j] ? 40 : 0);
             if (next < cost[j]) { cost[j] = next; from[j] = i; (queue[next] ??= []).push(j); }
           }
         }
@@ -296,11 +329,12 @@ export function generateDepth(theme, seed = config.depths.seed) {
       for (let i = to; i >= 0; i = from[i]) path.unshift(i);
       for (const [k, i] of path.entries()) {
         const p = mid(i);
-        if (bridged.has(i) || !hot(p.x, p.y, 80)) continue;
-        bridged.add(i);
+        trod.add(i);
+        if (!hot(p.x, p.y, 80)) continue;
         const a = path[k - 1] ?? i, b = path[k + 1] ?? i, across = Math.abs(a - i) === 1 || Math.abs(b - i) === 1, along = Math.abs(a - i) === n || Math.abs(b - i) === n;
-        const w = across ? CELL : 104, h = along ? CELL : 104; // (a slab the way you're going; a whole square at a turn)
-        out.bridges.push({ x: p.x - w / 2, y: p.y - h / 2, w, h });
+        const old = bridged.get(i), w = across || old?.w > CELL ? CELL + 2 : 104, h = along || old?.h > CELL ? CELL + 2 : 104; // (overlapping a little; a slab the way you're going; a whole square at a turn, or where two ways cross)
+        const slab = { x: p.x - w / 2, y: p.y - h / 2, w, h };
+        if (old) Object.assign(old, slab); else { bridged.set(i, slab); out.bridges.push(slab); }
       }
       return path;
     };
@@ -317,17 +351,24 @@ export function generateDepth(theme, seed = config.depths.seed) {
     for (const i of cells) {
       const p = mid(i), x = p.x + (rnd() - 0.5) * 90, y = p.y + (rnd() - 0.5) * 90, r = rnd();
       if (!free(x, y, 40) || out.ices.some((l) => Math.hypot(l.x - x, l.y - y) < l.r + 40)) continue;
-      if (r < 0.09) { const s = ri(34, 60); thing('icespike', x, y, s, s, { solid: true }); }
+      if (r < 0.09 && roomy(i)) { const s = ri(34, 60); thing('icespike', x, y, s, s, { solid: true }); }
       else if (r < 0.2) thing('drift', x, y, ri(90, 150), ri(60, 100));
       else if (r < 0.215) thing('frozenman', x, y, 60, 60, { solid: true });
       else if (r < 0.23) thing('dinobones', x, y, 150, 80, { a: rnd() * 6.28 });
     }
   }
+  // The lava land's tracks: from the way in to the way down, the camps and the landmarks (stopping short of what stands there).
+  const ways = new Set();
+  if (theme === 'lava') {
+    const cellOf = (t) => at(Math.floor(t.x / CELL), Math.floor(t.y / CELL));
+    const lines = [[down.i, 1], ...traders.map((t) => [cellOf(t), 2]), ...sites.map((t) => [cellOf(t), 4])].map(([i, short]) => { const path = out.span(i); for (const j of path) ways.add(j); return path.slice(0, -short); });
+    Object.assign(out, layRails(lines.filter((l) => l.length > 3), mid, cfg.minecarts.every, mid(up.i)));
+  }
   // Chests, in against the rock, further in the better; the frozen world's best are in the lair.
   const hot = out.hot;
   const lairSpots = out.lair ? 4 : 0;
   for (let k = 0; k < cfg.chests; k++) {
-    const s = k < lairSpots ? { x: out.lair.x + (k - 1.5) * 110, y: out.lair.y - 230, i: -1 } : spot(1, 240, (i) => (clear[i] === 1 ? 40 : 0) + steps[i] * 0.4 * rnd(), 150);
+    const s = k < lairSpots ? { x: out.lair.x + (k - 1.5) * 110, y: out.lair.y - 230, i: -1 } : spot(1, 420, (i) => (ways.has(i) ? -500 : 0) + (clear[i] === 1 ? 20 : 0) + (nowhere[i] ? 90 : 0) + steps[i] * 0.12 + rnd() * 60, 240);
     if (!s || (hot?.(s.x, s.y, 90))) continue;
     const c = { x: Math.round(s.x - 30), y: Math.round(s.y - 20), w: 60, h: 40 };
     decor.push({ k: 'chest', ...c, solid: true, seed: ri(0, 9999), rich: k < lairSpots });
@@ -335,22 +376,20 @@ export function generateDepth(theme, seed = config.depths.seed) {
     if (theme === 'lava') out.span(s.i);
   }
   if (theme === 'lava') {
-    const ways = new Set();
-    for (const i of [down?.i, ...traders.map((t) => at(Math.floor(t.x / CELL), Math.floor(t.y / CELL)))]) if (i !== undefined) for (const j of out.span(i)) ways.add(j);
     // Thin crust beside the lava, off the beaten track: it holds you a moment, then it doesn't.
     for (const i of cells) {
       const p = mid(i);
       if (out.crusts.length < 70 * more && !ways.has(i) && rnd() < 0.5 && hot(p.x, p.y, 120) && !hot(p.x, p.y, 10) && free(p.x, p.y, 80)) out.crusts.push({ x: p.x - CELL / 2, y: p.y - CELL / 2, w: CELL, h: CELL });
-      else {
+      else if (!ways.has(i)) {
         const r = rnd(), x = p.x + (rnd() - 0.5) * 80, y = p.y + (rnd() - 0.5) * 80;
         if (hot(x, y, 50) || !free(x, y, 40) || out.bridges.some((b) => x > b.x - 40 && x < b.x + b.w + 40 && y > b.y - 40 && y < b.y + b.h + 40)) continue;
-        if (r < 0.08) { const s = ri(34, 64); thing('basalt', x, y, s, s, { solid: true }); }
+        if (r < 0.08 && roomy(i) && !out.trod.has(i)) { const s = ri(34, 64); thing('basalt', x, y, s, s, { solid: true }); }
         else if (r < 0.12) thing('vent', x, y, 40, 40);
         else if (r < 0.14) thing('bones', x, y, 48, 32);
       }
     }
   }
-  const { hot: _h, span: _s, lair, ...rest } = out;
+  const { hot: _h, span: _s, trod: _t, lair, ...rest } = out;
   let grid = '';
   for (let i = 0; i < g.length; i++) grid += g[i] ? UG.CAVE : UG.ROCK;
   return {
@@ -385,10 +424,12 @@ export class Depths {
     this.burnt = new Map(); // leaves burnt off (their index) -> seconds till they've grown back
     this.surge = 0; // 0–1: how far the lava rivers have risen
     this.time = 0;
+    this.disaster = new Disaster(world, layout, this); // (an earthquake, falling rocks, an eruption or a blizzard, now and then)
+    this.springs = (layout.warms ?? []).filter((w) => layout.decor.some((d) => d.k === 'hotspring' && Math.hypot(d.x + d.w / 2 - w.x, d.y + d.h / 2 - w.y) < w.r)); // (still warm in a blizzard)
     // Cells with lava in them, or that a risen river could reach: only there is it worth working out.
     this.hotCells = null;
     if (layout.lavas) {
-      const { cols, rows } = layout, reach = CELL * 0.71, wide = config.depths.lava.surge / 2;
+      const { cols, rows } = layout, reach = CELL * 0.71, wide = (1 + (config.depths.lava.surge - 1) * config.depths.disaster.lava.surge) / 2; // (an eruption's the furthest they come)
       this.hotCells = new Uint8Array(cols * rows);
       const mark = (x0, y0, x1, y1, near) => {
         for (let cy = Math.max(0, Math.floor(y0 / CELL)); cy <= Math.min(rows - 1, Math.floor(y1 / CELL)); cy++) for (let cx = Math.max(0, Math.floor(x0 / CELL)); cx <= Math.min(cols - 1, Math.floor(x1 / CELL)); cx++) if (near((cx + 0.5) * CELL, (cy + 0.5) * CELL)) this.hotCells[cy * cols + cx] = 1;
@@ -416,9 +457,9 @@ export class Depths {
     return Boolean(p.account?.gear?.[id]);
   }
 
-  /** In a pocket of air (the ocean). */
+  /** In a pocket of air (the ocean): there's none in an earthquake. */
   inAir(x, y) {
-    return inCircle(this.layout.airs, x, y);
+    return !this.disaster.on && inCircle(this.layout.airs, x, y);
   }
 
   /** Under cover: kelp, or undergrowth that hasn't burnt off. */
@@ -445,7 +486,7 @@ export class Depths {
     if (this.wet) return this.inAir(x, y) ? 1 : o.base;
     if (this.theme === 'lava' && this.inLava(x, y)) return o.lava;
     if (this.theme === 'jungle' && this.inLeaves(x, y)) return o.leaves;
-    return o.base;
+    return o.base * (this.theme === 'frozen' && this.disaster.on ? config.depths.disaster.frozen.slow : 1);
   }
 
   /** The way on that p's standing at, if any. */
@@ -453,15 +494,17 @@ export class Depths {
     return this.layout.passages.find((o) => Math.hypot(o.x - p.x, o.y - p.y) < config.depths.passReach + p.radius) ?? null;
   }
 
-  #hurt(p, share, what) {
+  /** Takes `share` of p's max health; `what`'s to blame if that's the end of them. */
+  hurt(p, share, what) {
     if (!p.alive || p.health <= 0) return;
-    p.hurt(p.maxHealth * share);
+    p.hurt(p.maxHealth * share, what === 'the ocean' || what === 'the cold' || what === 'the blizzard');
     if (p.health <= 0) this.kills.push([p, what]);
   }
 
   step(dt) {
     this.time += dt;
     const cfg = config.depths[this.theme], people = [...this.world.players.values()].filter((p) => p.alive);
+    this.disaster.step(dt, people);
     if (this.wet) this.#breathe(cfg, people, dt);
     if (this.theme === 'lava') this.#lava(cfg, people, dt);
     if (this.theme === 'frozen') this.#cold(cfg, people, dt);
@@ -475,11 +518,11 @@ export class Depths {
       if (this.inAir(p.x, p.y)) p.air = Math.min(100, p.air + c.refillPerSec * dt);
       else {
         const geared = this.hasGear(p, 'tank') && this.hasGear(p, 'mask');
-        p.air = Math.max(0, p.air - (100 / c.airSec) * (p.input.boost ? c.hurry : 1) * (geared ? 1 : c.noGear) * dt);
+        p.air = Math.max(0, p.air - (100 / c.airSec) * (p.input.boost ? c.hurry : 1) * (geared ? 1 : c.noGear) * (p.mount ? config.depths.mounts.ocean.air : 1) * dt);
       }
       if (p.air < 25 && !p.airTold) { p.airTold = true; this.events.push({ player: p, kind: 'air_low' }); }
       if (p.air > 40) p.airTold = false;
-      if (p.air <= 0) this.#hurt(p, c.drownPerSec * dt, 'the ocean');
+      if (p.air <= 0) this.hurt(p, c.drownPerSec * dt, 'the ocean');
     }
   }
 
@@ -487,26 +530,27 @@ export class Depths {
     // The rivers rise now and then, a warning first.
     const cycle = this.time % c.surgeEverySec, at = c.surgeEverySec - c.surgeSec;
     const was = this.surge;
-    this.surge = cycle < at ? 0 : Math.min(1, (cycle - at) / c.surgeRiseSec, (c.surgeEverySec - cycle) / c.surgeRiseSec);
-    if (was === 0 && this.surge > 0) for (const p of people) this.events.push({ player: p, kind: 'lava_rising' });
+    this.surge = Math.max(this.disaster.surge(), cycle < at ? 0 : Math.min(1, (cycle - at) / c.surgeRiseSec, (c.surgeEverySec - cycle) / c.surgeRiseSec));
+    if (was === 0 && this.surge > 0 && !this.disaster.on) for (const p of people) this.events.push({ player: p, kind: 'lava_rising' });
     for (const k of this.crusts) {
-      if (k.state === 0) { if (people.some((p) => inRect(k, p.x, p.y))) Object.assign(k, { state: 1, t: c.crackSec }); continue; }
+      if (k.state === 0) { if (people.some((p) => !p.cart && inRect(k, p.x, p.y))) Object.assign(k, { state: 1, t: c.crackSec }); continue; }
       if ((k.t -= dt) > 0) continue;
       if (k.state === 1) Object.assign(k, { state: 2, t: c.goneSec }); else k.state = 0;
     }
-    for (const p of people) if (this.inLava(p.x, p.y)) this.#hurt(p, c.burnPerSec * dt, 'the lava');
+    for (const p of people) if (!p.cart && this.inLava(p.x, p.y)) this.hurt(p, c.burnPerSec * dt, 'the lava');
   }
 
   /** The frozen world: you lose your warmth, slower in a sheepskin coat, and get it back by a fire or a hot spring. */
   #cold(c, people, dt) {
+    const storm = this.disaster.on ? this.disaster.c : null;
     for (const p of people) {
       p.warmth ??= 100;
-      const warm = inCircle(this.layout.warms, p.x, p.y) || this.world.fires.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < f.r + 130);
-      if (warm) p.warmth = Math.min(100, p.warmth + c.warmPerSec * dt);
-      else p.warmth = Math.max(0, p.warmth - (100 / c.coldSec) * (this.hasGear(p, 'coat') ? c.coat : 1) * dt);
+      const spring = storm && inCircle(this.springs, p.x, p.y), warm = (storm ? spring : inCircle(this.layout.warms, p.x, p.y)) || this.world.fires.some((f) => Math.hypot(f.x - p.x, f.y - p.y) < f.r + 130);
+      if (warm) p.warmth = Math.min(100, p.warmth + c.warmPerSec * (spring ? storm.springX : 1) * dt);
+      else p.warmth = Math.max(0, p.warmth - (100 / c.coldSec) * (this.hasGear(p, 'coat') ? c.coat : 1) * (p.mount ? config.depths.mounts.frozen.cold : 1) * (storm ? storm.coldX * (this.disaster.sheltered(p.x, p.y) ? storm.lee : 1) : 1) * dt);
       if (p.warmth < 25 && !p.coldTold) { p.coldTold = true; this.events.push({ player: p, kind: 'cold' }); }
       if (p.warmth > 40) p.coldTold = false;
-      if (p.warmth <= 0) this.#hurt(p, c.freezePerSec * dt, 'the cold');
+      if (p.warmth <= 0) this.hurt(p, c.freezePerSec * (storm?.freezeX ?? 1) * dt, storm?.killer ?? 'the cold');
     }
   }
 
@@ -524,7 +568,7 @@ export class Depths {
     }
   }
 
-  /** For `p`'s snapshot: [air, warmth (null where there's no such thing), how far the lava's risen, crusts not firm [i, state], leaves burnt off]. */
+  /** For `p`'s snapshot: [air, warmth (null where there's no such thing), how far the lava's risen, crusts not firm [i, state], leaves burnt off, the disaster (Disaster.state)]. */
   state(p) {
     return [
       this.wet && p ? Math.round(p.air ?? 100) : null,
@@ -532,6 +576,7 @@ export class Depths {
       Math.round(this.surge * 100) / 100,
       this.crusts.flatMap((c, i) => (c.state ? [[i, c.state]] : [])),
       [...this.burnt.keys()],
+      this.disaster.state(),
     ];
   }
 }

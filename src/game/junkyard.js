@@ -89,7 +89,7 @@ export class Junkyard {
     if (stolen) world.police.crime(p, car.police ? 'steal_police_car' : 'steal_car'); // (only if someone sees)
     world.takeCarAway(car, car.owner === p.account);
     if (p.lastVehicle === car) p.lastVehicle = null;
-    this.events.push({ all: true, id: this.building.id, sec: crushSec });
+    this.events.push({ all: true, id: this.building.id, sec: crushSec, car: [car.type, car.color, Math.round(car.angle * 100) / 100] });
     return null;
   }
 
@@ -112,8 +112,9 @@ export class Junkyard {
       this.restock = 0;
       this.wrecks.push(this.#wreck());
     }
-    if (!this.job || (this.job.left -= dt) > 0) return;
+    if (!this.job) return;
     const w = this.world, r = this.building.spots.crusher;
+    if ((this.job.left -= dt) > 0) return void w.grinders.push({ r, sec: config.junkyard.crushSec - this.job.left });
     let i = 0;
     for (const [good, qty] of Object.entries(this.job.bag)) { // what's left of it, on the plate
       const k = new Pickup(w.nextEntityId++, r.x + r.w / 2 + (i % 2 ? 30 : -30), r.y + r.h / 2 + (Math.floor(i / 2) - 0.5) * 50, null, 0, { good, qty });

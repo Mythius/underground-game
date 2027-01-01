@@ -31,8 +31,8 @@ const sym = (name, cls = '') => `<svg class="sym ${cls}" viewBox="0 0 24 24" fil
 // and in words drawn on a canvas (symbolText). An emoji that isn't here stays as it is (a player may have one in their name).
 const EMOJI = new Map(Object.entries({
   siren: '🚨', badge: '🚔👮🚓', crate: '📦🧱🪵', car: '🚗🏎🛻🚘🚙', water: '🌊💧🏖', lock: '🔒', fire: '🔥🌋', user: '🕴🕶🧑👷', rub: '💵💰👛🧾💸🪙', star: '★⭐💎', key: '🔓🔑🗝', hook: '🪝🎣', house: '🏠🏡🛖', bank: '🏦🏧🏛⛪', fuel: '⛽🛢', fish: '🐟🦈🐋', snow: '❄🧊🌨', tree: '🌲🌴🌳🌱', gear: '⚙',
-  warn: '⚠', paint: '🎨', gun: '🔫', mic: '🎙', scroll: '📋📜🍂', users: '👥', vodka: '🍾', no: '🗑🚫✖✕', radio: '📻', target: '🎯📍', pick: '⛏🪓', crown: '👑', tool: '🧰🔧🔩🛠🪚🔨', shirt: '🧺🧥', down: '📥⬇🪜🕳', up: '📤⬆', hand: '🫳✋👊🥊👆🤏', chain: '⛓🔗', bed: '💤🛏', boom: '💥', tower: '🏢🏙🗼', store: '🏬🏪', train: '🚂', wheat: '🌾🌻', cup: '🏆', flag: '🚩',
-  bug: '🐞', bulb: '💡🔦⚡', cart: '🛒', bat: '🏏', paw: '🐾🐻🐺🐈🐀🦖🦣🦕🐘', skull: '💀☠', beer: '🍺', factory: '🏭', sound: '🔊🔔', talk: '💬🤫', moon: '🌙', sun: '☀🌅', stop: '🛑', dice: '🎰🎲', bag: '🎒🧳☰', trunk: '🚚', bread: '🍞🥣🍽🍳🥡', yes: '✓✅', clock: '⏳🕒', turn: '↻↺🔁', play: '▶➤', right: '➡', left: '↩', mute: '🔇', next: '⏭', run: '🏃💨🚶👋', mask: '🫁🥽', bomb: '💣', knife: '🔪',
+  warn: '⚠', paint: '🎨', gun: '🔫', mic: '🎙', scroll: '📋📜🍂', users: '👥', vodka: '🍾', no: '🗑🚫✖✕', radio: '📻', target: '🎯📍', pick: '⛏🪓', crown: '👑', tool: '🧰🔧🔩🛠🪚🔨', shirt: '🧺🧥', down: '📥⬇🪜🕳', up: '📤⬆', hand: '🫳✋👊🥊👆🤏', chain: '⛓🔗', bed: '💤🛏', boom: '💥', tower: '🏢🏙🗼', store: '🏬🏪', train: '🚂🛤', wheat: '🌾🌻', cup: '🏆', flag: '🚩',
+  bug: '🐞', bulb: '💡🔦⚡', cart: '🛒', bat: '🏏', paw: '🐢🐾🐻🐺🐈🐀🦖🦣🦕🐘', skull: '💀☠', beer: '🍺', factory: '🏭', sound: '🔊🔔', talk: '💬🤫', moon: '🌙', sun: '☀🌅', stop: '🛑', dice: '🎰🎲', bag: '🎒🧳☰', trunk: '🚚', bread: '🍞🥣🍽🍳🥡', yes: '✓✅', clock: '⏳🕒', turn: '↻↺🔁', play: '▶➤', right: '➡', left: '↩', mute: '🔇', next: '⏭', run: '🏃💨🚶👋', mask: '🫁🥽', bomb: '💣', knife: '🔪',
   peak: '🪨🏞', shield: '🛡', heart: '❤', hat: '🎩🧢🤠⛑🪖', sofa: '🛋🪑🗄', note: '🎵', cloud: '🌧🌫', map: '🗺', gift: '🎁', eye: '😮🦯', full: '⛶',
 }).flatMap(([name, all]) => [...all].map((ch) => [ch, name])));
 const EMOJI_RX = new RegExp(`([${[...EMOJI.keys()].join('')}])\\uFE0F?`, 'u');

@@ -20,6 +20,7 @@ export class Vehicle {
     this.health = config.vehicles.types[type].health;
     this.color = COLORS[Math.floor(Math.random() * COLORS.length)];
     this.fuel = 40 + Math.random() * 60; // percent of a tank
+    this.wear = 0; // seconds it's stood about with an empty tank (see weathering)
     this.boost = 0; // percent of the boost tank (vodka); burnt with Space for a burst of speed
     this.radio = null; // { song, since }: playing song number `song` (clients map it onto the uploaded songs) since world time `since`
     this.boosting = false;
@@ -127,4 +128,10 @@ export function stepVehicle(v, stats, gas, steer, drift, dt, bounds, collide, gr
     v.vy *= scrape;
   }
   return hit;
+}
+
+/** How faded and rusty a car is from standing about without petrol: 0 (like new) to 1. */
+export function weathering(v) {
+  const { from, full } = config.vehicles.weather;
+  return Math.min(1, Math.max(0, ((v.wear ?? 0) - from) / (full - from)));
 }

@@ -9,6 +9,7 @@ import { Environment } from './Environment.js';
 import { Teams } from './teams.js';
 import { World, createWorld } from './World.js';
 import { makeWeapon } from './entities.js';
+import { weathering } from './vehicles.js';
 import { checkFor } from './skillchecks.js';
 import { ACHIEVEMENTS, earn, fromMessage, fromState } from './achievements.js';
 import { WARDROBE, coalMined, drank, fitLook, fromMessage as wardrobeFromMessage, smuggled, unlock, wardrobeOf } from './wardrobe.js';
@@ -18,7 +19,7 @@ const asleep = (p) => Boolean(p.sleeping || p.hidden?.dumpster);
 
 /** Hotbar slots as saved on the account: guns by type and ammo, goods and food by kind and count (borrowed tools go back). In prison: what the warden's keeping. */
 export function carriedSlots(p) {
-  return (p.jailed?.stash ?? p.inventory).map((s) => (s?.type === 'rod' ? { type: 'rod' } : s?.type === 'bunkerkey' ? { type: 'bunkerkey' } : !s || s.tool ? null : s.good ? { good: s.good, qty: s.qty } : s.food ? { food: s.food, qty: s.qty } : { type: s.type, ammo: s.ammo, ...(s.illegal ? { illegal: true } : {}) }));
+  return (p.jailed?.stash ?? p.inventory).map((s) => (s?.loan ? null : s?.type === 'rod' ? { type: 'rod' } : s?.type === 'bunkerkey' ? { type: 'bunkerkey' } : !s || s.tool ? null : s.good ? { good: s.good, qty: s.qty } : s.food ? { food: s.food, qty: s.qty } : { type: s.type, ammo: s.ammo, ...(s.illegal ? { illegal: true } : {}) }));
 }
 
 /** Saved hotbar slots back into a player's hotbar (anything no longer in the game is dropped). */
@@ -199,7 +200,7 @@ export class Room {
       if (player) this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
       else this.broadcast({ t: ServerMsg.POLICE, ...rest });
     }
-    for (const e of [...(this.world.depths?.events.splice(0) ?? []), ...(this.world.beasts?.events.splice(0) ?? [])]) { // air, cold, lava; what's after you
+    for (const e of [...(this.world.depths?.events.splice(0) ?? []), ...(this.world.beasts?.events.splice(0) ?? []), ...(this.world.mounts?.events.splice(0) ?? []), ...(this.world.minecarts?.events.splice(0) ?? [])]) { // air, cold, lava; what's after you
       const { player, ...rest } = e;
       this.#clientForPlayer(player)?.send({ t: ServerMsg.POLICE, ...rest });
     }
@@ -340,6 +341,7 @@ export class Room {
     if (furnish.homesChanged.size && this.world.tick % 30 === 0) this.#saveHomes();
     for (const d of doorChanges) this.broadcast({ t: ServerMsg.DOOR, id: d.id, open: d.open });
     for (const e of explosions) this.broadcast({ t: ServerMsg.BOOM, x: e.x, y: e.y });
+    for (const e of this.world.ground.splice(0)) this.broadcast({ t: ServerMsg.GROUND, ...e });
     for (const { victim, killer } of deaths) {
       (this.townHires?.() ?? this.world.hires)?.playerDied(victim, killer); // (whoever ruled in the governor's place: it may be over)
       // What they carried is on their body now: nothing to come back with.
@@ -349,7 +351,7 @@ export class Room {
       const client = this.#clientForPlayer(victim);
       if (client) {
         client.player = null;
-        client.send({ t: ServerMsg.DIED, killedBy: killer.name, score: victim.score });
+        client.send({ t: ServerMsg.DIED, killedBy: killer.name, score: victim.score, at: [Math.round(victim.x), Math.round(victim.y)] });
         for (const c of [client, ...this.teams.mates(client)]) this.teams.changed.add(c);
       }
       this.broadcast({ t: ServerMsg.PLAYER_LEFT, id: victim.id });
@@ -462,7 +464,7 @@ export class Room {
 
   #saveCar(v) {
     try {
-      this.store?.saveCar(v.carId, { fuel: Math.round(v.fuel * 10) / 10, cargo: v.cargo });
+      this.store?.saveCar(v.carId, { fuel: Math.round(v.fuel * 10) / 10, cargo: v.cargo, wear: Math.round(v.wear) });
     } catch (err) {
       logger.error('saving a car failed', { err: err.message });
     }
@@ -494,14 +496,15 @@ export class Room {
       if (error) return client.send({ t: ServerMsg.ERROR, code: error });
       this.#store('paintCar', car.id, msg.color);
       car.color = msg.color;
-      for (const v of this.world.vehicles.values()) if (v.carId === car.id) v.color = msg.color; // (out on the road: repainted there too)
+      for (const v of this.world.vehicles.values()) if (v.carId === car.id) Object.assign(v, { color: msg.color, wear: 0 }); // (out on the road: repainted there too, and like new)
+      car.wear = 0;
       this.world.streetArt.cleanCar(car.id);
       client.send({ t: ServerMsg.DONE, what: 'car_painted', type: car.type });
     }
     const out = new Map([...this.world.vehicles.values()].filter((v) => v.carId).map((v) => [v.carId, v]));
     client.send({
       t: ServerMsg.GARAGE,
-      cars: saved.map((c) => [c.id, c.type, c.color, Math.round(out.get(c.id)?.fuel ?? c.fuel), out.has(c.id) ? 1 : 0]),
+      cars: saved.map((c) => [c.id, c.type, c.color, Math.round(out.get(c.id)?.fuel ?? c.fuel), out.has(c.id) ? 1 : 0, Math.round(weathering(out.get(c.id) ?? c) * 100)]),
     });
   }
 
@@ -567,7 +570,7 @@ export class Room {
       world: { width: this.world.width, height: this.world.height, kind: this.kind },
       underground: this.world.underground?.layout ?? null, // the maze down there: its grid of cells and what's in it
       beasts: this.world.beasts?.kinds.map((k) => [k, config.depths.beasts[k].radius, config.depths.beasts[k].name]) ?? null, // [kind, size, name], by the index snapshots use
-      depths: { passReach: config.depths.passReach, surge: config.depths.lava.surge, gearNames: config.depths.gear },
+      depths: { passReach: config.depths.passReach, surge: config.depths.lava.surge, gearNames: config.depths.gear, mounts: Object.fromEntries(config.depths.order.filter((w) => config.depths.mounts[w]).map((w) => [w, config.depths.mounts[w]])) },
       trades: this.world.underground?.trades() ?? null, // what the traders on this level have: [[item, bottles of vodka], …]
       tutorial: this.world.tutorial ? (({ cabin, spots, lake, iceHoles, woodlot, park, route, crash }) => ({ cabin, spots, lake, iceHoles, woodlot, park, route, crash }))(this.world.tutorial.layout) : null, // the newcomer's cabin, and where their story happens
       flood: this.world.flood ? config.flood : null, // (how fast a flash flood's wave goes)
@@ -623,6 +626,7 @@ export class Room {
         containerCapacity: config.warehouses.containerCapacity,
         beltSpeed: config.warehouses.beltSpeed,
         sellBack: config.warehouses.sellBack,
+        scrapSec: config.warehouses.scrapSec,
         layouts: [...this.world.warehouses.all.values()].map((w) => w.layout()),
       },
       casino: { ...this.world.casino.describe(), inUse: this.world.casino.overview(), bets: config.casino.bets, memory: config.casino.memory, darts: { pays: config.casino.darts.pays, turns: config.casino.darts.turns }, tafl: config.casino.tafl.pays, wheel: { inside: config.casino.wheel.inside, outside: config.casino.wheel.outside }, slots: { bets: config.casino.slots.bets, reel: REEL.map((s) => [s.face, s.pays]), cherries: CHERRIES[2] }, seats: config.casino.roulette.seats, reach: config.casino.reach },
@@ -776,6 +780,7 @@ export class Room {
     if (account?.id && !account.guest && !travel) {
       player.cash = account.cash ?? 0;
       restoreSlots(player, account.carried);
+      this.world.pocketKeys(player);
     }
     if (!client.booked) this.world.ledger.open(player); // (what they earn and spend, from here on; the tutorial's doesn't count)
     client.booked = this.kind !== 'tutorial';
@@ -918,7 +923,7 @@ export class Room {
       if (error) return client.send({ t: ServerMsg.ERROR, code: error });
       return client.send({ t: ServerMsg.DONE, what: `wh_${msg.action}` });
     }
-    if (msg.t === 'buygun') error = eco.buyGun(p, msg.id, msg.type);
+    if (msg.t === 'buygun') error = msg.try ? eco.borrowGun(p, msg.id, msg.type) : eco.buyGun(p, msg.id, msg.type);
     else if (msg.t === 'sellcar') {
       const result = eco.sellVehicle(p, msg.id);
       if (typeof result === 'string') error = result;
@@ -940,7 +945,7 @@ export class Room {
     }
     if (error) return client.send({ t: ServerMsg.ERROR, code: error });
     const what = msg.t === 'factory' ? msg.action : msg.t === 'trade' ? msg.side : msg.t === 'refuel' ? (msg.can ? 'pour' : 'refuel') : msg.t;
-    client.send({ t: ServerMsg.DONE, what, good: msg.good, qty: msg.qty, type: msg.type, ...extra }); // (a pour says which good went in)
+    client.send({ t: ServerMsg.DONE, what, good: msg.good, qty: msg.qty, type: msg.type, ...(msg.try ? { try: true, slot: client.player.selected } : {}), ...extra }); // (a pour says which good went in)
     if (msg.id !== undefined) this.inspect(client, msg.id);
   }
 
@@ -1145,6 +1150,20 @@ export class Room {
     if (hires.bar) this.inspect(client, hires.bar.id);
   }
 
+  /** The deep worlds: feeding a creature, getting on your own, into a minecart, or off. */
+  rideAction(client, msg) {
+    const p = client.player, { mounts, minecarts } = this.world;
+    if (!p?.alive || p.hidden) return;
+    let r = 'too_far';
+    if (msg.action === 'feed') r = mounts ? mounts.feed(p) : 'too_far';
+    else if (msg.action === 'mount') r = mounts ? mounts.ride(p) : 'no_mount';
+    else if (msg.action === 'cart') r = minecarts ? minecarts.ride(p) : 'too_far';
+    else if (p.mount) r = mounts.off(p) ?? null;
+    else if (p.cart) r = minecarts.off(p);
+    if (typeof r === 'string') return client.send({ t: ServerMsg.ERROR, code: r });
+    client.send({ t: ServerMsg.DONE, what: `ride_${msg.action}`, ...r });
+  }
+
   /** E on the old miner underground: borrow his pickaxe, or give it back. */
   minerAction(client) {
     const p = client.player;
@@ -1311,7 +1330,10 @@ export class Room {
       mass: round1(me.mass),
       stamina: [Math.round(me.stamina * 100) / 100, Math.round(me.staminaDelay * 100) / 100, me.exhausted ? 1 : 0],
       vel: [round1(me.vx), round1(me.vy)], // walking velocity (it carries you on ice)
+      ...(this.world.mounts ? { pet: (() => { const b = this.world.mounts.of(me); return b ? [b.id, Math.round(b.x), Math.round(b.y), Math.ceil(b.health), b.c.health, me.mount === b ? 1 : 0] : 0; })() } : {}), // my turtle, raptor or mammoth down here: [id, x, y, health, of, riding it]
+      ...(me.cart ? { cart: [me.cart.id, Math.round(me.cart.v), Math.round(me.cart.angle * 100) / 100] } : {}), // the minecart I'm in: [id, how fast, which way]
       knock: me.kx || me.ky ? [round1(me.kx), round1(me.ky)] : 0, // thrown by a car: the slide still to come
+      key: this.world.hasBunkerKey(me) ? 1 : 0, // (the bunker key: see hud.js)
       hp: me.vehicle ? [Math.ceil(me.health), me.maxHealth] : 0, // (in a car you aren't among the players, where it's sent)
       cash: me.cash,
       bank: Math.floor(me.account?.bank ?? 0),
@@ -1360,7 +1382,7 @@ export class Room {
       ...(this.world.tutorial ? { story: this.world.tutorial.view(me) } : {}), // the newcomer's story (see Story.view)
       sis: this.world.sisters.view(me), // my sister, as only I see her (in her cell, running to me, following) — see Sisters.view
       fish: this.world.fishing.view(me), // my line: [x, y] waiting, or [x, y, t, showSec, hooked id] once the fish shows (see Fishing.view)
-      inv: me.inventory.map((s) => (s?.good ? ['goods', s.good, s.qty] : s?.food ? ['food', s.food, s.qty] : s?.tool ? ['tool', s.type] : s ? [s.type, s.ammo, Math.ceil(s.reloadTimer * 10) / 10, s.illegal ? 1 : 0] : null)), // (a gun: [type, ammo, reload, unregistered])
+      inv: me.inventory.map((s) => (s?.good ? ['goods', s.good, s.qty] : s?.food ? ['food', s.food, s.qty] : s?.tool ? ['tool', s.type] : s ? [s.type, s.ammo, Math.ceil(s.reloadTimer * 10) / 10, s.illegal ? 1 : 0, ...(s.loan ? [1] : [])] : null)), // (a gun: [type, ammo, reload, unregistered])
     };
   }
 
@@ -1399,7 +1421,7 @@ export class Room {
       const vehicles = [];
       for (const e of this.world.queryView(cx, cy)) {
         if (e.kind === 'vehicle') {
-          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since), ...(e.radio.mine ? [e.radio.mine] : [])] : 0, e.broken ? Object.entries(e.broken) : 0]);
+          vehicles.push([e.id, e.type, round1(e.x), round1(e.y), Math.round(e.angle * 100) / 100, e.driver?.id ?? 0, Math.ceil(e.health), e.color, e.slipping ? 1 : 0, e.owner?.name ?? null, e.siren ? 1 : 0, e.lights ? 1 : 0, me && this.world.carLockedFor(e, me) ? 1 : 0, e.boosting ? 1 : 0, e.radio ? [e.radio.song, round1(this.world.economy.time - e.radio.since), ...(e.radio.mine ? [e.radio.mine] : [])] : 0, e.broken ? Object.entries(e.broken) : 0, ...(e.wear > config.vehicles.weather.from ? [Math.round(weathering(e) * 50) * 2] : [])]);
         } else if (e.kind === 'player') {
           if (e.vehicle) continue; // drawn as their vehicle
           if (e.hidden && e !== me) continue; // in a dumpster: nobody else sees them
@@ -1408,7 +1430,10 @@ export class Room {
           if (e.fishing && e !== me) lines.push([e.id, Math.round(e.fishing.x), Math.round(e.fishing.y), e.fishing.victim ? 2 : e.fishing.phase === 'bite' ? 1 : 0]); // 2: hooked onto a player
         } else if (e.kind === 'pickup') {
           const at = [e.id, Math.round(e.x), Math.round(e.y)];
-          pickups.push(e.goods ? [...at, 'goods', e.goods.good, e.goods.qty] : e.cash ? [...at, 'cash', e.cash] : [...at, e.weapon.type]);
+          const row = e.goods ? [...at, 'goods', e.goods.good, e.goods.qty] : e.cash ? [...at, 'cash', e.cash] : [...at, e.weapon.type];
+          const left = config.world.groundSec - e.age;
+          if (!e.keep && left < config.world.groundBlinkSec) row[6] = Math.max(1, Math.ceil(left)); // (about to go: it blinks)
+          pickups.push(row);
         } else {
           food.push([e.id, Math.round(e.x), Math.round(e.y)]);
         }
@@ -1438,6 +1463,7 @@ export class Room {
           rats: this.world.giantRats?.visible(cx, cy, config.world.viewDistance) ?? [],
           oilfolk: this.world.oilHall?.visible(cx, cy, config.world.viewDistance) ?? [],
           beasts: this.world.beasts?.visible(cx, cy, config.world.viewDistance) ?? 0,
+          carts: this.world.minecarts?.visible(cx, cy, config.world.viewDistance) ?? 0, // the lava land's: see Minecarts.visible
           depth: this.world.depths?.state(me) ?? 0, // the air in my tank, how warm I am, the lava: see Depths.state
           sisters: this.world.sisters.visible(cx, cy, config.world.viewDistance), // everyone's sisters, at home
           flood: flood, // the flash flood: [water %, seconds till the wave, how far it's got, traders gone, miner gone] (0: none)

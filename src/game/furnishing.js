@@ -318,6 +318,7 @@ export class Furnishings {
     if (!s) return 'nothing_there';
     if (it.kind === 'oven') return this.#putInOven(p, it, index);
     if (s.tool && s.type !== 'rod') return 'cant_store_tool'; // the foreman's
+    if (s.loan) return 'on_loan';
     if (s.good) {
       const left = new Slots(it.slots, config.cargo.slotWeight).add(s.good, s.qty);
       if (left === s.qty) return 'no_room';

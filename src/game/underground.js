@@ -983,6 +983,7 @@ export class Underground {
       if (clearOf && [...w.players.values()].some((p) => Math.hypot(p.x - x, p.y - y) < clearOf)) continue;
       if ([...this.bottles].some((b) => Math.hypot(b.x - x, b.y - y) < cell * 2)) continue; // (spread about)
       const b = new Pickup(w.nextEntityId++, x, y, null, 0, { good: 'vodka', qty: 1 });
+      b.keep = true;
       w.pickups.set(b.id, b);
       this.bottles.add(b);
       return true;
@@ -1000,7 +1001,7 @@ export class Underground {
 
   trade(p, item) {
     const cfg = config.underground;
-    const t = (this.layout.traders ?? []).find((o, i) => !this.world.flood?.goneTraders.has(i) && Math.hypot(o.x - p.x, o.y - p.y) <= cfg.traderReach + p.radius); // (whichever's in reach; not one who's left for the flood)
+    const t = (this.layout.traders ?? []).find((o, i) => !this.world.flood?.goneTraders.has(i) && !this.world.depths?.disaster.tradersGone && Math.hypot(o.x - p.x, o.y - p.y) <= cfg.traderReach + p.radius); // (whichever's in reach; not one who's left for the flood)
     if (!t) return 'too_far';
     const price = this.trades().find(([id]) => id === item)?.[1];
     if (!price) return 'bad_item';
@@ -1021,8 +1022,9 @@ export class Underground {
       this.world.onGearChange?.(p.account);
       given = true;
     } else if (config.goods[item] && !config.weapons[item] && item !== 'bread') { // (a can of fuel)
-      const free = p.inventory.indexOf(null);
-      if ((given = free >= 0)) p.inventory[free] = { good: item, qty: 1 };
+      const feed = config.goods[item].feed, qty = feed ? config.depths.mounts.feedPerVodka : 1, more = feed && p.inventory.find((s) => s?.good === item), free = p.inventory.indexOf(null);
+      if (more) { more.qty += qty; given = true; } // (an armful on top of what you have)
+      else if ((given = free >= 0)) p.inventory[free] = { good: item, qty };
     } else if (item === 'bread') { // breadPerVodka loaves: topping up your bread stacks first, then free slots (all of them or none)
       const max = config.economy.foodStack;
       const room = p.inventory.reduce((n, s) => n + (s === null ? max : s?.food === 'bread' ? Math.max(0, max - s.qty) : 0), 0);

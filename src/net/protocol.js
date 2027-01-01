@@ -23,7 +23,7 @@ export const ClientMsg = Object.freeze({
   REFUEL: 'refuel', // { t, can? } fill your car at a gas station, or (can) pour the fuel in your hand into the car beside you
   DROP: 'drop', // { t, slot? } Q (the selected hotbar slot) or dragging a slot out of the hotbar; { t, cash } X: drop cash on the ground
   TEAM: 'team', // { t, action: 'invite' (id = player id) | 'accept' | 'decline' (id = inviter's client id) | 'leave', id? }
-  BUY_GUN: 'buygun', // { t, id, type } at a gun store (cash)
+  BUY_GUN: 'buygun', // { t, id, type, try? } at a gun store (cash); try: borrow one for the shooting range
   BUY_CAR: 'buycar', // { t, id, type } at a car dealership (bank)
   SELL_CAR: 'sellcar', // { t, id } at a car dealership: the car you came in
   PICKPOCKET: 'pickpocket', // { t } F: try to lift cash from the nearest person (the minigame starts)
@@ -55,6 +55,7 @@ export const ClientMsg = Object.freeze({
   SPAWN_HOME: 'spawnhome', // { t, type: a type of home you own | 'starter' | null (your dearest) } which of your homes you spawn at
   CROWS: 'crows', // { t } wheat in hand: toss a handful to the crows (uses one)
   TRAPDOOR: 'trapdoor', // { t, id, action? } E on a bunker's trapdoor (id: the bunker): open it with a guard's key; action 'down': climb down it (once open); 'up': up the ladder you're at, underground; 'pass': by the passage you're at, to the world above or below
+  RIDE: 'ride', // { t, action: 'feed' | 'mount' | 'cart' | 'off' } the deep worlds: hold out food to a creature, get on your own, into a minecart, off (or out)
   MINER: 'miner', // { t } E on the old miner underground: borrow his pickaxe (or give it back)
   TRADER: 'trader', // { t, item: 'bread' | 'bat' | 'knife' | 'molotov' } the trader in a bunker underground: one bottle of vodka for it
   WORLD: 'world', // { t, to: 'town' | 'underground' | 'tutorial', token } admin: which world to play in (now, if playing, and on every spawn)
@@ -80,7 +81,8 @@ export const ServerMsg = Object.freeze({
   BOOM: 'boom', // { t, x, y } a vehicle exploded
   BOUGHT: 'bought', // { t, item, cash }
   BANKED: 'banked', // { t, action, amount, cash, bank }
-  CRUSH: 'crush', // { t, id (the junkyard), sec } its crusher starts on a car
+  CRUSH: 'crush', // { t, id (the junkyard), sec, car: [type, colour, angle] } its crusher starts on a car
+  GROUND: 'ground', // { t, x, y } somebody was ground up by a car scrapper
   LEDGER: 'ledger', // { t, in: [[what, roubles]], out: [[what, roubles]], hourly: [[what, roubles]] }
   PLACE: 'place', // { t, ...economy.describe() } a market's prices or a factory's state
   OWNERS: 'owners', // { t, list: [[buildingId, ownerName | null]] } who owns each warehouse
@@ -242,7 +244,7 @@ const validators = {
 
   [ClientMsg.SKILL]: (m) => (Number.isInteger(m.n) && (m.at === undefined || (Number.isFinite(m.at) && m.at >= 0 && m.at < 60)) ? { t: m.t, n: m.n, at: m.at ?? null } : null),
 
-  [ClientMsg.BUY_GUN]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.gunstore.guns, m.type) ? { t: m.t, id: m.id, type: m.type } : null),
+  [ClientMsg.BUY_GUN]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.gunstore.guns, m.type) ? { t: m.t, id: m.id, type: m.type, ...(m.try === true ? { try: true } : {}) } : null),
 
   [ClientMsg.SELL_CAR]: (m) => (Number.isInteger(m.id) ? { t: m.t, id: m.id } : null),
   [ClientMsg.BUY_CAR]: (m) => (Number.isInteger(m.id) && Object.hasOwn(config.dealership.vehicles, m.type) ? { t: m.t, id: m.id, type: m.type } : null),
@@ -289,6 +291,7 @@ const validators = {
     ['goon', 'guard', 'hitman', 'dismiss', 'vodka'].includes(m.action) && (m.action === 'goon' || m.action === 'vodka' || Number.isInteger(m.id)) ? { t: m.t, action: m.action, id: m.id ?? 0 } : null,
 
   [ClientMsg.TRAPDOOR]: (m) => (Number.isInteger(m.id) && [undefined, 'down', 'up', 'pass'].includes(m.action) ? { t: m.t, id: m.id, action: m.action ?? null } : null),
+  [ClientMsg.RIDE]: (m) => (['feed', 'mount', 'cart', 'off'].includes(m.action) ? { t: m.t, action: m.action } : null),
   [ClientMsg.MINER]: (m) => ({ t: m.t }),
   [ClientMsg.STORY]: (m) => (m.action === 'skip' ? { t: m.t, action: m.action } : null),
   [ClientMsg.TRADER]: (m) => (TRADES.has(m.item) ? { t: m.t, item: m.item } : null),

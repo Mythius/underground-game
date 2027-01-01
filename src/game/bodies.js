@@ -48,6 +48,11 @@ export class Bodies {
     for (const b of this.list.values()) if (b.victimId === victimId && !b.killer && killer?.kind === 'player') b.killer = killer;
   }
 
+  /** Only bones left. */
+  isBones(b) {
+    return this.time - b.born > config.bodies.bonesSec;
+  }
+
   nearest(p, reach = config.bodies.reach) {
     let best = null;
     let bestD = Infinity;
@@ -82,6 +87,7 @@ export class Bodies {
         this.#remove(b);
         continue;
       }
+      if (this.isBones(b)) continue; // (nobody minds a skeleton)
       // Seen carrying a body: that's a crime.
       const p = b.carriedBy;
       if (p && (p.carrySeenAt ?? -Infinity) < this.time - 10 && w.police.witnessed(p.x, p.y, p)) {
@@ -89,7 +95,7 @@ export class Bodies {
         w.police.crime(p, 'carry_body', true);
       }
       // Seen standing over a body that's lying in the open: that's suspicious enough to be wanted.
-      if (!p && !b.hidden) {
+      if (!p && !b.hidden && this.time - b.born < config.bodies.freshSec) {
         for (const o of w.players.values()) {
           if (!o.alive || o.vehicle || o.hidden || o.jailed || (o.nearBodySeenAt ?? -Infinity) > this.time - 10) continue;
           if (Math.hypot(o.x - b.x, o.y - b.y) > config.bodies.nearRange + o.radius) continue;
@@ -182,6 +188,12 @@ export class Bodies {
       else b.items[slot] = null;
       return null;
     }
+    if (item.type === 'bunkerkey' && p.account) { // (not in the hotbar: it's theirs for good)
+      if (this.world.hasBunkerKey(p)) return 'have_key';
+      this.world.takeBunkerKey(p);
+      b.items[slot] = null;
+      return null;
+    }
     // A gun (or a bunker key).
     if (!p.inventory.includes(null)) return 'no_room';
     p.addWeapon(item.type === 'bunkerkey' ? { type: 'bunkerkey', tool: true } : { ...item, reloadTimer: 0 });
@@ -197,6 +209,7 @@ export class Bodies {
       id: b.id,
       kind: b.kind,
       name: b.name,
+      bones: this.isBones(b),
       cash: b.cash,
       items: b.items.map((s) => (s?.good ? ['goods', s.good, s.qty] : s?.food ? ['food', s.food, s.qty] : s ? [s.type, s.ammo] : null)),
     };
@@ -205,10 +218,10 @@ export class Bodies {
   /** Snapshot rows for bodies near (x, y): [id, x, y, angle, kind (0 player, 1 townsperson, 2 officer), skin, shirt, pants, hat, carrierId]. */
   near(x, y, range) {
     const out = [];
-    const kinds = { player: 0, npc: 1, officer: 2 };
+    const kinds = { player: 0, npc: 1, officer: 2 }; // (3: been through a car scrapper, 4: a skeleton)
     for (const b of this.list.values()) {
       if (Math.abs(b.x - x) > range || Math.abs(b.y - y) > range) continue;
-      out.push([b.id, Math.round(b.x), Math.round(b.y), Math.round(b.angle * 100) / 100, kinds[b.kind], ...b.look, b.carriedBy?.id ?? 0]);
+      out.push([b.id, Math.round(b.x), Math.round(b.y), Math.round(b.angle * 100) / 100, this.isBones(b) ? 4 : b.ground ? 3 : kinds[b.kind], ...b.look, b.carriedBy?.id ?? 0]);
     }
     return out;
   }

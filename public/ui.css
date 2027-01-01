@@ -6,7 +6,7 @@
 img.ic { vertical-align: -.28em; }
 
 /* ---- strips: words on the picture ---- */
-#clock, #coins, #fuel-gauge, #jobhud, #storyhud, #prisonbar, #crimebar, #talkers, #next-ach, #maptip, #chat, #notes, #hint, #hp, #carhp { font: 500 var(--fs)/1.3 var(--strip); }
+#bunkerkey, #clock, #coins, #fuel-gauge, #jobhud, #storyhud, #prisonbar, #crimebar, #talkers, #next-ach, #maptip, #chat, #notes, #hint, #hp, #carhp { font: 500 var(--fs)/1.3 var(--strip); }
 
 /* The map, and under it the time (the rest of it when it matters). */
 #minimap { position: fixed; left: 0; top: 0; z-index: 2; width: calc(184 * var(--u)); height: calc(184 * var(--u)); background: #5d6b78; border-bottom: calc(8 * var(--u)) solid var(--red); clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); cursor: pointer; }
@@ -20,6 +20,10 @@ img.ic { vertical-align: -.28em; }
 #vitals { position: fixed; left: 0; bottom: calc(24 * var(--u)); z-index: 3; display: grid; gap: calc(5 * var(--u)); justify-items: start; pointer-events: none; }
 #vitals > div { transition: transform .22s ease-out; }
 #vitals > .off { transform: translateX(-105%); }
+#bunkerkey { display: flex; align-items: center; gap: .5em; padding: .3em 1.5em .3em .9em; background: rgba(240, 220, 180, .94); color: var(--ink); clip-path: var(--slant); }
+#bunkerkey[hidden] { display: none; } #bunkerkey img, #bunkerkey canvas { display: block; width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+#bunkerkey b { overflow: hidden; max-width: 0; white-space: nowrap; font-weight: 700; } #bunkerkey.new b { animation: keyname 7s both; }
+@keyframes keyname { 0%, 80% { max-width: 9em; } 100% { max-width: 0; } }
 :is(#hp, #carhp) { display: flex; align-items: center; gap: .55em; padding: .42em 1.7em .42em 1.1em; background: var(--red); color: var(--cream); clip-path: var(--slant); }
 :is(#hp, #carhp) > .sym { font-size: 1.35em; }
 :is(#hp, #carhp) > span { width: calc(200 * var(--u)); height: calc(18 * var(--u)); background: #5d110d; transform: skewX(-20deg); }
@@ -316,3 +320,4 @@ body.touch #trunk { left: 50%; bottom: calc(1.2rem + env(safe-area-inset-bottom)
 @media (hover: none) { #pop b { display: block; } }
 .needs { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .3rem; font-weight: 700; }
 .needs img { vertical-align: middle; }
+.slot .loan { position: absolute; right: .4em; top: .3em; font: 600 calc(11 * var(--u))/1 var(--strip); color: #f4c430; text-shadow: 0 1px 2px #000; }

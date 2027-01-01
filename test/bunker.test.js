@@ -27,18 +27,38 @@ test("a bunker's door is locked to everyone until its lock is picked", () => {
   assert.equal(world.lockedFor(door, p), false);
 });
 
-test("the trapdoor only opens with a key off one of the governor's guards, and the key's used up", () => {
+test("the trapdoors only open with a key off one of the governor's guards, which is yours for good", () => {
   const world = town();
+  const saved = [];
+  world.onGearChange = (account) => saved.push({ ...account.gear });
   const b = world.buildings.find((x) => x.type === 'bunker');
   const t = world.trapdoorOf(b);
-  const p = world.spawnPlayer('p1', null, acc);
+  const p = world.spawnPlayer('p1');
+  p.account = { ...acc, gear: {} };
   Object.assign(p, { x: t.x + t.w / 2, y: t.y + t.h + 20 });
   assert.equal(world.openTrapdoor(p, b.id), 'trapdoor_locked');
-  p.inventory[2] = { type: 'bunkerkey', tool: true };
+  const body = world.bodies.add({ x: p.x, y: p.y, kind: 'npc', look: [1, 2, 3, 4], items: [{ type: 'bunkerkey', tool: true }, { type: 'bunkerkey', tool: true }] });
+  assert.equal(world.bodies.loot(p, body.id, 0), null);
+  assert.ok(!p.inventory.some((s) => s?.type === 'bunkerkey'), 'not in the hotbar');
+  assert.deepEqual(saved, [{ bunkerkey: 1 }], 'on the account');
+  assert.equal(world.bodies.loot(p, body.id, 1), 'have_key', 'one is enough: left for somebody else');
   assert.equal(world.openTrapdoor(p, b.id), null);
-  assert.ok(world.openTrapdoors.has(b.id));
-  assert.ok(!p.inventory.some((s) => s?.type === 'bunkerkey'), 'single use');
+  assert.ok(world.openTrapdoors.has(b.id) && world.hasBunkerKey(p), 'not used up');
   assert.equal(world.openTrapdoor(p, b.id), 'trapdoor_open');
+  p.health = 0;
+  world.removePlayer(p.id);
+  const mine = [...world.bodies.list.values()].find((x) => x.victimId === p.id);
+  assert.ok(!mine.items.some((s) => s?.type === 'bunkerkey') && p.account.gear.bunkerkey, 'you keep it when you die');
+});
+
+test('a bunker key saved in a hotbar from before becomes the permanent one', () => {
+  const world = town();
+  const p = world.spawnPlayer('p1');
+  p.account = { ...acc, gear: { mask: 1 } };
+  p.inventory[2] = { type: 'bunkerkey', tool: true };
+  world.pocketKeys(p);
+  assert.equal(p.inventory[2], null);
+  assert.deepEqual(p.account.gear, { mask: 1, bunkerkey: 1 });
 });
 
 test("each of the governor's guards drops a bunker key on his body", () => {

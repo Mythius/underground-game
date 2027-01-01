@@ -555,6 +555,9 @@ function handleMessage(client, msg) {
     case ClientMsg.HIRE:
       client.room?.hireAction(client, msg);
       break;
+    case ClientMsg.RIDE:
+      client.room?.rideAction(client, msg);
+      break;
     case ClientMsg.MINER:
       client.room?.minerAction(client);
       break;
@@ -645,7 +648,7 @@ function removeClient(client, code) {
 
 /**
  * The admin's chat commands (signed in with Google as an admin):
- * /players · /kick name · /ban name (their IP and account) · /unban name-or-ip · /bans · /rain [min] · /flood [min] (rain in town; /flood floods the underground even in winter)
+ * /players · /kick name · /ban name (their IP and account) · /unban name-or-ip · /bans · /rain [min] · /flood [min] (rain in town; /flood floods the underground even in winter) · /disaster (in the deep world you're in)
  */
 function adminCommand(admin, text) {
   const reply = (line) => admin.send({ t: ServerMsg.CHAT, id: null, name: null, color: null, text: line });
@@ -725,6 +728,11 @@ function adminCommand(admin, text) {
       playerSongs.block(target.account.id, false);
       return reply(`${target.name} can upload songs again`);
     }
+    case 'disaster': { // the earthquake, rockfall, eruption or blizzard of the world you're in: its warning, now
+      const d = admin.room?.world?.depths?.disaster;
+      if (!d) return reply('Go down to one of the deep worlds first');
+      return reply(d.start() ? 'It is coming. Good luck.' : 'There is one on already');
+    }
     case 'wipepaint': { // everything sprayed (and any posters up in the open) near you, or all of one player's
       const me = admin.player, world = admin.room?.world;
       if (!world || (!arg && !me)) return reply('Join the game first, or name a player: /wipepaint name');
@@ -737,7 +745,7 @@ function adminCommand(admin, text) {
     case 'bans':
       return reply(bans.bans.length ? `Banned: ${bans.bans.map((b) => `${b.name} (${b.ip ?? 'no IP'})`).join(', ')}` : 'Nobody is banned');
     default:
-      return reply('Admin commands: /players · /kick name · /ban name · /unban name-or-ip · /bans · /reports · /wipepaint [name] (near you, or all of theirs) · /songs [name] · /delsongs name · /mutevoice name · /rain [min] · /flood [min]');
+      return reply('Admin commands: /players · /kick name · /ban name · /unban name-or-ip · /bans · /reports · /wipepaint [name] (near you, or all of theirs) · /songs [name] · /delsongs name · /mutevoice name · /rain [min] · /flood [min] · /disaster');
   }
 }
 

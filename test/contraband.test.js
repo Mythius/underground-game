@@ -238,6 +238,9 @@ test('car scrapper: a stolen car becomes stolen parts, your own or an abandoned 
     assert.equal(act({ action: 'scrap', x: 4, y: 3 }), null);
     assert.equal(world.vehicles.has(v.id), false);
     assert.equal(act({ action: 'scrap', x: 4, y: 3 }), 'scrapper_busy');
+    w.step(1);
+    assert.deepEqual(w.live().machines.find(([id]) => id === machine.id)[4], [type, v.color, 0], 'seen going in');
+    assert.ok(world.grinders.splice(0).some((g) => g.sec >= config.warehouses.grindAfterSec), 'and it grinds');
     for (let t = 0; t <= config.warehouses.scrapSec; t++) w.step(1);
     const out = machine.out;
     machine.out = {};

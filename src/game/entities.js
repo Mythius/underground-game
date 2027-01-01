@@ -74,7 +74,14 @@ export class Player {
   }
 
   /** Take damage: less of it with a vodka buzz on. */
-  hurt(amount) {
+  /** `alone`: not even a mount can take it for you (drowning, the cold). */
+  hurt(amount, alone = false) {
+    if (this.mount && !alone) { // (most of it lands on whatever you're riding)
+      const took = amount * config.depths.mounts.shield;
+      this.mount.health -= took;
+      this.mount.sore = true;
+      amount -= took;
+    }
     this.health -= this.buzz > 0 ? amount * config.economy.vodka.damageTaken : amount;
     this.sleeping = null; // (that wakes you up)
   }
@@ -166,6 +173,8 @@ export class Pickup {
     this.goods = goods; // { good, qty }
     this.droppedBy = null; // who can't pick it straight back up…
     this.noPickupUntil = 0; // …until this world tick
+    this.age = 0; // seconds it's lain there (see config.world.groundSec)
+    this.keep = false; // it belongs there: it never goes
     this.radius = config.world.pickupRadius;
   }
 }

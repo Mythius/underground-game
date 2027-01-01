@@ -465,9 +465,9 @@ export class Warehouse {
     if (piece.kind === 'scrapper') {
       if (!piece.job) return void (piece.progress = 0);
       piece.progress += dt;
-      if (piece.progress < config.warehouses.scrapSec) return;
+      if (piece.progress < config.warehouses.scrapSec) return void this.grind?.(piece);
       for (const [g, q] of Object.entries(piece.job)) add(piece.out, g, q);
-      Object.assign(piece, { job: null, progress: 0 });
+      Object.assign(piece, { job: null, progress: 0, car: null });
       return;
     }
     const recipe = recipeOf(piece.recipe);
@@ -570,7 +570,7 @@ export class Warehouse {
       } else {
         const recipe = recipeOf(p.recipe);
         const sec = p.kind === 'scrapper' ? config.warehouses.scrapSec : recipe?.sec;
-        machines.push([p.id, sec ? Math.round((p.progress / sec) * 100) / 100 : 0, p.in, p.out]);
+        machines.push([p.id, sec ? Math.round((p.progress / sec) * 100) / 100 : 0, p.in, p.out, ...(p.car ? [p.car] : [])]); // (the car in the scrapper: [type, colour, angle])
       }
     }
     return { id: this.id, items, machines, unpaid: this.unpaid, heat: Math.round(this.heat) };
@@ -655,6 +655,7 @@ export class Warehouses {
     for (const w of this.all.values()) {
       w.covered = (r) => world.furnishings?.covers(r) ?? false;
       w.deliver = (piece, type) => this.#deliver(w, piece, type);
+      w.grind = (piece) => this.world.grinders.push({ r: w.rectOf(piece), sec: piece.progress });
     }
     this.taxTimer = 0;
     this.changed = false; // something worth saving happened
@@ -886,6 +887,7 @@ export class Warehouses {
     const world = this.world;
     piece.job = scrapOf(car, world.isStolenFor(car, p));
     piece.progress = 0;
+    piece.car = [car.type, car.color, Math.round(car.angle * 100) / 100]; // (to be seen going in)
     if (car.police) world.police.crime(p, 'steal_police_car'); // only if someone sees
     world.takeCarAway(car, car.owner === p.account);
     return null;

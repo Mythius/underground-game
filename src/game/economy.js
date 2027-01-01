@@ -51,7 +51,7 @@ export class Economy {
       } else if (b.type === 'market') {
         const goods = {};
         for (const g of Object.keys(config.goods)) {
-          if (config.goods[g].illegal) continue; // contraband goes under the table or to the black market
+          if (config.goods[g].illegal || config.goods[g].feed) continue; // contraband goes under the table or to the black market
           const target = DEPOT_TARGETS[g] ?? m.depotTarget;
           goods[g] = { stock: config.goods[g].unstocked ? 0 : Math.round(target * 0.6), target }; // (gold: only what's been mined and sold here)
         }
@@ -482,6 +482,18 @@ export class Economy {
     this.world.hires?.collectTax(this.gunTax(store, type)); // (the licence tax: to whoever rules in the governor's place)
     store.goods.guns.stock -= item.uses;
     p.addWeapon(this.world.makeWeapon(type));
+    return null;
+  }
+
+  /** Borrow a gun for the shooting range next door: free, and it never leaves the shop (see World.returnLoans). */
+  borrowGun(p, id, type) {
+    const store = this.markets.get(id), range = this.world.buildings[id - 1]?.spots?.range;
+    if (!store || store.kind !== 'gunstore' || !range || this.world.weapons[type]?.melee !== undefined && this.world.weapons[type].melee) return 'unknown';
+    if (!this.#near(p, store, config.markets.reach)) return 'too_far';
+    const had = p.inventory.findIndex((s) => s?.loan), slot = had >= 0 ? had : p.inventory.indexOf(null);
+    if (slot < 0) return 'no_room';
+    p.inventory[slot] = { ...this.world.makeWeapon(type), loan: id };
+    p.selected = slot;
     return null;
   }
 

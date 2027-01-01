@@ -163,3 +163,46 @@ test('the dealer buys a car you bought or built, and calls the Militsiya over an
     assert.equal(p.wanted, 2);
   }
 });
+
+test('the gun shop lends you a gun for its range: free, no crime to fire there, and it never leaves the shop', () => {
+  const { map } = validateMap({ width: 4000, height: 3000, roads: [{ x: 0, y: 1400, w: 4000, h: 200 }], buildings: [{ type: 'gunstore', x: 300, y: 300, rot: 0 }, { type: 'gunstore', x: 2000, y: 1100, rot: 1 }, { type: 'gunstore', x: 1400, y: 300, rot: 1 }] });
+  const world = new World({ ...config.world, foodCount: 0, pickupStart: 0 }, config.player, config.weapons, map);
+  const [store, noRoom, turned] = world.buildings;
+  assert.ok(store.spots.range && turned.spots.range);
+  assert.deepEqual([noRoom.w, noRoom.h, noRoom.spots], [220, 280, undefined], 'a saved map with a road in the way keeps the small shop');
+  const crimes = [];
+  world.police.crime = (p, kind) => crimes.push(kind);
+  const p = world.spawnPlayer('shooter');
+  const eco = world.economy;
+  const step = (n, input = {}) => { for (let i = 0; i < n; i++) { p.applyInput({ seq: (p.seqNo = (p.seqNo ?? 0) + 1), angle: 0, throttle: 0, aim: 0, slot: p.selected, ...input }); world.step(1 / 30); } };
+  assert.equal(eco.borrowGun(p, store.id, 'rifle'), 'too_far');
+  Object.assign(p, { x: store.npc.x, y: store.npc.y + 60 });
+  p.cash = 0;
+  assert.equal(eco.borrowGun(p, store.id, 'bat'), 'unknown');
+  assert.equal(eco.borrowGun(p, store.id, 'rifle'), null);
+  assert.equal(eco.borrowGun(p, store.id, 'smg'), null);
+  assert.deepEqual(p.inventory.filter((s) => s?.loan).map((s) => s.type), ['smg'], 'one at a time');
+  assert.equal(world.drop(p), 'on_loan');
+  assert.equal(world.rob(p), 'on_loan');
+  const shots = () => p.inventory[p.selected].ammo;
+  step(10, { fire: true });
+  assert.equal(shots(), 25, 'not in the shop');
+  const { range, bench } = store.spots;
+  Object.assign(p, { x: bench.x - 40, y: bench.y });
+  step(10, { fire: true });
+  assert.ok(shots() < 25, 'at the range: bang');
+  assert.ok([...world.bullets.values()].some((b) => b.x > bench.x + 20), 'over the bench');
+  assert.deepEqual(crimes, []);
+  p.input.fire = false;
+  Object.assign(p, { x: bench.x - 30, y: bench.y });
+  step(30, { throttle: 1 });
+  assert.ok(p.x < bench.x && p.x > range.x, 'the bench stops you, not the bullets');
+  Object.assign(p, { x: store.x + 140, y: store.y + store.h + 60 });
+  step(6);
+  assert.ok(!p.inventory.some((s) => s?.loan), 'out of the door: back on the rack');
+  Object.assign(p, { x: store.npc.x, y: store.npc.y + 60 });
+  eco.borrowGun(p, store.id, 'sniper');
+  p.health = 0;
+  world.removePlayer(p.id);
+  assert.ok(![...world.bodies.list.values()].at(-1).items.some((s) => s?.type === 'sniper'), 'nor does it stay on your body');
+});

@@ -94,6 +94,8 @@ export const config = Object.freeze({
     pickupIntervalSec: 1.5,
     pickupMax: 0,
     pickupRadius: 22,
+    groundSec: 600, // what's dropped on the ground is gone after this long…
+    groundBlinkSec: 30, // …blinking for the last of it
     doorReach: 45, // how far past your edge you can reach a door with E
   },
 
@@ -184,6 +186,7 @@ export const config = Object.freeze({
 
   // Drivable cars and trucks, parked on the roads. E to get in/out, W/S gas/brake, A/D steer, Shift to drift, Space to boost (vodka).
   vehicles: {
+    weather: { from: 20 * 60, full: 80 * 60 }, // seconds with an empty tank till it starts to fade and rust, and till it can't look worse (two seasons)
     fuelCanShare: 20, // one fuel poured in by hand fills this % of a tank
     // Vodka poured into a car fills its boost tank (a second gauge); Space burns it while you drive for
     // harder acceleration and a higher top speed.
@@ -303,6 +306,10 @@ export const config = Object.freeze({
     energy: { name: 'Energy drinks', icon: '🥤', base: 14, weight: 1, tier: 'finished' }, // by the crate, from markets (a mixing station mixes them into vodka)
     car: { name: 'New car', icon: '🚗', base: 2500, weight: 10, tier: 'finished', vehicles: ['pickup', 'truck'] }, // only fits a pickup or truck
     guns: { name: 'Licensed guns', icon: '🔫', base: 600, weight: 2, tier: 'finished' },
+    // What the creatures of the deep worlds like to eat (feed: nobody in town deals in it; those worlds' traders do).
+    kelp: { name: 'Sweet kelp', icon: '🌿', base: 10, weight: 1, tier: 'feed', feed: true },
+    meat: { name: 'Raw meat', icon: '🥩', base: 10, weight: 1, tier: 'feed', feed: true },
+    hay: { name: 'Hay', icon: '🌾', base: 10, weight: 1, tier: 'feed', feed: true },
     // Contraband: seized if the Militsiya search you, sold under the table (shops, kiosks) or to the
     // black-market buyer behind the freight station. Never bought or sold by markets.
     vodka: { name: 'Vodka', icon: '🍾', base: 60, weight: 1, tier: 'illegal', illegal: true },
@@ -376,6 +383,7 @@ export const config = Object.freeze({
       truck: { scrap: 28, glass: 3, parts: 6 },
     },
     scrapSec: 20, // the scrapper takes this long over a car
+    grindAfterSec: 1, // its rollers (and the junkyard's crusher's) are up to speed: from now on they grind up whoever's on them
     // Heat from illegal production: each batch adds its value / heatPerValue (shacks: × shackHeat).
     // Heat fades by heatDecayPerMin; at 100 the Militsiya raid it and seize all contraband inside.
     heatPerValue: 300,
@@ -728,7 +736,9 @@ export const config = Object.freeze({
     },
   },
   // Bodies: loot them (E), carry them (slowly, no shooting), and hide them before someone finds them.
-  bodies: { reach: 55, waterReach: 40, lifeSec: 600, max: 60, carrySpeed: 0.65, nearRange: 120 }, // nearRange: seen this close to a body (in the open) and you're wanted
+  // freshSec: for this long it's suspicious to be seen within nearRange of one (in the open). After bonesSec (two seasons)
+  // it's a skeleton, which nobody minds; after lifeSec it's gone.
+  bodies: { reach: 55, waterReach: 40, freshSec: 600, bonesSec: 80 * 60, lifeSec: 120 * 60, max: 120, carrySpeed: 0.65, nearRange: 120 },
   // The casino's games (src/game/casino.js, tafl.js). Three of the house's players to choose from: easy, fair, hard.
   casino: {
     reach: 60, // from a table's edge
@@ -894,6 +904,10 @@ export const config = Object.freeze({
     order: ['ocean', 'jungle', 'lava', 'frozen'],
     seed: 1986,
     size: 168, // as big across as the town (each of them)
+    // The caves (in cells): a cavern every `spacing` or so (give or take jitter), passages `wide` (from their middle) that sway
+    // as they go; `loops` of the passages nobody needs are dug too, and `stubs` of the caverns have one that goes nowhere.
+    // halls: big caverns (hall: their radius), for the camps, lakes and the like; `caverns` of the rest are opened out a bit.
+    maze: { spacing: 11, jitter: 2, sway: 3.4, wide: [1.15, 1.75], loops: 0.16, stubs: 0.35, halls: 34, hall: [3.6, 5], caverns: 0.4, cavern: [2, 3.2] },
     camps: 8,
     chests: 44, // (and two or three more at every landmark)
     bottles: 80,
@@ -906,27 +920,57 @@ export const config = Object.freeze({
     loud: { walk: 150, sprint: 270 }, // faster than these, and you're heard (as far as a creature's `hear`)
     // Bought once and yours for good, even if you die: no hotbar slot.
     gear: { mask: 'Diving mask', tank: 'Scuba tank', coat: 'Sheepskin coat' },
-    ocean: { trades: { bread: 1, harpoon: 5, mine: 2, grenade: 2, knife: 1 }, pace: { base: 0.8 }, airSec: 110, refillPerSec: 30, hurry: 1.7, noGear: 6, drownPerSec: 0.08 },
-    jungle: { trades: { bread: 1, tripwire: 1, grenade: 2, molotov: 1, shotgun: 4, coat: 8 }, pace: { base: 1, leaves: 0.8 }, regrowSec: 150, fireSec: 5, fireDps: 16 },
+    // A natural disaster in each (src/game/disasters.js): one everySec or so (the first firstSec after the server starts),
+    // a warning warnSec before; the traders are gone packSec into it and back backSec after it's over. What comes down
+    // (`strikes`): so many a second for each person, `aimed` of them at where they're heading and the rest within
+    // `reach`, each showing for warnSec first; then `share` of your max health if you're within `radius`.
+    disaster: {
+      everySec: [2100, 2700], firstSec: [600, 2400], warnSec: 30, packSec: 7, backSec: 15,
+      ocean: { what: 'quake', killer: 'the earthquake', sec: 45, joltSec: [5, 9], joltForce: 430, strikes: {
+        crack: { perSec: 0.9, aimed: 0.5, reach: 360, radius: 44, length: 500, warnSec: 1, share: 0.3, burnSec: 3, burnShare: 0.16, beast: 120 },
+        rock: { perSec: 1.3, aimed: 0.4, reach: 380, radius: 95, warnSec: 1.05, share: 0.4, knock: 260, beast: 160 },
+      } },
+      jungle: { what: 'rocks', killer: 'a falling rock', sec: 45, strikes: { rock: { perSec: 4, aimed: 0.35, reach: 400, radius: 105, warnSec: 0.95, share: 0.45, knock: 320, beast: 180 } } },
+      lava: { what: 'eruption', killer: 'the eruption', sec: 50, surge: 2.2, surgeRiseSec: 14, strikes: { bomb: { perSec: 2.7, aimed: 0.4, reach: 400, radius: 85, warnSec: 0.95, share: 0.34, knock: 220, beast: 90, fire: { radius: 50, sec: 2.2, dps: 14 } } } },
+      // coldX: how many times as fast the cold gets to you (× lee behind rock), and freezeX how much worse it is once you've no
+      // warmth left; springX: how much of its warmth a hot spring still gives; slow: your pace.
+      frozen: { what: 'blizzard', killer: 'the blizzard', sec: 60, coldX: 5.5, lee: 0.78, freezeX: 2, springX: 0.35, slow: 0.8 },
+    },
+    ocean: { trades: { bread: 1, kelp: 1, harpoon: 5, mine: 2, grenade: 2, knife: 1 }, pace: { base: 0.8 }, airSec: 110, refillPerSec: 30, hurry: 1.7, noGear: 6, drownPerSec: 0.08 },
+    jungle: { trades: { bread: 1, meat: 1, tripwire: 1, grenade: 2, molotov: 1, shotgun: 4, coat: 8 }, pace: { base: 1, leaves: 0.8 }, regrowSec: 150, fireSec: 5, fireDps: 16 },
     // Lava takes burnPerSec of your max health a second. Every surgeEverySec the rivers rise to `surge` times as wide for surgeSec.
     lava: { trades: { bread: 1, flamethrower: 8, fuel: 1, molotov: 1, coat: 6 }, pace: { base: 1, lava: 0.55 }, burnPerSec: 0.28, surge: 1.7, surgeEverySec: 100, surgeSec: 28, surgeRiseSec: 6, crackSec: 1.1, goneSec: 14 },
     // Out in the cold you lose all your warmth in coldSec (× `coat` in a sheepskin), then freezePerSec of your health a second.
-    frozen: { trades: { bread: 1, coat: 5, flamethrower: 7, fuel: 1, sniper: 6, grenade: 1, mine: 1, tripwire: 1 }, pace: { base: 1 }, coldSec: 75, coat: 0.35, warmPerSec: 22, freezePerSec: 0.035 },
+    frozen: { trades: { bread: 1, hay: 1, coat: 5, flamethrower: 7, fuel: 1, sniper: 6, grenade: 1, mine: 1, tripwire: 1 }, pace: { base: 1 }, coldSec: 75, coat: 0.35, warmPerSec: 22, freezePerSec: 0.035 },
+    // Something to ride in each (src/game/mounts.js): hold its `feed` out (walking, not running) and it lets you be; `need`
+    // helpings and it's yours. speed, and boost when you sprint: × a person's. r: how wide a gap it needs (from its middle).
+    // It takes `shield` of what hits its rider. bite: a click, with a blade or nothing that shoots in hand.
+    // air / cold: how fast yours goes on its back. size: how much a well-fed one outgrows the wild ones.
+    mounts: {
+      feedPerVodka: 3, reach: 46, shield: 0.65, healPerSec: 0.002, awaySec: 60,
+      ocean: { kind: 'turtle', feed: 'kelp', need: 4, calmPace: 250, health: 650, speed: 1.75, boost: 1.35, r: 34, air: 0.6, bite: { melee: true, share: 0.35, reach: 34, cooldownSec: 1 } },
+      jungle: { kind: 'raptor', size: 1.7, feed: 'meat', need: 5, calmPace: 250, health: 320, speed: 1.7, boost: 1.5, r: 22, bite: { melee: true, share: 0.5, reach: 30, cooldownSec: 0.7 } },
+      frozen: { kind: 'mammoth', feed: 'hay', need: 6, calmPace: 250, health: 1300, speed: 1.35, boost: 1.45, r: 44, cold: 0.5, bite: { melee: true, share: 0.9, reach: 40, cooldownSec: 1.3 } },
+    },
+    // The lava land's minecarts (src/game/minecarts.js), in units a second (a second). One stands at every end of the line and every
+    // `every` along it; one left about goes home returnSec later. Over ramSpeed it hurts what it hits, up to ramDamage.
+    minecarts: { speed: 620, accel: 300, brake: 620, drag: 130, reach: 52, every: 3600, returnSec: 40, ramSpeed: 220, ramDamage: 320 },
     // Chests: like the bunkers' cabinets, but better; `rich` ones (in the boss's lair) better still.
     loot: { most: 3, gunChance: 0.28, goodsChance: 0.55, food: ['bread', 'burger', 'drink'], goods: [['vodka', 3, 8], ['gold', 1, 2], ['guns', 1, 3], ['counterfeit', 2, 4], ['fuel', 1, 1]] },
     rich: { most: 5, gunChance: 0.4, goodsChance: 0.6, food: ['burger'], goods: [['gold', 4, 9], ['vodka', 8, 16], ['guns', 3, 6]] },
     // way: how it hunts (see beasts.js). groups: [how many packs or loners, how many in each]. share: of your max health, a bite.
     beasts: {
-      shark: { world: 'ocean', way: 'pack', name: 'a pack of sharks', groups: [17, 3], radius: 26, health: 110, speed: 215, roam: 70, sight: 520, share: 0.13, cooldown: 1, reach: 8, pause: [1.2, 2.6], giveUpSec: 5, leash: 1700, swims: true, respawnSec: 150, drops: [['fish', 0.8, 1, 3]] },
-      leviathan: { world: 'ocean', way: 'giant', name: 'the leviathan', groups: [6, 1], radius: 80, health: 1500, speed: 105, roam: 45, sight: 620, share: 0.45, cooldown: 2.2, reach: 12, knock: 420, turn: 1.6, giveUpSec: 7, leash: 2200, swims: true, respawnSec: 420, drops: [['gold', 1, 2, 4], ['fish', 1, 4, 8]] },
-      angler: { world: 'ocean', way: 'ambush', name: 'an anglerfish', groups: [40, 1], radius: 30, health: 150, speed: 260, roam: 60, sight: 190, share: 0.28, cooldown: 1.4, reach: 8, pause: [3, 6], swims: true, respawnSec: 120, drops: [['fish', 0.8, 1, 2]] },
-      raptor: { world: 'jungle', way: 'pack', name: 'raptors', groups: [17, 3], radius: 20, health: 95, speed: 285, roam: 90, sight: 560, share: 0.12, cooldown: 0.9, reach: 8, pause: [0.8, 2.2], giveUpSec: 6, leash: 1900, respawnSec: 150, drops: [['cash', 0.4, 20, 120]] },
-      triceratops: { world: 'jungle', way: 'grazer', name: 'a triceratops', groups: [14, 2], radius: 56, health: 750, speed: 400, roam: 40, sight: 90, share: 0.35, cooldown: 1.2, reach: 6, knock: 700, turn: 3, respawnSec: 240, drops: [['cash', 0.7, 80, 300]] },
-      trex: { world: 'jungle', way: 'hunter', name: 'the tyrannosaur', groups: [6, 1], radius: 70, health: 1700, speed: 270, roam: 70, sight: 0, hear: { walk: 430, sprint: 900, gunshot: 1700 }, share: 0.6, cooldown: 1.6, reach: 14, knock: 450, turn: 3, leash: 2600, respawnSec: 480, drops: [['gold', 1, 3, 6]] },
-      salamander: { world: 'lava', way: 'ambush', name: 'a fire salamander', groups: [48, 1], radius: 26, health: 170, speed: 270, roam: 60, sight: 260, share: 0.16, cooldown: 1.2, reach: 8, pause: [2, 4], fireproof: true, fire: { radius: 46, sec: 2.5, dps: 14 }, respawnSec: 120, drops: [['cash', 0.6, 50, 200]] },
-      golem: { world: 'lava', way: 'giant', name: 'a magma golem', groups: [17, 1], radius: 52, health: 1000, speed: 95, roam: 40, sight: 520, share: 0.4, cooldown: 1.8, reach: 12, knock: 420, turn: 2, giveUpSec: 7, leash: 1500, fireproof: true, fire: { radius: 60, sec: 3, dps: 14 }, respawnSec: 300, drops: [['gold', 1, 1, 3]] },
-      icewolf: { world: 'frozen', way: 'pack', name: 'ice wolves', groups: [16, 4], radius: 20, health: 85, speed: 290, roam: 90, sight: 600, share: 0.1, cooldown: 0.9, reach: 8, pause: [0.8, 2], giveUpSec: 6, leash: 2000, respawnSec: 150, drops: [['cash', 0.4, 50, 150]] },
-      mammoth: { world: 'frozen', way: 'grazer', name: 'a mammoth', groups: [11, 2], radius: 64, health: 1100, speed: 360, roam: 40, sight: 90, share: 0.42, cooldown: 1.3, reach: 6, knock: 760, turn: 2.5, respawnSec: 300, drops: [['cash', 0.8, 150, 500]] },
+      shark: { world: 'ocean', way: 'pack', name: 'a pack of sharks', groups: [12, 3], radius: 26, health: 110, speed: 215, roam: 70, sight: 520, share: 0.13, cooldown: 1, reach: 8, pause: [1.2, 2.6], giveUpSec: 5, leash: 1700, swims: true, respawnSec: 150, drops: [['fish', 0.8, 1, 3]] },
+      leviathan: { world: 'ocean', way: 'giant', name: 'the leviathan', groups: [4, 1], radius: 80, health: 1500, speed: 105, roam: 45, sight: 620, share: 0.45, cooldown: 2.2, reach: 12, knock: 420, turn: 1.6, giveUpSec: 7, leash: 2200, swims: true, respawnSec: 420, drops: [['gold', 1, 2, 4], ['fish', 1, 4, 8]] },
+      angler: { world: 'ocean', way: 'ambush', name: 'an anglerfish', groups: [28, 1], radius: 30, health: 150, speed: 260, roam: 60, sight: 190, share: 0.28, cooldown: 1.4, reach: 8, pause: [3, 6], swims: true, respawnSec: 120, drops: [['fish', 0.8, 1, 2]] },
+      turtle: { world: 'ocean', way: 'grazer', name: 'a sea turtle', groups: [10, 1], radius: 46, health: 420, speed: 250, roam: 45, sight: 0, share: 0.1, cooldown: 1.4, reach: 6, turn: 2, swims: true, respawnSec: 240, drops: [['fish', 0.5, 1, 2]] },
+      raptor: { world: 'jungle', way: 'pack', name: 'raptors', groups: [12, 3], radius: 20, health: 95, speed: 285, roam: 90, sight: 560, share: 0.12, cooldown: 0.9, reach: 8, pause: [0.8, 2.2], giveUpSec: 6, leash: 1900, respawnSec: 150, drops: [['cash', 0.4, 20, 120]] },
+      triceratops: { world: 'jungle', way: 'grazer', name: 'a triceratops', groups: [9, 2], radius: 56, health: 750, speed: 400, roam: 40, sight: 90, share: 0.35, cooldown: 1.2, reach: 6, knock: 700, turn: 3, respawnSec: 240, drops: [['cash', 0.7, 80, 300]] },
+      trex: { world: 'jungle', way: 'hunter', name: 'the tyrannosaur', groups: [4, 1], radius: 70, health: 1700, speed: 270, roam: 70, sight: 0, hear: { walk: 430, sprint: 900, gunshot: 1700 }, share: 0.6, cooldown: 1.6, reach: 14, knock: 450, turn: 3, leash: 2600, respawnSec: 480, drops: [['gold', 1, 3, 6]] },
+      salamander: { world: 'lava', way: 'ambush', name: 'a fire salamander', groups: [32, 1], radius: 26, health: 170, speed: 270, roam: 60, sight: 260, share: 0.16, cooldown: 1.2, reach: 8, pause: [2, 4], fireproof: true, fire: { radius: 46, sec: 2.5, dps: 14 }, respawnSec: 120, drops: [['cash', 0.6, 50, 200]] },
+      golem: { world: 'lava', way: 'giant', name: 'a magma golem', groups: [11, 1], radius: 52, health: 1000, speed: 95, roam: 40, sight: 520, share: 0.4, cooldown: 1.8, reach: 12, knock: 420, turn: 2, giveUpSec: 7, leash: 1500, fireproof: true, fire: { radius: 60, sec: 3, dps: 14 }, respawnSec: 300, drops: [['gold', 1, 1, 3]] },
+      icewolf: { world: 'frozen', way: 'pack', name: 'ice wolves', groups: [11, 4], radius: 20, health: 85, speed: 290, roam: 90, sight: 600, share: 0.1, cooldown: 0.9, reach: 8, pause: [0.8, 2], giveUpSec: 6, leash: 2000, respawnSec: 150, drops: [['cash', 0.4, 50, 150]] },
+      mammoth: { world: 'frozen', way: 'grazer', name: 'a mammoth', groups: [8, 2], radius: 64, health: 1100, speed: 360, roam: 40, sight: 90, share: 0.42, cooldown: 1.3, reach: 6, knock: 760, turn: 2.5, respawnSec: 300, drops: [['cash', 0.8, 150, 500]] },
       yeti: { world: 'frozen', way: 'boss', name: 'the Master of the Ice', groups: [1, 1], radius: 66, health: 6000, speed: 215, roam: 90, sight: 900, share: 0.34, cooldown: 1.3, reach: 16, knock: 520, turn: 4, stomp: { radius: 270, share: 0.3, warnSec: 0.9, every: [4, 7] }, respawnSec: 1200, drops: [['cash', 1, 15000, 25000], ['gold', 1, 10, 15], ['sniper', 1, 1, 1], ['vodka', 1, 10, 10]] },
     },
   },

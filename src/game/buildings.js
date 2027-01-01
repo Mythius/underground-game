@@ -981,16 +981,27 @@ export const BUILDING_TYPES = {
   }),
 
   // ---- gun store and car dealership ----
-  gunstore: () => ({
-    w: 280, h: 220,
+  // (size.small: without its shooting range, where a saved map has no room for one)
+  gunstore: (size) => ({
+    w: size?.small ? 280 : 680, h: 220,
     walls: [
-      ...perimeter(280, 220, 14, { s: door(0.5, 80) }),
+      ...perimeter(size?.small ? 280 : 680, 220, 14, { s: door(size?.small ? 0.5 : 140 / 680, 80) }),
+      ...(size?.small ? [] : [
+        { x: 272, y: 14, w: 14, h: 112 }, { x: 272, y: 190, w: 14, h: 16 }, // the wall between, and the way through
+        { x: 372, y: 14, w: 12, h: 192, c: '#6a4a2c', low: true }, // the bench you shoot over
+      ]),
       { x: 40, y: 100, w: 200, h: 18, c: '#4a3a2a' }, // counter
       { x: 30, y: 30, w: 220, h: 20, c: '#2a2a2a' }, // gun racks
     ],
     decor: [
-      { x: 60, y: 150, w: 160, h: 40, c: '#5a2a2a' }, // target-range mat
+      { x: 60, y: 150, w: 160, h: 40, c: '#5a2a2a' }, // a mat
+      ...(size?.small ? [] : [
+        { x: 384, y: 14, w: 282, h: 192, c: '#8d8776' }, // the range: a concrete floor, sand at the far end
+        { x: 626, y: 14, w: 40, h: 192, c: '#c9ab6a' },
+        ...[78, 142].map((y) => ({ x: 384, y: y - 1, w: 242, h: 2, c: '#b9b29c' })),
+      ]),
     ],
+    ...(size?.small ? {} : { spots: { range: { x: 286, y: 14, w: 380, h: 192 }, bench: { x: 378, y: 110 }, butt: { x: 666, y: 110 } } }),
     displays: [{ x: 30, y: 30, w: 220, h: 20, kind: 'rack', show: ['smg', 'shotgun', 'rifle', 'sniper', 'bat'] }], // the guns on the rack behind the counter
     roofDecor: [{ x: 120, y: 90, w: 40, h: 40, c: '#8b0000', round: true }],
     npc: { x: 140, y: 80, angle: Math.PI / 2, role: 'gunshop' },
